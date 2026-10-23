@@ -13,5 +13,5 @@ export default defineConfig({
     fs: { allow: ['..'] },
     proxy: { '/ws': { target: 'ws://localhost:3000', ws: true } },
   },
-  build: { outDir: '../dist', emptyOutDir: true },
+  build: { outDir: '../dist', emptyOutDir: true, chunkSizeWarningLimit: 1000 },
 });
