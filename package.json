@@ -1,0 +1,25 @@
+{
+  "name": "fish-battles",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tank Supremacy: a casual multiplayer fish battle party game (three.js + websockets)",
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c cyan,magenta \"node --watch server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "models": "bash blender/build_all.sh",
+    "bots": "node server/bots.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "three": "^0.186.1",
+    "ws": "^8.22.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.6",
+    "vite": "^8.3.5"
+  }
+}

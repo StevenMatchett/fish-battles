@@ -1,0 +1,64 @@
+{
+  "models": {
+    "bubbler": {
+      "file": "bubbler.glb"
+    },
+    "castle": {
+      "file": "castle.glb"
+    },
+    "chest": {
+      "file": "chest.glb"
+    },
+    "coral_a": {
+      "file": "coral_a.glb"
+    },
+    "eel": {
+      "file": "eel.glb"
+    },
+    "goldfish": {
+      "file": "goldfish.glb"
+    },
+    "guppy": {
+      "file": "guppy.glb"
+    },
+    "hand": {
+      "file": "hand.glb"
+    },
+    "helmet": {
+      "file": "helmet.glb"
+    },
+    "paw": {
+      "file": "paw.glb"
+    },
+    "pineapple": {
+      "file": "pineapple.glb"
+    },
+    "plant_a": {
+      "file": "plant_a.glb"
+    },
+    "plant_b": {
+      "file": "plant_b.glb"
+    },
+    "plant_c": {
+      "file": "plant_c.glb"
+    },
+    "puffer": {
+      "file": "puffer.glb"
+    },
+    "rock_a": {
+      "file": "rock_a.glb"
+    },
+    "rock_b": {
+      "file": "rock_b.glb"
+    },
+    "shark": {
+      "file": "shark.glb"
+    },
+    "ship": {
+      "file": "ship.glb"
+    },
+    "swordfish": {
+      "file": "swordfish.glb"
+    }
+  }
+}
