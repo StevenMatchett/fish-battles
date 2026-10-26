@@ -6,6 +6,7 @@ import {
 } from '../shared/constants.js';
 import { World } from './sim.js';
 import { Alliances } from './alliances.js';
+import { BotBrain, makeBotIdentity, normalizeDifficulty } from './ai.js';
 import { clamp, isNum, makeToken, sanitizeName, round1 } from './util.js';
 
 export const RECONNECT_GRACE_MS = 60_000; // keep a disconnected player's slot this long
@@ -27,6 +28,9 @@ class Player {
     this.ws = null;
     this.connected = true;
     this.disconnectedAt = 0;
+    this.bot = false; // server-controlled AI player (no socket, always connected)
+    this.difficulty = null;
+    this.brain = null;
     this.input = { ax: 0, ay: 0 };
     this.dashQueued = false;
     this.emoteAt = 0;
@@ -75,12 +79,14 @@ export class Room {
     this.endMsg = null;
     this.emptySince = Date.now();
     this.createdAt = Date.now();
+    this.botSocial = { last: new Map() }; // shared bot diplomacy throttling (per round)
   }
 
   // ---------------------------------------------------------------- queries
+  /** Connected humans (bots don't count: a room with only bots is "empty"). */
   get connectedCount() {
     let n = 0;
-    for (const p of this.players) if (p && p.connected) n++;
+    for (const p of this.players) if (p && p.connected && !p.bot) n++;
     return n;
   }
   get playerCount() {
@@ -106,6 +112,7 @@ export class Room {
 
   // ---------------------------------------------------------------- sending
   send(p, obj) {
+    if (p && p.bot) { if (p.brain) p.brain.onMessage(obj); return; }
     if (!p || !p.ws || p.ws.readyState !== WebSocket.OPEN) return;
     p.ws.send(JSON.stringify(obj));
   }
@@ -114,7 +121,11 @@ export class Room {
   }
   broadcast(obj) {
     const s = JSON.stringify(obj);
-    for (const p of this.players) if (p && p.ws && p.ws.readyState === WebSocket.OPEN) p.ws.send(s);
+    for (const p of this.players) {
+      if (!p) continue;
+      if (p.bot) { if (p.brain) p.brain.onMessage(obj); }
+      else if (p.ws && p.ws.readyState === WebSocket.OPEN) p.ws.send(s);
+    }
   }
   broadcastBinary(buf) {
     for (const p of this.players) {
@@ -127,7 +138,11 @@ export class Room {
     return {
       t: 'lobby', room: this.code, hostSlot: this.hostSlot, state: this.state,
       settings: { roundLength: this.settings.roundLength },
-      players: this.players.filter(Boolean).map((p) => ({ slot: p.slot, name: p.name, color: p.color, hat: p.hat, connected: p.connected })),
+      players: this.players.filter(Boolean).map((p) => {
+        const o = { slot: p.slot, name: p.name, color: p.color, hat: p.hat, connected: p.connected, bot: p.bot };
+        if (p.bot) o.difficulty = p.difficulty;
+        return o;
+      }),
     };
   }
   sendLobby() {
@@ -135,8 +150,11 @@ export class Room {
   }
   _updateHost() {
     let h = -1;
-    for (const p of this.players) if (p && p.connected) { h = p.slot; break; }
-    if (h === -1) h = this.hostSlot; // nobody connected: keep until someone is
+    for (const p of this.players) if (p && p.connected && !p.bot) { h = p.slot; break; }
+    if (h === -1) { // no human connected: keep until someone is (but never a bot)
+      const cur = this.players[this.hostSlot];
+      h = cur && !cur.bot ? this.hostSlot : -1;
+    }
     const changed = h !== this.hostSlot;
     this.hostSlot = h;
     return changed;
@@ -147,7 +165,7 @@ export class Room {
   join(ws, msg) {
     const token = typeof msg.token === 'string' && msg.token.length <= 64 ? msg.token : null;
     if (token) {
-      const p = this.players.find((q) => q && q.token === token);
+      const p = this.players.find((q) => q && !q.bot && q.token === token);
       if (p) {
         if (p.ws && p.ws !== ws) { try { p.ws.close(4000, 'replaced by a new connection'); } catch { /* ignore */ } }
         p.ws = ws;
@@ -196,12 +214,36 @@ export class Room {
   }
 
   _removePlayer(p) {
-    console.log(`[room ${this.code}] slot ${p.slot} "${p.name}" expired`);
+    console.log(`[room ${this.code}] slot ${p.slot} "${p.name}" ${p.bot ? 'removed (bot)' : 'expired'}`);
     this.alliances.removeSlot(p.slot);
     if (this.world) this.world.removePlayer(p);
     this.players[p.slot] = null;
+    p.brain = null;
+    if (this.connectedCount === 0 && !p.bot) this.emptySince = Date.now();
     this._updateHost();
     this.sendLobby();
+  }
+
+  /** Add up to `count` AI players (capped by free slots). @returns number added */
+  addBots(count, difficulty, requester = null) {
+    const free = this.players.reduce((n, q) => n + (q ? 0 : 1), 0);
+    const n = Math.min(count, free);
+    if (n <= 0) { if (requester) this.toast(requester, 'The room is full.'); return 0; }
+    for (let i = 0; i < n; i++) {
+      const slot = this.players.indexOf(null);
+      const id = makeBotIdentity(this);
+      const b = new Player(slot, id.name, id.color, id.hat);
+      b.bot = true;
+      b.difficulty = difficulty;
+      b.connected = true;
+      b.brain = new BotBrain(this, b, difficulty);
+      this.players[slot] = b;
+      if (this.world && (this.state === 'countdown' || this.state === 'playing')) this.world.spawnLeader(b); // mid-round: fresh
+    }
+    if (requester && n < count) this.toast(requester, `Only room for ${n} more bot${n === 1 ? '' : 's'}.`);
+    console.log(`[room ${this.code}] +${n} ${difficulty} bot(s) (${this.playerCount} players)`);
+    this.sendLobby();
+    return n;
   }
 
   destroy() {
@@ -268,6 +310,19 @@ export class Room {
         this._toLobby();
         break;
       }
+      case 'add_bots': {
+        if (p.bot || p.slot !== this.hostSlot) return this.toast(p, 'Only the host can add bots.');
+        const want = Number.isInteger(msg.count) ? clamp(msg.count, 1, MAX_PLAYERS) : 1;
+        this.addBots(want, normalizeDifficulty(msg.difficulty), p);
+        break;
+      }
+      case 'remove_bot': {
+        if (p.bot || p.slot !== this.hostSlot) return this.toast(p, 'Only the host can remove bots.');
+        const b = Number.isInteger(msg.slot) && msg.slot >= 0 && msg.slot < MAX_PLAYERS ? this.players[msg.slot] : null;
+        if (!b || !b.bot) return this.toast(p, 'That player is not a bot.');
+        this._removePlayer(b);
+        break;
+      }
       case 'ping':
         if (isNum(msg.ts)) this.send(p, { t: 'pong', ts: msg.ts });
         break;
@@ -281,6 +336,7 @@ export class Room {
     this.settings.roundLength = roundLength;
     this.world = new World(this);
     this.alliances.reset();
+    this.botSocial.last.clear();
     this.frenzy = false;
     this.fishForItself = false;
     this.endMsg = null;
@@ -344,6 +400,17 @@ export class Room {
     this.sendLobby();
   }
 
+  _tickBots(dt) {
+    for (const p of this.players) {
+      if (!p || !p.bot || !p.brain) continue;
+      try {
+        p.brain.update(dt);
+      } catch (e) {
+        if (!p.brain.errLogged) { p.brain.errLogged = true; console.error(`[room ${this.code}] bot ${p.slot} error`, e); }
+      }
+    }
+  }
+
   scoresMsg() {
     return {
       t: 'scores',
@@ -365,6 +432,7 @@ export class Room {
         mode: p.mode,
         unitKills: p.unitKills,
         connected: p.connected,
+        bot: p.bot,
       })),
       alliances: this.alliances.list(),
     };
@@ -392,6 +460,8 @@ export class Room {
     } else if (this.state === 'playing') {
       this.world.tick(dt);
       this.alliances.update();
+      this._tickBots(dt);
+      if (this.state !== 'playing') return;
       const left = this.timeLeft;
       if (!this.frenzy && left <= FRENZY_TIME) {
         this.frenzy = true;

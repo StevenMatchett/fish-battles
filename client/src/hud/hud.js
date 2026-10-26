@@ -26,14 +26,15 @@ export class Hud {
       {},
       h('div.hud-who', {}, this.avatar, this.nameEl),
       h('div.hud-stat', { title: 'Food (spend it on your army)' }, h('span.ic', {}, '🍤'), this.foodEl),
-      h('div.hud-stat', { title: 'Tank Points' }, h('span.ic', {}, '⭐'), this.scoreEl),
+      (this.scoreStat = h('div.hud-stat', { title: 'Tank Points' }, h('span.ic', {}, '⭐'), this.scoreEl)),
       h('div.hud-stat', { title: 'Rank' }, h('span.ic', {}, '🏆'), this.rankEl),
       this.pingEl,
     );
     // timer
     this.timerEl = h('div.hud-timer.bubble', {}, '0:00');
     this.frenzyEl = h('div.hud-frenzy.hidden', {}, '🔥 FINAL FRENZY · zones ×2');
-    this.top = h('div.hud-top', {}, this.timerEl, this.frenzyEl);
+    this.goalEl = h('div.hud-goal.hidden', {}, h('span', {}, '🏰'), h('span', {}, ' Own decorations to score ⭐ — most points wins!'));
+    this.top = h('div.hud-top', {}, this.timerEl, this.frenzyEl, this.goalEl);
     // buy bar
     this.cards = [];
     const cardsWrap = h('div.buy-cards');
@@ -59,9 +60,8 @@ export class Hud {
     // buttons
     this.muteBtn = h('button.round-btn', { title: 'Mute (M)', onclick: () => actions.mute(), onmousedown: (e) => e.stopPropagation() }, '🔊');
     this.sbBtn = h('button.round-btn', { title: 'Scoreboard & alliances (Tab)', onclick: () => actions.scoreboard(), onmousedown: (e) => e.stopPropagation() }, '🏆');
-    this.helpBtn = h('button.round-btn', { title: 'Controls', onclick: () => this.toggleHelp(), onmousedown: (e) => e.stopPropagation() }, '❓');
+    this.helpBtn = h('button.round-btn', { title: 'How to play', onclick: () => actions.help(), onmousedown: (e) => e.stopPropagation() }, '❓');
     this.buttons = h('div.hud-buttons', {}, this.helpBtn, this.sbBtn, this.muteBtn);
-    this.help = h('div.help-card.bubble.hidden', { html: controlsHtml(), onmousedown: (e) => e.stopPropagation() });
 
     this.respawn = h('div.respawn.hidden', {}, h('div.respawn-title', {}, 'Gobbled! 🫧'), h('div.respawn-sub'), h('div.respawn-count'));
     this.countdown = h('div.countdown.hidden');
@@ -74,7 +74,7 @@ export class Hud {
     });
     this.tl = h('div.hud-tl', {}, this.stats);
     this.tr = h('div.hud-tr');
-    root.append(this.tl, this.top, this.tr, this.bl, this.buybar, this.buttons, this.help, this.respawn, this.countdown);
+    root.append(this.tl, this.top, this.tr, this.bl, this.buybar, this.buttons, this.respawn, this.countdown);
     this.killfeed = new KillFeed(this.tr);
     this.banners = new Banners(root);
     this.dashReadyAt = 0;
@@ -83,9 +83,11 @@ export class Hud {
     this.iconColor = '';
   }
 
-  toggleHelp(force) {
-    const show = force ?? this.help.classList.contains('hidden');
-    this.help.classList.toggle('hidden', !show);
+  /** Coach highlight: 'guppy' | 'score' | 'mode' | null */
+  highlight(key) {
+    this.cards[0].card.classList.toggle('coach-pulse', key === 'guppy');
+    this.scoreStat.classList.toggle('coach-pulse', key === 'score');
+    this.modeEl.classList.toggle('coach-pulse', key === 'mode');
   }
 
   localDash() {
@@ -124,6 +126,17 @@ export class Hud {
     const frenzy = state.frenzy || (state.phase === 'playing' && state.scores && left <= FRENZY_TIME);
     this.timerEl.classList.toggle('frenzy', !!frenzy);
     this.frenzyEl.classList.toggle('hidden', !frenzy);
+    // goal reminder: visible for the first minute of the round
+    const elapsed = (state.settings.roundLength || 0) - left;
+    const showGoal = !frenzy && elapsed < 60;
+    this.goalEl.classList.toggle('out', !showGoal);
+    if (showGoal) this.goalEl.classList.remove('hidden');
+    else if (!this.goalEl.classList.contains('hidden') && !this.goalHideT) {
+      this.goalHideT = setTimeout(() => {
+        this.goalHideT = 0;
+        if (this.goalEl.classList.contains('out')) this.goalEl.classList.add('hidden');
+      }, 900);
+    }
     this.nameEl.textContent = playerName(state.you);
     this.nameEl.style.setProperty('--c', playerColorHex(state.you));
     this.muteBtn.textContent = isMuted() ? '🔇' : '🔊';
@@ -181,16 +194,18 @@ export class Hud {
 
 export function controlsHtml() {
   return `
-  <div class="ctl-title">How to play</div>
+  <div class="ctl-title">Controls</div>
   <ul class="ctl">
     <li><kbd>🖱️ Mouse</kbd> swim toward cursor <span>or</span> <kbd>WASD</kbd></li>
     <li><kbd>Space</kbd> dash</li>
-    <li><kbd>Left click</kbd> send army to attack there</li>
-    <li><kbd>Right click</kbd> / <kbd>Q</kbd> army follows you</li>
     <li><kbd>1</kbd>–<kbd>4</kbd> hatch Guppy · Puffer · Swordfish · Eel</li>
+    <li><kbd>Left click</kbd> send army there (attack / capture)</li>
+    <li><kbd>Right click</kbd> / <kbd>Q</kbd> army follows you again</li>
+    <li><kbd>Tab</kbd> scoreboard &amp; alliances 🤝</li>
+    <li><kbd>Y</kbd> / <kbd>N</kbd> accept / decline an alliance</li>
+    <li><kbd>B</kbd> leave your alliance (betray! 🐍)</li>
     <li><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> emotes</li>
-    <li><kbd>Tab</kbd> scoreboard &amp; alliances · <kbd>B</kbd> betray</li>
-    <li><kbd>M</kbd> mute</li>
+    <li><kbd>M</kbd> mute · <kbd>Esc</kbd> close menus</li>
   </ul>
   <div class="ctl-tip">Eat food 🍤 → hatch an army → hold decorations for ⭐ Tank Points!</div>`;
 }

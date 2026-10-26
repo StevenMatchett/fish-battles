@@ -144,3 +144,7 @@ export const EMOTES = ['Blub!', '😂', '😡', '🤝'];
 export const EMOTE_COOLDOWN = 1.5;
 
 export const NEUTRAL = 255; // ownerIdx for NPCs / unowned
+
+// AI bot players (server-controlled). Difficulty tuning lives in server/ai.js.
+export const BOT_DIFFICULTIES = ['easy', 'normal', 'hard'];
+export const BOT_DEFAULT_DIFFICULTY = 'easy';

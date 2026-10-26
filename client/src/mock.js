@@ -9,8 +9,13 @@ import {
 import { encodeSnapshot, decodeSnapshot, FLAG_FACING_LEFT, FLAG_HURT, FLAG_ATTACKING, FLAG_DASHING, FLAG_INVULNERABLE } from '@shared/protocol.js';
 import { emit, state } from './state.js';
 
-const BOT_NAMES = ['Bubbles', 'Captain Flake', 'Gill Bates', 'Wanda', 'Sir Swims', 'Finn', 'Splashy', 'Nemo-ish', 'Blub', 'Guppy McGupface', 'Sushi'];
-const BOT_HATS = ['tophat', 'party', 'pirate', 'propeller', 'crown', 'none', 'party', 'tophat', 'pirate', 'propeller', 'crown'];
+const BOT_NAMES = ['Bubbles', 'Captain Flake', 'Gill Bates', 'Wanda', 'Sir Swims', 'Finn', 'Splashy', 'Nemo-ish', 'Blub', 'Guppy McGupface', 'Sushi', 'Cod Almighty', 'Fishy McFishface'];
+const BOT_HATS = ['tophat', 'party', 'pirate', 'propeller', 'crown', 'none'];
+const DIFF = {
+  easy: { speed: 0.55, buy: 0.35, zone: 0.35, army: [0, 2] },
+  normal: { speed: 0.8, buy: 0.7, zone: 0.55, army: [2, 5] },
+  hard: { speed: 1, buy: 1, zone: 0.75, army: [4, 8] },
+};
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -49,6 +54,59 @@ export class MockConnection {
     return this.open;
   }
 
+  /** players by slot is a sparse array (bots can be removed) */
+  list() {
+    return this.players.filter(Boolean);
+  }
+
+  freshStats(p) {
+    Object.assign(p, { food: 0, score: 0, kills: 0, deaths: 0, foodEaten: 0, unitKills: 0, mode: 'follow', target: null, input: { ax: 0, ay: 0, dash: false }, respawnT: 0, dashCd: 0, betrayCooldown: 0, allianceId: null, betrayals: 0, leader: null });
+    return p;
+  }
+
+  addBot(difficulty) {
+    let slot = 0;
+    while (this.players[slot]) slot++;
+    if (slot >= 12) return null;
+    const used = new Set(this.list().map((p) => p.color));
+    let color = (this.players[0] ? this.players[0].color : 0) + 1 + slot * 5;
+    color %= 12;
+    while (used.has(color)) color = (color + 1) % 12;
+    const names = new Set(this.list().map((p) => p.name));
+    const name = BOT_NAMES.find((n) => !names.has(n)) || 'Bot ' + slot;
+    const p = this.freshStats({ slot, name, color, hat: BOT_HATS[Math.floor(Math.random() * BOT_HATS.length)], bot: true, difficulty: DIFF[difficulty] ? difficulty : 'normal' });
+    this.players[slot] = p;
+    if (this.state === 'playing' || this.state === 'countdown') {
+      p.food = 6;
+      this.spawnLeader(p);
+    }
+    return p;
+  }
+
+  removeBot(slot) {
+    const p = this.players[slot];
+    if (!p || !p.bot) return;
+    if (p.allianceId != null) {
+      const al = this.alliances.find((x) => x.id === p.allianceId);
+      if (al) {
+        al.members = al.members.filter((m) => m !== slot);
+        if (al.members.length < 2) {
+          for (const m of al.members) this.players[m].allianceId = null;
+          this.alliances = this.alliances.filter((x) => x !== al);
+          if (al.members[0] != null) this.out({ t: 'ally', kind: 'dissolved', a: al.members[0] });
+        }
+      }
+    }
+    this.fish = this.fish.filter((f) => f.owner !== slot);
+    this.zones.forEach((z, i) => {
+      if (z.owner === slot) {
+        Object.assign(z, { owner: NEUTRAL, capturer: NEUTRAL, progress: 0 });
+        this.out({ t: 'zone', zone: i, owner: NEUTRAL, prev: slot });
+      } else if (z.capturer === slot) Object.assign(z, { capturer: NEUTRAL, progress: 0 });
+    });
+    delete this.players[slot];
+  }
+
   out(msg) {
     setTimeout(() => emit('net:msg', JSON.parse(JSON.stringify(msg))), 0);
   }
@@ -56,7 +114,7 @@ export class MockConnection {
   lobbyMsg() {
     return {
       t: 'lobby', room: 'MOCK', hostSlot: 0, state: this.state, settings: { roundLength: this.roundLength },
-      players: this.players.map((p) => ({ slot: p.slot, name: p.name, color: p.color, hat: p.hat, connected: true })),
+      players: this.list().map((p) => ({ slot: p.slot, name: p.name, color: p.color, hat: p.hat, connected: true, bot: !!p.bot, ...(p.bot ? { difficulty: p.difficulty } : {}) })),
     };
   }
 
@@ -70,14 +128,11 @@ export class MockConnection {
           return true;
         }
         this.joined = true;
-        this.players = [{ slot: 0, name: msg.name || 'You', color: msg.color ?? 0, hat: msg.hat || 'none', bot: false }];
-        const nBots = Math.max(0, Math.min(11, Number(this.params.get('bots')) || 6));
-        for (let i = 0; i < nBots; i++) {
-          let color = (msg.color + 1 + i * 2) % 12;
-          while (this.players.some((p) => p.color === color)) color = (color + 1) % 12;
-          this.players.push({ slot: i + 1, name: BOT_NAMES[i], color, hat: BOT_HATS[i], bot: true });
-        }
-        for (const p of this.players) Object.assign(p, { food: 0, score: 0, kills: 0, deaths: 0, foodEaten: 0, unitKills: 0, mode: 'follow', target: null, input: { ax: 0, ay: 0, dash: false }, respawnT: 0, dashCd: 0, betrayCooldown: 0, allianceId: null, betrayals: 0 });
+        this.players = [this.freshStats({ slot: 0, name: msg.name || 'You', color: msg.color ?? 0, hat: msg.hat || 'none', bot: false })];
+        // initial bots: &bots=N (default 6 with &auto=1, otherwise none — use add_bots)
+        const def = this.params.get('auto') === '1' ? 6 : 0;
+        const nBots = Math.max(0, Math.min(11, this.params.has('bots') ? Number(this.params.get('bots')) || 0 : def));
+        for (let i = 0; i < nBots; i++) this.addBot(this.params.get('diff') || 'normal');
         this.out({ t: 'welcome', you: 0, token: 'mock-token', room: 'MOCK' });
         this.out(this.lobbyMsg());
         // players trickle in
@@ -88,6 +143,27 @@ export class MockConnection {
         if (this.state !== 'lobby') return true;
         this.roundLength = Number(this.params.get('len')) || msg.roundLength || 300;
         this.startCountdown();
+        return true;
+      case 'add_bots': {
+        const want = Math.max(0, Math.floor(Number(msg.count) || 0));
+        const free = 12 - this.list().length;
+        if (free <= 0) {
+          this.out({ t: 'toast', message: 'The tank is full!' });
+          return true;
+        }
+        const n = Math.min(want, free);
+        // bots trickle in like real players
+        for (let i = 0; i < n; i++) {
+          setTimeout(() => {
+            if (this.addBot(msg.difficulty)) this.out(this.lobbyMsg());
+          }, 120 + i * 90);
+        }
+        if (n < want) this.out({ t: 'toast', message: `Only room for ${n} more bot${n === 1 ? '' : 's'}` });
+        return true;
+      }
+      case 'remove_bot':
+        this.removeBot(msg.slot);
+        this.out(this.lobbyMsg());
         return true;
       case 'restart':
         this.state = 'lobby';
@@ -119,6 +195,7 @@ export class MockConnection {
         return true;
       }
       case 'ally_respond':
+        if (!this.players[msg.from]) return true;
         if (msg.accept) this.formAlliance(msg.from, 0);
         else this.out({ t: 'ally', kind: 'declined', a: msg.from, b: 0 });
         return true;
@@ -186,10 +263,15 @@ export class MockConnection {
     this.food = [];
     this.zones.forEach((z) => Object.assign(z, { owner: NEUTRAL, capturer: NEUTRAL, progress: 0, contested: false }));
     this.alliances = [];
-    for (const p of this.players) {
-      Object.assign(p, { food: !p.bot && this.params.get('rich') ? 400 : 6, score: 0, kills: 0, deaths: 0, foodEaten: 0, mode: 'follow', target: null, allianceId: null, betrayCooldown: 0, betrayals: 0, leader: null });
+    this.frenzySent = false;
+    this.fffSent = false;
+    this.askedAlly = false;
+    this.botAlly = false;
+    for (const p of this.list()) {
+      Object.assign(p, { food: !p.bot && this.params.get('rich') ? 400 : 0, score: 0, kills: 0, deaths: 0, foodEaten: 0, mode: 'follow', target: null, allianceId: null, betrayCooldown: 0, betrayals: 0, leader: null });
       this.spawnLeader(p);
-      const armyN = Number(this.params.get('army')) || 3 + Math.floor(Math.random() * 6);
+      const [a0, a1] = (DIFF[p.difficulty] || DIFF.normal).army;
+      const armyN = Number(this.params.get('army')) || a0 + Math.floor(Math.random() * (a1 - a0 + 1));
       if (p.bot) for (let i = 0; i < Math.min(MAX_ARMY, armyN); i++) this.addUnit(p, 1 + Math.floor(Math.random() * 4));
     }
     for (let i = 0; i < 50; i++) this.spawnFood(FOOD_KIND.PELLET, rnd(-TANK.W / 2 + 2, TANK.W / 2 - 2), rnd(0.3, TANK.H - 3));
@@ -282,7 +364,7 @@ export class MockConnection {
     }
     if (!this.fffSent && this.timeLeft <= EVERY_FISH_FOR_ITSELF) {
       this.fffSent = true;
-      for (const p of this.players) p.allianceId = null;
+      for (const p of this.list()) p.allianceId = null;
       this.alliances = [];
       this.out({ t: 'event', kind: 'fish_for_itself' });
     }
@@ -297,7 +379,7 @@ export class MockConnection {
     this.food = this.food.filter((f) => f.life > 0);
 
     // players
-    for (const p of this.players) {
+    for (const p of this.list()) {
       p.betrayCooldown = Math.max(0, p.betrayCooldown - dt);
       p.dashCd = Math.max(0, p.dashCd - dt);
       if (!p.leader) {
@@ -374,7 +456,7 @@ export class MockConnection {
       if (f.invuln > 0) f.flags |= FLAG_INVULNERABLE;
     }
     // eating
-    for (const p of this.players) {
+    for (const p of this.list()) {
       const l = p.leader;
       if (!l) continue;
       this.food = this.food.filter((fd) => {
@@ -450,7 +532,7 @@ export class MockConnection {
           }
         } else z.progress = Math.min(100, z.progress + rate);
       }
-      if (z.owner !== NEUTRAL) this.players[z.owner].score += zd.points * dt * (this.timeLeft <= FRENZY_TIME ? 2 : 1);
+      if (z.owner !== NEUTRAL && this.players[z.owner]) this.players[z.owner].score += zd.points * dt * (this.timeLeft <= FRENZY_TIME ? 2 : 1);
     });
     // events
     this.eventT -= dt;
@@ -468,18 +550,22 @@ export class MockConnection {
       if (Math.random() < dt * 25) this.spawnFood(Math.random() < 0.85 ? 0 : 1, this.feeding.x + rnd(-6, 6), TANK.H - 0.5);
     }
     // bot chatter
-    if (Math.random() < dt * 0.25) {
-      const b = this.players[1 + Math.floor(Math.random() * (this.players.length - 1))];
+    const bots = this.list().filter((p) => p.bot);
+    if (bots.length && Math.random() < dt * 0.25) {
+      const b = bots[Math.floor(Math.random() * bots.length)];
       this.out({ t: 'emote', slot: b.slot, id: Math.floor(Math.random() * 4) });
     }
-    if (!this.askedAlly && this.roundLength - this.timeLeft > 20) {
+    const askAt = Number(this.params.get('askAt')) || 20;
+    if (!this.askedAlly && bots.length && this.roundLength - this.timeLeft > askAt) {
       this.askedAlly = true;
-      this.out({ t: 'ally_request', from: 2 });
+      const b = bots.find((x) => x.allianceId == null) || bots[0];
+      this.out({ t: 'ally_request', from: b.slot });
     }
-    if (!this.botAlly && this.roundLength - this.timeLeft > 8) {
+    if (!this.botAlly && bots.length >= 4 && this.roundLength - this.timeLeft > 8) {
       this.botAlly = true;
-      this.formAlliance(3, 4);
-      setTimeout(() => this.state === 'playing' && this.leaveAlliance(3), 30000);
+      const [a, b] = [bots[2], bots[3]];
+      this.formAlliance(a.slot, b.slot);
+      setTimeout(() => this.state === 'playing' && this.players[a.slot] && this.leaveAlliance(a.slot), 30000);
     }
   }
 
@@ -543,7 +629,7 @@ export class MockConnection {
       const drop = Math.floor(p.food / 2);
       p.food -= drop;
       for (let i = 0; i < Math.min(12, drop); i++) this.spawnFood(0, o.x + rnd(-2, 2), o.y + rnd(-2, 2));
-      if (killer !== NEUTRAL) {
+      if (killer !== NEUTRAL && this.players[killer]) {
         this.players[killer].kills++;
         this.players[killer].score += 15;
       }
@@ -559,7 +645,7 @@ export class MockConnection {
     l.wander.t -= dt;
     if (l.wander.t <= 0) {
       l.wander.t = rnd(3, 7);
-      if (Math.random() < 0.6) {
+      if (Math.random() < (DIFF[p.difficulty] || DIFF.normal).zone) {
         const z = ZONES[Math.floor(Math.random() * ZONES.length)];
         l.wander.x = z.x + rnd(-4, 4);
         l.wander.y = z.y + rnd(-2, 4);
@@ -579,8 +665,10 @@ export class MockConnection {
       if (d < bd) { bd = d; gx = f.x; gy = f.y; }
     }
     const dx = gx - l.x, dy = gy - l.y, d = Math.hypot(dx, dy) || 1;
-    p.input = { ax: dx / d * Math.min(1, d / 3), ay: dy / d * Math.min(1, d / 3), dash: Math.random() < dt * 0.15 };
-    if (p.food >= 8 && Math.random() < dt) this.buy(p, 1 + Math.floor(Math.random() * 4));
+    const df = DIFF[p.difficulty] || DIFF.normal;
+    const sp = Math.min(1, d / 3) * df.speed;
+    p.input = { ax: dx / d * sp, ay: dy / d * sp, dash: Math.random() < dt * 0.15 * df.speed };
+    if (p.food >= 8 && Math.random() < dt * df.buy) this.buy(p, 1 + Math.floor(Math.random() * 4));
   }
 
   sendSnapshot() {
@@ -597,12 +685,12 @@ export class MockConnection {
   sendScores() {
     this.out({
       t: 'scores', timeLeft: Math.max(0, this.timeLeft), frenzy: this.timeLeft <= FRENZY_TIME,
-      players: this.players.map((p) => ({
+      players: this.list().map((p) => ({
         slot: p.slot, food: Math.floor(p.food), score: Math.floor(p.score), kills: p.kills, deaths: p.deaths,
         alive: !!p.leader, respawnIn: p.leader ? 0 : Math.max(0, p.respawnT),
         army: this.fish.filter((f) => f.owner === p.slot && f.type !== FISH_TYPE.LEADER).length,
         foodEaten: p.foodEaten, allianceId: p.allianceId, betrayCooldown: p.betrayCooldown,
-        dashCooldown: p.dashCd, mode: p.mode, connected: true, unitKills: p.unitKills,
+        dashCooldown: p.dashCd, mode: p.mode, connected: true, unitKills: p.unitKills, bot: !!p.bot,
       })),
       alliances: this.alliances.map((a) => ({ id: a.id, members: [...a.members] })),
     });
@@ -611,7 +699,7 @@ export class MockConnection {
   endRound() {
     this.state = 'ended';
     this.stop();
-    const list = [...this.players].sort((a, b) => b.score - a.score);
+    const list = this.list().sort((a, b) => b.score - a.score);
     const ranking = list.map((p) => ({ slot: p.slot, name: p.name, color: p.color, score: Math.floor(p.score), kills: p.kills, foodEaten: p.foodEaten }));
     const best = (fn) => list.reduce((a, b) => (fn(b) > fn(a) ? b : a));
     const awards = [

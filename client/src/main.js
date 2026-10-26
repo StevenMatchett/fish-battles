@@ -1,5 +1,5 @@
 // Fish Battles — Tank Supremacy: client entry point.
-import { FISH_TYPE, NEUTRAL, UNITS, MAX_ARMY, ZONES, EMOTE_COOLDOWN, ALLY_REQUEST_TIMEOUT, FOOD_KIND, TANK } from '@shared/constants.js';
+import { FISH_TYPE, NEUTRAL, UNITS, MAX_ARMY, ZONES, EMOTE_COOLDOWN, ALLY_REQUEST_TIMEOUT, FOOD_KIND, TANK, MAX_PLAYERS } from '@shared/constants.js';
 import { state, on, emit, prefs, playerColorHex, playerName, myScore, allianceOf, areAllies, isHost } from './state.js';
 import { createConnection, send, getConnection } from './net.js';
 import { loadModels } from './models.js';
@@ -13,6 +13,8 @@ import { Scoreboard, confirmDialog } from './hud/scoreboard.js';
 import { JoinScreen } from './ui/join.js';
 import { LobbyScreen } from './ui/lobby.js';
 import { EndScreen } from './ui/end.js';
+import { openHowTo, closeHowTo } from './ui/howto.js';
+import { Coach } from './hud/coach.js';
 import { sfx, toggleMute } from './audio.js';
 import { h, esc } from './ui/dom.js';
 
@@ -27,7 +29,8 @@ const toasts = new Toasts($('toasts'));
 const buffer = new SnapshotBuffer();
 const perf = { cpu: 0, dt: 16 }; // smoothed ms (debug)
 
-let world, podium, hud, input, scoreboard, joinScreen, lobbyScreen, endScreen;
+let world, podium, hud, input, scoreboard, joinScreen, lobbyScreen, endScreen, coach;
+const PRACTICE_ROUND = 300;
 let reconnectEl;
 let joinPending = false;
 let autoRejoin = false;
@@ -68,26 +71,52 @@ async function boot() {
     attack: cmdAttack,
     mute: () => toggleMute(),
     scoreboard: () => scoreboard.togglePinned(),
+    help: () => openHelp(),
+  });
+  coach = new Coach($('hud'), {
+    project: (x, y, z) => world.project(x, y, z),
+    highlight: (key) => hud.highlight(key),
+    zoneHighlight: (i) => world.labels.zoneEls.forEach((z, k) => z.el.classList.toggle('coach-target', k === i)),
   });
   scoreboard = new Scoreboard(overlaysEl, {
     onPropose: (slot) => {
       send({ t: 'ally_request', to: slot });
+      coach.notify('propose', slot);
       toasts.show(`🤝 Alliance proposed to ${nameHtml(slot)}`, { duration: 2500 });
       sfx('click');
     },
     onLeave: leaveAlliance,
   });
   joinScreen = new JoinScreen(screensEl, {
-    onCreate: (v) => doJoin({ ...v, room: '' }),
-    onJoin: (v) => doJoin(v),
+    onCreate: (v) => {
+      state.practice = null;
+      doJoin({ ...v, room: '' });
+    },
+    onJoin: (v) => {
+      state.practice = null;
+      doJoin(v);
+    },
+    onPractice: (v) => {
+      state.practice = { bots: v.bots, difficulty: v.difficulty, stage: 'joining' };
+      doJoin({ name: v.name, color: v.color, hat: v.hat, room: '' });
+    },
+    onHelp: () => openHelp(),
   });
   lobbyScreen = new LobbyScreen(screensEl, {
     onStart: (len) => send({ t: 'start', roundLength: len }),
     onLeave: leaveRoom,
     toast: (m) => toasts.show(esc(m), { duration: 2500 }),
+    onAddBots: (count, difficulty) => send({ t: 'add_bots', count, difficulty }),
+    onRemoveBot: (slot) => send({ t: 'remove_bot', slot }),
+    onHelp: () => openHelp(),
   });
   endScreen = new EndScreen(screensEl, {
     onBack: () => send({ t: 'restart' }),
+    onAgain: () => {
+      if (state.practice) state.practice.stage = 'again';
+      else state.practice = { bots: 0, difficulty: 'easy', stage: 'again' };
+      send({ t: 'restart' });
+    },
   });
   reconnectEl = h('div.reconnect.hidden', {}, h('div.reconnect-card', {}, h('div.spinner'), h('div', {}, 'Reconnecting…')));
   overlaysEl.appendChild(reconnectEl);
@@ -108,6 +137,8 @@ async function boot() {
   wireNet();
   setPhase('join');
   $('boot').classList.add('hidden');
+  // first visit ever: explain the game before anything else
+  if (!prefs.get('seenHowTo', false) && params.get('auto') !== '1') setTimeout(() => openHelp(), 400);
 
   // auto-rejoin
   const session = prefs.get('session', null);
@@ -133,6 +164,53 @@ async function boot() {
   };
   requestAnimationFrame(loop);
   window.__fish = { state, world, buffer, conn, perf }; // debugging aid
+}
+
+function openHelp() {
+  openHowTo(overlaysEl, { onTipsChange: () => coach.refresh() });
+  sfx('click');
+}
+
+/** Solo-with-bots rooms count as practice for the coach. */
+function isPracticeLike() {
+  if (state.practice) return true;
+  const ps = [...state.players.values()];
+  return isHost() && ps.some((p) => p.bot) && ps.filter((p) => !p.bot).length === 1;
+}
+
+function botCount() {
+  let n = 0;
+  for (const p of state.players.values()) if (p.bot) n++;
+  return n;
+}
+
+/** Practice flow: create room -> add bots -> start, all automatic. */
+function practiceFlow(msg) {
+  const pr = state.practice;
+  if (!pr || !isHost() || msg.state !== 'lobby') return;
+  if (pr.stage === 'joining') {
+    pr.stage = 'bots';
+    const want = Math.max(0, Math.min(MAX_PLAYERS - state.players.size, pr.bots - botCount()));
+    if (want > 0) send({ t: 'add_bots', count: want, difficulty: pr.difficulty });
+    clearTimeout(pr.timer);
+    pr.timer = setTimeout(() => practiceStart(true), want > 0 ? 3000 : 600);
+  } else if (pr.stage === 'bots') {
+    if (botCount() >= Math.min(pr.bots, MAX_PLAYERS - 1)) {
+      clearTimeout(pr.timer);
+      pr.timer = setTimeout(() => practiceStart(false), 900); // let the player see the bots arrive
+    }
+  } else if (pr.stage === 'again') {
+    practiceStart(false);
+  }
+}
+
+function practiceStart(timedOut) {
+  const pr = state.practice;
+  if (!pr || pr.stage === 'started' || state.serverState !== 'lobby' || !isHost()) return;
+  clearTimeout(pr.timer);
+  if (timedOut && pr.bots > 0 && botCount() === 0) toasts.show('🤖 This server has no bots yet — starting a solo round', { duration: 4000, kind: 'error' });
+  pr.stage = 'started';
+  send({ t: 'start', roundLength: PRACTICE_ROUND });
 }
 
 function doJoin(v) {
@@ -269,6 +347,7 @@ function onLobby(msg) {
   state.serverState = msg.state;
   state.settings = msg.settings || state.settings;
   state.players = new Map((msg.players || []).map((p) => [p.slot, p]));
+  endScreen.practice = isPracticeLike();
   if (msg.state === 'lobby') {
     if (state.phase !== 'lobby') {
       state.end = null;
@@ -285,9 +364,11 @@ function onLobby(msg) {
     }
   }
   if (state.phase === 'lobby') lobbyScreen.render();
+  practiceFlow(msg);
 }
 
 function enterGame(phase) {
+  const wasGame = state.phase === 'countdown' || state.phase === 'playing';
   state.phase = phase;
   if (phase === 'countdown') {
     state.scores = null;
@@ -296,6 +377,7 @@ function enterGame(phase) {
     state.frenzy = false;
   }
   setPhase(phase);
+  if (!wasGame) coach.start({ practice: isPracticeLike() });
 }
 
 function setPhase(phase) {
@@ -328,7 +410,10 @@ function setPhase(phase) {
     scoreboard.close();
     hud.hideCountdown();
   }
-  if (!game) for (const t of allyRequests.values()) t.close();
+  if (!game) {
+    for (const t of allyRequests.values()) t.close();
+    if (coach) coach.stop();
+  }
 }
 
 function onScores(msg) {
@@ -359,6 +444,7 @@ const EVENT_BANNERS = {
 };
 
 function onEvent(msg) {
+  coach.notify('event', msg);
   const b = EVENT_BANNERS[msg.kind];
   if (b) {
     hud.banners.show(b.title, { icon: b.icon, sub: b.sub, kind: b.kind });
@@ -390,6 +476,7 @@ function onEvent(msg) {
 function onFeed(msg) {
   hud.killfeed.add(msg);
   if (msg.victim === state.you) {
+    coach.notify('death');
     world.effects.shake(1.0);
     hud.banners.show('Gobbled!', { icon: '😵', sub: msg.cause === 'cat' ? 'The cat got you' : msg.killer === NEUTRAL ? 'Shark snack…' : `by ${nameHtml(msg.killer)}`, kind: 'danger', duration: 1500 });
   } else if (msg.killer === state.you) {
@@ -413,6 +500,7 @@ function onZone(msg) {
 function onAllyRequest(msg) {
   const from = msg.from;
   sfx('ally');
+  coach.notify('allyRequest', from);
   const t = toasts.show(`🤝 ${nameHtml(from)} wants to be allies! <span class="hint">(Y / N)</span>`, {
     kind: 'ally',
     duration: ALLY_REQUEST_TIMEOUT * 1000,
@@ -503,7 +591,7 @@ function onAction(name, arg) {
     }
     case 'escape':
       scoreboard.close();
-      hud.toggleHelp(false);
+      closeHowTo();
       break;
     default:
       break;
@@ -522,6 +610,7 @@ function buy(type) {
   if (me && me.food < u.cost) {
     sfx('denied');
     toasts.show(`Need ${u.cost - me.food} more 🍤 for a ${esc(u.name)}`, { duration: 1500, key: 'buy' });
+    coach.notify('lowFood');
     return;
   }
   send({ t: 'buy', unit: type });
@@ -532,6 +621,7 @@ function cmdAttack(p) {
   send({ t: 'cmd', mode: 'attack', x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
   world.effects.ping(p.x, p.y, playerColorHex(state.you));
   sfx('click');
+  coach.notify('attack', { x: p.x, y: p.y });
 }
 
 function cmdFollow() {
@@ -540,6 +630,7 @@ function cmdFollow() {
   const rec = world.fish.leaders.get(state.you);
   if (rec) world.effects.ping(rec.x, rec.y, '#ffffff');
   sfx('click');
+  coach.notify('follow');
 }
 
 function leaveAlliance() {
@@ -627,6 +718,7 @@ function frame(dt, t) {
   if (world.mode === 'game') {
     input.update();
     hud.update(dt, t);
+    coach.update(dt, t, { me: myScore(), leader: myLeader ? { x: myLeader.x, y: myLeader.y } : null, frame: frameData, playing: state.phase === 'playing' });
     hud.minimap.draw(dt, frameData, world.viewRect, world.effects.cat, t);
     if (scoreboard.open) scoreboard.render();
   }

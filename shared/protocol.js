@@ -23,20 +23,26 @@
 //   { t:'emote', id:number }                           index into EMOTES
 //   { t:'start', roundLength:number }                  host only, from lobby
 //   { t:'restart' }                                    host only, from 'ended' -> lobby
+//   { t:'add_bots', count:number, difficulty:'easy'|'normal'|'hard' }
+//        host only, any state. Adds up to `count` server-controlled AI players (capped by
+//        free slots). Bots get fun fish-pun names, free colors and random hats.
+//   { t:'remove_bot', slot:number }                    host only, any state
 //   { t:'ping', ts:number }
 //
 // Server -> Client (JSON)
 //   { t:'welcome', you:number, token:string, room:string }
 //   { t:'error', message:string }                      e.g. room full / not found
 //   { t:'lobby', room, hostSlot, state:'lobby'|'countdown'|'playing'|'ended',
-//       settings:{ roundLength }, players:[{ slot, name, color, hat, connected }] }
+//       settings:{ roundLength }, players:[{ slot, name, color, hat, connected,
+//                  bot:boolean, difficulty?:'easy'|'normal'|'hard' }] }
 //       sent to everyone whenever any of this changes
 //   { t:'countdown', seconds:number, roundLength:number }
 //   { t:'go' }                                         round begins
 //   { t:'scores', timeLeft:number, frenzy:boolean,
 //       players:[{ slot, food, score, kills, deaths, alive:boolean, respawnIn:number,
 //                  army:number, foodEaten:number, allianceId:number|null,
-//                  betrayCooldown:number, dashCooldown:number, mode:'follow'|'attack' }],
+//                  betrayCooldown:number, dashCooldown:number, mode:'follow'|'attack',
+//                  bot:boolean }],
 //       alliances:[{ id:number, members:number[] }] }  SCORES_RATE Hz while playing
 //   { t:'event', kind:EVENT.*, ...data }
 //       feeding_time: { duration }

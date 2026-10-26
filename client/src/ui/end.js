@@ -17,14 +17,17 @@ function awardIcon(title) {
 }
 
 export class EndScreen {
-  constructor(parent, { onBack }) {
+  constructor(parent, { onBack, onAgain }) {
     this.onBack = onBack;
+    this.onAgain = onAgain;
+    this.practice = false;
     this.title = h('div.end-title', {}, '👑 Tank Supreme 👑');
     this.winnerEl = h('div.end-winner');
     this.podiumLabels = h('div.podium-labels');
     this.awards = h('div.awards');
     this.ranking = h('div.ranking');
     this.backBtn = h('button.btn.primary.big', { onclick: () => this.onBack() }, '↩ Back to lobby');
+    this.againBtn = h('button.btn.practice.big.hidden', { onclick: () => { this.againBtn.disabled = true; this.onAgain(); } }, '🔁 Play again');
     this.waitEl = h('div.end-wait', {}, 'Waiting for the host to start the next round…');
     this.el = h(
       'div.screen.end.hidden',
@@ -35,7 +38,7 @@ export class EndScreen {
         h('div.panel.end-panel', {}, h('div.end-sec', {}, 'Awards'), this.awards),
         h('div.panel.end-panel', {}, h('div.end-sec', {}, 'Final standings'), this.ranking),
       ),
-      h('div.end-actions', {}, this.backBtn, this.waitEl),
+      h('div.end-actions', {}, this.againBtn, this.backBtn, this.waitEl),
     );
     parent.appendChild(this.el);
     this.confetti = new Confetti(this.el);
@@ -48,6 +51,10 @@ export class EndScreen {
     return typeof r.color === 'number' ? COLORS[r.color] : r.color || playerColorHex(r.slot);
   }
 
+  isBot(r) {
+    return !!(state.players.get(r.slot)?.bot || r.bot);
+  }
+
   hatOf(r) {
     return state.players.get(r.slot)?.hat || 'none';
   }
@@ -55,7 +62,7 @@ export class EndScreen {
   /** @returns top-3 [{name,color,hat}] for the podium */
   render(end) {
     const ranking = end.ranking || [];
-    const top = ranking.slice(0, 3).map((r) => ({ name: r.name, color: this.colorOf(r), hat: this.hatOf(r), score: r.score }));
+    const top = ranking.slice(0, 3).map((r) => ({ name: r.name, color: this.colorOf(r), hat: this.hatOf(r), score: r.score, bot: this.isBot(r) }));
     const w = ranking[0];
     this.winnerEl.textContent = w ? `${w.name} rules the tank with ${w.score} points!` : 'Nobody won. The fish are confused.';
     if (w && w.slot === state.you) this.title.textContent = '👑 You are Tank Supreme! 👑';
@@ -64,7 +71,7 @@ export class EndScreen {
     this.labelEls = top.map((t, i) => {
       const el = h('div.podium-label.p' + (i + 1), { style: { '--c': t.color } });
       const n = h('b');
-      n.textContent = t.name;
+      n.textContent = (t.bot ? '🤖 ' : '') + t.name;
       el.append(n, h('span', {}, `${t.score} pts`));
       this.podiumLabels.appendChild(el);
       return el;
@@ -73,7 +80,7 @@ export class EndScreen {
     for (const a of end.awards || []) {
       const pl = ranking.find((r) => r.slot === a.slot) || state.players.get(a.slot);
       const name = h('div.award-name', { style: { '--c': pl ? this.colorOf(pl) : '#fff' } });
-      name.textContent = pl ? pl.name : '—';
+      name.textContent = pl ? (this.isBot(pl) ? '🤖 ' : '') + pl.name : '—';
       const val = h('div.award-val');
       val.textContent = String(a.value ?? '');
       this.awards.appendChild(h('div.award', {}, h('div.award-ic', {}, awardIcon(a.title || '')), h('div.award-title', {}, a.title), name, val));
@@ -84,6 +91,7 @@ export class EndScreen {
       const icon = fishIcon('goldfish', this.colorOf(r), this.hatOf(r));
       const name = h('span.rk-name', { style: { '--c': this.colorOf(r) } });
       name.textContent = r.name;
+      if (this.isBot(r)) name.prepend(h('i.rk-bot', { title: 'Bot' }, '🤖'));
       this.ranking.appendChild(
         h('div.rk' + (r.slot === state.you ? '.me' : ''), {},
           h('span.rk-pos', {}, ['🥇', '🥈', '🥉'][i] || String(i + 1)),
@@ -102,6 +110,10 @@ export class EndScreen {
   updateHost() {
     const host = isHost();
     this.backBtn.classList.toggle('hidden', !host);
+    this.againBtn.classList.toggle('hidden', !host || !this.practice);
+    this.againBtn.disabled = false;
+    this.backBtn.classList.toggle('ghost', host && this.practice);
+    this.backBtn.classList.toggle('primary', !(host && this.practice));
     this.waitEl.classList.toggle('hidden', host);
   }
 

@@ -6,12 +6,24 @@ import { fishIcon } from '../scene/icons.js';
 import { HAT_LABELS } from '../scene/hats.js';
 import { sfx } from '../audio.js';
 
+export const DIFFICULTIES = [
+  { key: 'easy', label: 'Easy', icon: '🐣' },
+  { key: 'normal', label: 'Normal', icon: '🐟' },
+  { key: 'hard', label: 'Hard', icon: '🦈' },
+];
+const BOT_COUNTS = [3, 5, 8, 11];
+
 const SILLY = ['Bubbles', 'Finn', 'Nemo-ish', 'Sir Swims', 'Gill Bates', 'Captain Flake', 'Blub', 'Wanda', 'Splashy', 'Guppy McGupface'];
 
 export class JoinScreen {
-  constructor(parent, { onCreate, onJoin }) {
+  constructor(parent, { onCreate, onJoin, onPractice, onHelp }) {
     this.onCreate = onCreate;
     this.onJoin = onJoin;
+    this.onPractice = onPractice;
+    this.botCount = prefs.get('practiceBots', 5);
+    if (!BOT_COUNTS.includes(this.botCount)) this.botCount = 5;
+    this.difficulty = prefs.get('practiceDiff', 'easy');
+    if (!DIFFICULTIES.some((d) => d.key === this.difficulty)) this.difficulty = 'easy';
     this.color = prefs.get('color', Math.floor(Math.random() * COLORS.length));
     this.hat = prefs.get('hat', 'crown');
     if (!HATS.includes(this.hat)) this.hat = 'none';
@@ -40,6 +52,9 @@ export class JoinScreen {
     this.err = h('div.join-error.hidden');
     this.createBtn = h('button.btn.primary.big', { onclick: () => this.create() }, '🐠 Create Room');
     this.joinBtn = h('button.btn.secondary.big', { onclick: () => this.join(), disabled: urlRoom.length < ROOM_CODE_LENGTH }, 'Join Room');
+    this.practiceBtn = h('button.btn.practice.big', { onclick: () => this.practice(), title: 'Play right now against computer fish — with a step-by-step coach' }, '🎮 Practice vs Bots');
+    this.countChips = h('div.chips', {}, ...BOT_COUNTS.map((n) => h('button.chip', { 'data-v': n, onclick: () => this.setCount(n) }, String(n))));
+    this.diffChips = h('div.chips', {}, ...DIFFICULTIES.map((d) => h('button.chip', { 'data-v': d.key, onclick: () => this.setDiff(d.key), title: d.label + ' bots' }, d.icon + ' ' + d.label)));
 
     this.el = h(
       'div.screen.join',
@@ -61,17 +76,53 @@ export class JoinScreen {
         ),
       ),
       h('div.panel.join-actions', {},
-        urlRoom ? null : this.createBtn,
-        h('div.join-or', {}, urlRoom ? 'Joining room' : 'or join a friend'),
-        h('div.join-code-row', {}, this.codeIn, this.joinBtn),
-        urlRoom ? h('button.btn.ghost.small', { onclick: () => this.create() }, 'Create a new room instead') : null,
+        h('div.join-solo', {},
+          this.practiceBtn,
+          h('div.practice-opts', {},
+            h('div.opt-row', {}, h('span.opt-lbl', {}, 'Bots'), this.countChips),
+            h('div.opt-row', {}, h('span.opt-lbl', {}, 'Level'), this.diffChips),
+          ),
+          h('div.join-hint', {}, 'Solo · 5 min round · a coach shows you the ropes'),
+        ),
+        h('div.join-split'),
+        h('div.join-multi', {},
+          urlRoom ? null : this.createBtn,
+          h('div.join-or', {}, urlRoom ? 'Joining room' : 'or join a friend'),
+          h('div.join-code-row', {}, this.codeIn, this.joinBtn),
+          urlRoom ? h('button.btn.ghost.small', { onclick: () => this.create() }, 'Create a new room instead') : null,
+        ),
       ),
       this.err,
-      h('div.join-foot', {}, 'Up to 12 fish · rounds of 3–8 minutes · best with a mouse 🖱️'),
+      h('div.join-foot', {},
+        h('button.link-btn', { onclick: () => onHelp && onHelp() }, '❓ How to play?'),
+        h('span', {}, 'Up to 12 fish · rounds of 3–8 minutes · best with a mouse 🖱️'),
+      ),
     );
     parent.appendChild(this.el);
     this.setColor(this.color, true);
     this.setHat(this.hat, true);
+    this.setCount(this.botCount, true);
+    this.setDiff(this.difficulty, true);
+  }
+
+  setCount(n, silent) {
+    this.botCount = n;
+    prefs.set('practiceBots', n);
+    [...this.countChips.children].forEach((b) => b.classList.toggle('sel', Number(b.dataset.v) === n));
+    if (!silent) sfx('click');
+  }
+
+  setDiff(d, silent) {
+    this.difficulty = d;
+    prefs.set('practiceDiff', d);
+    [...this.diffChips.children].forEach((b) => b.classList.toggle('sel', b.dataset.v === d));
+    if (!silent) sfx('click');
+  }
+
+  practice() {
+    this.error('');
+    this.busy(true);
+    this.onPractice({ ...this.values(), bots: this.botCount, difficulty: this.difficulty });
   }
 
   setColor(i, silent) {
@@ -124,6 +175,7 @@ export class JoinScreen {
 
   busy(b) {
     this.createBtn.disabled = b;
+    this.practiceBtn.disabled = b;
     this.joinBtn.disabled = b || this.codeIn.value.length < ROOM_CODE_LENGTH;
     clearTimeout(this.busyTimer);
     if (b) this.busyTimer = setTimeout(() => this.busy(false), 6000);
