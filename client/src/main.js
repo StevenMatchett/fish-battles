@@ -7,7 +7,8 @@ import { World } from './scene/world.js';
 import { ENEMY_COLORS } from './scene/enemies.js';
 import { SnapshotBuffer } from './interp.js';
 import { Input } from './input.js';
-import { Hud } from './hud/hud.js';
+import { Hud, ABILITY_ICON } from './hud/hud.js';
+import { Reticle } from './hud/reticle.js';
 import { Toasts } from './hud/banners.js';
 import { Shop } from './hud/shop.js';
 import { Coach } from './hud/coach.js';
@@ -31,7 +32,7 @@ const toasts = new Toasts($('toasts'));
 const buffer = new SnapshotBuffer();
 const perf = { cpu: 0, dt: 16 };
 
-let world, hud, shop, coach, intro, input, joinScreen, lobbyScreen, endScreen;
+let world, hud, shop, coach, intro, input, joinScreen, lobbyScreen, endScreen, reticle;
 let reconnectEl;
 let joinPending = false;
 let autoRejoin = false;
@@ -97,6 +98,11 @@ async function boot() {
       spectateSlot = slot;
     },
   });
+  reticle = new Reticle($('hud'));
+  window.addEventListener('mousemove', (e) => reticle.pointer(e, canvas));
+  window.addEventListener('mousedown', (e) => reticle.pointer(e, canvas));
+  document.addEventListener('mouseleave', () => reticle.leave());
+  window.addEventListener('blur', () => reticle.leave());
   shop = new Shop($('hud'), { onVote: (i) => send({ t: 'vote', option: i }) });
   coach = new Coach($('hud'), { project: (x, y, z) => world.project(x, y, z), highlight: (k) => hud.highlight(k) });
   intro = new IntroCards(hud.intro);
@@ -716,6 +722,7 @@ function doAbility(p) {
   const r = hud.tryAbility();
   if (r === true) {
     send({ t: 'ability', x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
+    reticle.fire();
     coach.notify('ability');
   } else if (performance.now() - lastDenied > 600) {
     lastDenied = performance.now();
@@ -814,6 +821,30 @@ function updateOffscreen(t) {
   }
 }
 
+function updateReticle() {
+  const ab = classDef(state.players.get(state.you)?.cls ?? 0).ability;
+  const me = myStats();
+  const rem = Math.max(0, hud.abilityReadyAt - performance.now()) / 1000;
+  const intermission = state.serverPhase === 'intermission';
+  const o2 = myRec ? myRec.o2Pct : me ? me.o2 : 100;
+  const disabled = !myRec || myRec.downed || !!myRec.caught;
+  let fish = null;
+  if (!disabled) {
+    const p = world.project(myRec.renderX ?? myRec.x, myRec.renderY ?? myRec.y, myRec.z ?? 0.8);
+    if (p.on) fish = { x: p.x, y: p.y };
+  }
+  reticle.update({
+    active: !isHowToOpen() && !victoryHold,
+    color: '#ffe14d', // fixed bright gold: high contrast whatever color your fish is
+    icon: ABILITY_ICON[ab.key] || '✨',
+    progress: 1 - rem / ab.cooldown,
+    ready: rem <= 0,
+    noO2: o2 < ab.o2 && !intermission,
+    disabled,
+    fish,
+  });
+}
+
 function frame(dt, t) {
   let follow = null;
   if (world.mode === 'game') {
@@ -845,6 +876,7 @@ function frame(dt, t) {
       boss,
     });
     updateOffscreen(t);
+    updateReticle();
     // low oxygen alarm
     if (myRec && !myRec.downed && myRec.o2Pct < 25 && state.serverPhase === 'wave') {
       coach.notify('lowO2');
