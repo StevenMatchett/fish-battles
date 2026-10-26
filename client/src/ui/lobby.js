@@ -1,6 +1,6 @@
 // Lobby: room code + invite link, player list (bots too), change your fish/look,
 // host controls (add/remove bot buddies, start), short how-to.
-import { MAX_PLAYERS, COLORS, HATS, CLASSES } from '@shared/constants.js';
+import { MAX_PLAYERS, COLORS, HATS, CLASSES, DIFFICULTY, FINAL_WAVE } from '@shared/constants.js';
 import { h } from './dom.js';
 import { state, isHost } from '../state.js';
 import { fishIcon } from '../scene/icons.js';
@@ -22,6 +22,10 @@ export class LobbyScreen {
     this.hostBox = h('div.host-box', {}, this.addBtn, this.fillBtn, this.startBtn);
     this.waitBox = h('div.wait-box', {}, h('div.wait-fish', {}, '🐟 🐠 🐡'), h('div', {}, 'Waiting for the host to start…'));
     this.stateNote = h('div.lobby-note.hidden');
+    this.diffBtns = Object.entries(DIFFICULTY).map(([key, d]) =>
+      h('button.diff-btn', { 'data-diff': key, title: d.blurb, onclick: () => { sfx('click'); a.onSetDifficulty(key); } }, d.name));
+    this.diffBlurb = h('div.diff-blurb');
+    this.diffBox = h('div.diff-box', {}, h('div.lbl', {}, `Difficulty · survive ${FINAL_WAVE} waves to win`), h('div.diff-row', {}, ...this.diffBtns), this.diffBlurb);
 
     this.picker = new ClassPicker((k) => {
       sfx('click');
@@ -44,6 +48,7 @@ export class LobbyScreen {
           h('div.lobby-sub', {}, this.countEl, h('span.lobby-hint', {}, 'Share the link in your meeting chat — everyone joins the same team.')),
           this.list,
           this.stateNote,
+          this.diffBox,
           this.hostBox,
           this.waitBox,
         ),
@@ -63,7 +68,9 @@ export class LobbyScreen {
               h('li', {}, '✨ ', h('b', {}, 'Left click / E'), ' = special ability.'),
               h('li', {}, '🧽 Swim over ', h('b', {}, 'green grime'), ' to clean the water.'),
               h('li', {}, '🫧 Low on air? Swim to the ', h('b', {}, 'surface'), '.'),
+              h('li', {}, '🥚 ', h('b', {}, 'Protect the eggs'), ' at the castle — lose them all and it\'s over.'),
               h('li', {}, '🆘 Swim to knocked-out teammates to ', h('b', {}, 'revive'), ' them.'),
+              h('li', {}, '🎣 Netted friend? ', h('b', {}, 'Attack the net'), ' to free them!'),
               h('li', {}, '🛒 Between waves, ', h('b', {}, 'vote'), ' on upgrades.'),
             ),
             h('button.btn.ghost.small', { onclick: () => a.onHelp() }, '❓ Full guide'),
@@ -150,6 +157,12 @@ export class LobbyScreen {
       });
     }
     const inLobby = state.serverPhase === 'lobby';
+    const diff = state.difficulty || 'normal';
+    for (const b of this.diffBtns) {
+      b.classList.toggle('sel', b.dataset.diff === diff);
+      b.disabled = !host || !inLobby;
+    }
+    this.diffBlurb.textContent = (DIFFICULTY[diff]?.blurb || '') + (host ? '' : ' (the host picks)');
     this.hostBox.classList.toggle('hidden', !host || !inLobby);
     this.waitBox.classList.toggle('hidden', host || !inLobby);
     this.addBtn.disabled = players.length >= MAX_PLAYERS;

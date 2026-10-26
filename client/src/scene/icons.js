@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildFish, buildCreature, getProp } from '../models.js';
 import { makeHat } from './hats.js';
+import { buildNet } from './net.js';
 
 let renderer = null;
 let scene = null;
@@ -74,6 +75,7 @@ export function enemyIcon(key, faceCamera = false) {
   const ck = 'e|' + key;
   if (cache.has(ck)) return cache.get(ck);
   if (!init()) return '';
+  if (key === 'net') return snap(ck, buildNet(4).root, 0.6);
   const c = buildCreature(key);
   c.inner.rotation.set(0, faceCamera ? 0 : -0.45, 0);
   return snap(ck, c.root, 0.6);

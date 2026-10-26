@@ -20,6 +20,7 @@
 //   { t:'vote', option:number }                           shop vote: index into shop.options
 //   { t:'emote', id:number }                              index into EMOTES
 //   { t:'start' }                                         host only, lobby -> countdown
+//   { t:'set_difficulty', difficulty:'easy'|'normal'|'hard' }  host only, lobby
 //   { t:'restart' }                                       host only, gameover -> lobby
 //   { t:'add_bots', count:number }                        host only, any phase but gameover
 //   { t:'remove_bot', slot:number }                       host only
@@ -28,20 +29,24 @@
 // Server -> Client (JSON)
 //   { t:'welcome', you:number, token:string, room:string }
 //   { t:'error', message:string }                         e.g. room full / not found
-//   { t:'lobby', room, hostSlot, phase,
+//   { t:'lobby', room, hostSlot, phase, difficulty:'easy'|'normal'|'hard',
 //       players:[{ slot, name, color, hat, cls, connected:boolean, bot:boolean }] }
 //       sent to everyone whenever any of this changes. phase is one of
 //       'lobby'|'countdown'|'wave'|'intermission'|'gameover'.
 //   { t:'countdown', seconds:number }                     sent each second (3,2,1)
-//   { t:'state', phase, wave:number, waterQuality:number, credits:number,
+//   { t:'state', phase, wave:number, finalWave:number, eggsAlive:number, eggsTotal:number,
+//       waterQuality:number, credits:number,
 //       enemiesLeft:number,                               remaining incl. not-yet-spawned
 //       bossHp?:number,                                   0..1 when a boss is alive
 //       players:[{ slot, downed:boolean, respawnIn:number, hp:number, maxHp:number,
 //                  o2:number, abilityCd:number, dashCd:number,
-//                  kills:number, damage:number, cleaned:number, revives:number }],
+//                  kills:number, damage:number, cleaned:number, revives:number,
+//                  caught:boolean, scooped:boolean, rescues:number }],
+//       scooped = netted out of the tank until the next intermission (not in snapshots).
 //       buffs:{ damageMult:number, hpMult:number, creditMult:number } }
 //       STATE_RATE Hz in every phase after lobby.
-//   { t:'wave_start', wave:number, boss?:number, newEnemies:number[] }
+//   { t:'wave_start', wave:number, boss?:number, newEnemies:number[], final:boolean, nets:number }
+//       final = this is FINAL_WAVE. nets = how many fishing nets will dip in this wave.
 //       boss = ENEMY id if a boss wave. newEnemies = enemy types appearing for the first time
 //       (client shows "NEW ENEMY" intro cards).
 //   { t:'wave_clear', wave:number, bonus:number, interest:number }
@@ -62,13 +67,21 @@
 //   { t:'event', kind:'slam', x:number, y:number, radius:number }
 //   { t:'event', kind:'ability', slot:number, ability:string, x:number, y:number, tx:number, ty:number }
 //       for VFX: everyone sees abilities. (x,y) = caster position, (tx,ty) = aim/end point.
-//   { t:'feed', kind:'downed'|'revived'|'respawned'|'boss_killed', slot?:number, by?:number }
+//   { t:'feed', kind:'downed'|'revived'|'respawned'|'boss_killed'|'caught'|'rescued'|'scooped'
+//       |'egg_lost', slot?:number, by?:number, egg?:number }
+//       caught: slot got netted. rescued: slot freed, by = who dealt the final blow to the net.
+//       scooped: the net got away with slot. egg_lost: egg index destroyed.
+//   { t:'event', kind:'egg_alarm', egg:number }           an egg started taking damage
+//                                                          (throttled: at most once per egg / 5s)
 //   { t:'emote', slot:number, id:number }
 //   { t:'toast', message:string }
-//   { t:'gameover', wave:number, reason:'water'|'wipe',
+//   { t:'gameover', wave:number, reason:'water'|'wipe'|'eggs'|'victory', won:boolean,
+//       eggsSaved:number, eggsTotal:number, difficulty:string,
 //       stats:[{ slot, name, color, cls, bot, kills, damage, cleaned, revives, downs }],
 //       awards:[{ title:string, emoji:string, slot:number, value:number|string }],
-//       highscores:[{ wave:number, team:string[], date:string }], rank?:number }
+//       highscores:[{ won:boolean, eggs:number, wave:number, difficulty:string, team:string[],
+//                     date:string }], rank?:number }
+//       Highscores sort: won first, then eggs saved, then wave reached, harder difficulty first.
 //       rank = 1-based position of this game in highscores (if it made the table)
 //   { t:'pong', ts:number }
 //
@@ -79,16 +92,18 @@
 //   u8  fishCount
 //     per fish (12 bytes): u8 slot, u8 cls, i16 x*100, i16 y*100, u8 hpPct, u8 o2Pct,
 //                          u8 flags (FISH_*), u8 revivePct (0..100 progress while downed),
-//                          u8 reserved, u8 reserved
+//                          u8 flags2 (FISH2_*), u8 reserved
 //   u16 enemyCount
 //     per enemy (10 bytes): u16 id, u8 type, i16 x*100, i16 y*100, u8 hpPct, u8 flags (EN_*),
-//                           u8 reserved
+//                           u8 carry (slot of the fish a net is carrying, NONE=255 otherwise)
 //   u16 projCount
 //     per projectile (7 bytes): u16 id, u8 kind (PROJ), i16 x*100, i16 y*100
 //   u16 grimeCount
 //     per grime patch (7 bytes): u16 id, u8 amount (0..100), i16 x*100, i16 y*100
 //   u16 pickupCount
 //     per pickup (7 bytes): u16 id, u8 kind (PICKUP), i16 x*100, i16 y*100
+//   u8  eggCount        (EGGS.positions order; positions are fixed in constants)
+//     per egg (2 bytes): u8 hpPct, u8 flags (EGG_*)
 
 export const MSG_SNAPSHOT = 1;
 
@@ -101,6 +116,14 @@ export const FISH_HURT = 1 << 4; // took damage since last snapshot
 export const FISH_DOWNED = 1 << 5;
 export const FISH_CLEANING = 1 << 6; // scrubbing grime right now
 export const FISH_ABILITY = 1 << 7; // ability effect active (puffed / charging)
+
+// Fish flags2
+export const FISH2_CAUGHT = 1 << 0; // held by a fishing net
+
+// Egg flags
+export const EGG_ALIVE = 1 << 0;
+export const EGG_HURT = 1 << 1; // took damage since last snapshot
+export const EGG_TARGETED = 1 << 2; // at least one enemy is hunting this egg
 
 // Enemy flags
 export const EN_FACING_LEFT = 1 << 0;
@@ -127,12 +150,13 @@ const pct = (v) => Math.max(0, Math.min(100, Math.round(v)));
  * @param {{id:number, kind:number, x:number, y:number}[]} pickups
  * @returns {ArrayBuffer}
  */
-export function encodeSnapshot(time, fish, enemies, projectiles, grime, pickups) {
+export function encodeSnapshot(time, fish, enemies, projectiles, grime, pickups, eggs = []) {
   const size = 1 + 4 + 1 + fish.length * FISH_BYTES
     + 2 + enemies.length * ENEMY_BYTES
     + 2 + projectiles.length * SMALL_BYTES
     + 2 + grime.length * SMALL_BYTES
-    + 2 + pickups.length * SMALL_BYTES;
+    + 2 + pickups.length * SMALL_BYTES
+    + 1 + eggs.length * 2;
   const buf = new ArrayBuffer(size);
   const dv = new DataView(buf);
   let o = 0;
@@ -148,6 +172,7 @@ export function encodeSnapshot(time, fish, enemies, projectiles, grime, pickups)
     dv.setUint8(o + 7, pct(f.o2Pct));
     dv.setUint8(o + 8, f.flags & 0xff);
     dv.setUint8(o + 9, pct(f.revivePct || 0));
+    dv.setUint8(o + 10, (f.flags2 || 0) & 0xff);
     o += FISH_BYTES;
   }
   dv.setUint16(o, enemies.length, true); o += 2;
@@ -158,11 +183,18 @@ export function encodeSnapshot(time, fish, enemies, projectiles, grime, pickups)
     dv.setInt16(o + 5, q(e.y), true);
     dv.setUint8(o + 7, pct(e.hpPct));
     dv.setUint8(o + 8, e.flags & 0xff);
+    dv.setUint8(o + 9, e.carry ?? 255);
     o += ENEMY_BYTES;
   }
   o = writeSmall(dv, o, projectiles, 'kind');
   o = writeSmall(dv, o, grime, 'amount');
   o = writeSmall(dv, o, pickups, 'kind');
+  dv.setUint8(o, eggs.length); o += 1;
+  for (const g of eggs) {
+    dv.setUint8(o, pct(g.hpPct));
+    dv.setUint8(o + 1, g.flags & 0xff);
+    o += 2;
+  }
   return buf;
 }
 
@@ -212,6 +244,7 @@ export function decodeSnapshot(buf) {
       o2Pct: dv.getUint8(o + 7),
       flags: dv.getUint8(o + 8),
       revivePct: dv.getUint8(o + 9),
+      flags2: dv.getUint8(o + 10),
     };
     o += FISH_BYTES;
   }
@@ -225,6 +258,7 @@ export function decodeSnapshot(buf) {
       y: dv.getInt16(o + 5, true) / 100,
       hpPct: dv.getUint8(o + 7),
       flags: dv.getUint8(o + 8),
+      carry: dv.getUint8(o + 9),
     };
     o += ENEMY_BYTES;
   }
@@ -232,5 +266,13 @@ export function decodeSnapshot(buf) {
   [projectiles, o] = readSmall(dv, o, 'kind');
   [grime, o] = readSmall(dv, o, 'amount');
   [pickups, o] = readSmall(dv, o, 'kind');
-  return { time, fish, enemies, projectiles, grime, pickups };
+  const eggs = [];
+  if (o < dv.byteLength) {
+    const n = dv.getUint8(o); o += 1;
+    for (let i = 0; i < n; i++) {
+      eggs.push({ hpPct: dv.getUint8(o), flags: dv.getUint8(o + 1) });
+      o += 2;
+    }
+  }
+  return { time, fish, enemies, projectiles, grime, pickups, eggs };
 }

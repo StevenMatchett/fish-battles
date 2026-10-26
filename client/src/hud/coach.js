@@ -293,6 +293,24 @@ export class Coach {
       case 'shop':
         if (!this.steps || this.step?.def.id !== 'vote') this.tip('shop', '🛒', 'Shop time! Vote for an item — the most votes wins. Your fish can still swim behind the shop.', { duration: 7000, kind: 'gold' });
         break;
+      case 'eggAlarm':
+        this.tip('eggs', '🥚', 'Raiders are going for the EGGS! Swim to the nest and block them — enemies fight any fish that gets in their way.', { duration: 9000, kind: 'danger', pointer: { x: 0, y: 1.2, offset: 2.5, label: 'Protect the eggs!' } });
+        break;
+      case 'eggLost':
+        this.tip('egglost', '💥', "An egg was destroyed! Lose them all and it's game over — keep raiders away from the nest.", { duration: 7000, kind: 'danger' });
+        break;
+      case 'meCaught':
+        this.tip('mecaught', '🎣', "You're in a net! Mash W A S D to wiggle — it hurts the net. Teammates can break it to free you.", { duration: 8000, kind: 'danger' });
+        break;
+      case 'teammateCaught':
+        this.tip('caught-' + data.slot + '-' + Math.floor(this.t / 30), '🛟', `${playerName(data.slot)} got netted! Swim to the net and attack it before it reaches the surface!`, { duration: 9000, kind: 'danger', track: { slot: data.slot } });
+        break;
+      case 'netWave':
+        this.tip('netwave', '🎣', 'Fishing nets this wave! Stay near teammates — nets go after fish that are alone.', { duration: 7000, kind: 'info' });
+        break;
+      case 'finalWave':
+        this.tip('finalwave', '🏁', 'FINAL WAVE! Beat the boss and every surviving egg hatches. You can do it!', { duration: 7000, kind: 'gold' });
+        break;
       case 'newItem':
         this.tip('item-' + data.key, '✨', data.text, { duration: 6000, kind: 'gold', pointer: { x: data.x, y: 0, offset: data.h + 1.5, label: data.label } });
         break;

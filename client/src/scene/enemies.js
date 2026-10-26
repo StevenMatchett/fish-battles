@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { ENEMIES, ENEMY } from '@shared/constants.js';
 import { EN_FACING_LEFT, EN_ATTACKING, EN_HURT, EN_STUNNED, EN_SLOWED, EN_CHARGING } from '@shared/protocol.js';
 import { buildCreature } from '../models.js';
+import { buildNet } from './net.js';
 import { TEX } from './effects.js';
 
 export const ENEMY_COLORS = {
   [ENEMY.PIRANHA]: '#e0252d', [ENEMY.ALGAE]: '#5fae3a', [ENEMY.CRAB]: '#e2502e', [ENEMY.JELLY]: '#f26fc2',
-  [ENEMY.ANGLER]: '#d8ff3a', [ENEMY.GULPER]: '#9bbf3a', [ENEMY.SHARK_BOSS]: '#8d99a6', [ENEMY.OCTOPUS_BOSS]: '#8e44ad',
+  [ENEMY.ANGLER]: '#d8ff3a', [ENEMY.GULPER]: '#9bbf3a', [ENEMY.SHARK_BOSS]: '#8d99a6', [ENEMY.OCTOPUS_BOSS]: '#8e44ad', [ENEMY.NET]: '#2fbf71',
 };
 // how the model is oriented: 'side' = faces ±X and flips, 'front' = faces camera
 const FACING = { [ENEMY.CRAB]: 'front', [ENEMY.JELLY]: 'front', [ENEMY.OCTOPUS_BOSS]: 'front' };
@@ -113,7 +114,7 @@ export class EnemyRenderer {
     const list = this.pool.get(type);
     if (list && list.length) return list.pop();
     const def = ENEMIES[type] || ENEMIES[0];
-    const model = buildCreature(def.key);
+    const model = type === ENEMY.NET ? buildNet() : buildCreature(def.key);
     model.type = type;
     return model;
   }
@@ -162,6 +163,7 @@ export class EnemyRenderer {
       rec.vy = e.vy || 0;
       rec.hpPct = e.hpPct;
       rec.flags = e.flags;
+      rec.carry = e.carry ?? 255;
       if (rec.def.boss) this.boss = rec;
     }
     for (const [id, rec] of this.recs) {
@@ -180,7 +182,28 @@ export class EnemyRenderer {
     this.stars.instanceMatrix.needsUpdate = true;
   }
 
+  animateNet(rec, dt, t) {
+    const m = rec.model;
+    const carrying = rec.carry !== 255;
+    if (rec.flags & EN_HURT) rec.flash = Math.max(rec.flash, 0.9);
+    rec.flash = Math.max(0, rec.flash - dt * 5);
+    const sway = Math.sin(t * 1.3 + rec.id) * 0.06 + (carrying ? Math.sin(t * 14) * 0.05 : 0);
+    rec.renderX = rec.x;
+    rec.renderY = rec.y;
+    m.root.position.set(rec.x, rec.y, 0.6);
+    m.inner.rotation.z = sway;
+    const bulge = carrying ? 1.15 + Math.sin(t * 16) * 0.06 : 1;
+    m.nodes.bag.scale.set(bulge, carrying ? 1.1 : 1, bulge);
+    for (const mat of m.mats) {
+      mat.emissive.setRGB(0, 0, 0);
+      if (rec.flash > 0) mat.emissive.lerp(HURT, rec.flash * 0.8);
+    }
+    // green bar while it holds someone: that's how much is left to break to free them
+    if (rec.hpPct < 100 || carrying) this.hp.push(rec.x - 3.4, rec.y - 0.6, 2.4, rec.hpPct / 100, carrying ? '#5dff9c' : null);
+  }
+
   animate(rec, dt, t) {
+    if (rec.type === ENEMY.NET) { this.animateNet(rec, dt, t); return; }
     const { model: m, def, flags } = rec;
     const facing = FACING[rec.type] || 'side';
     const left = (flags & EN_FACING_LEFT) !== 0;

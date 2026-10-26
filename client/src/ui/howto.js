@@ -1,6 +1,6 @@
 // "How to Play" modal: short illustrated cards, an enemy guide and the controls.
 // Pure overlay — the game keeps running underneath.
-import { CLASSES, COLORS, ENEMIES, ITEMS } from '@shared/constants.js';
+import { CLASSES, COLORS, ENEMIES, ITEMS, ENEMY, FINAL_WAVE } from '@shared/constants.js';
 import { h } from './dom.js';
 import { prefs } from '../state.js';
 import { fishIcon, itemIcon } from '../scene/icons.js';
@@ -44,9 +44,10 @@ export function openHowTo(parent, o = {}) {
   const ab = (CLASSES[cls] || CLASSES[0]).ability;
 
   const basics = h('div.ht-grid', {},
-    card(1, 'Defend the tank together', h('div.ht-art-row', {}, h('span', {}, '🏰'), h('span.ht-arrow', {}, '🛡️'), img(enemyPortrait(0)), img(enemyPortrait(1))),
-      rich('Invaders attack in ', ['waves'], '. Survive as many as you can — as a team!'),
-      rich('Game over if ', ['💧 Water Quality hits 0'], ' or ', ['everyone is knocked out'], '.'),
+    card(1, 'Protect the eggs!', h('div.ht-art-row', {}, h('span', {}, '🥚🥚🥚'), h('span.ht-arrow', {}, '🛡️'), img(enemyPortrait(0)), img(enemyPortrait(2))),
+      rich('Survive ', [`${FINAL_WAVE} waves`], ' together and every surviving egg ', ['hatches'], ' 🐣'),
+      rich('Raiders go for the eggs in the nest at the castle — ', ['block them'], ', they fight any fish in their way.'),
+      rich('Game over if ', ['all eggs break'], ', ', ['💧 Water Quality hits 0'], ', or ', ['everyone is knocked out'], '.'),
     ),
     card(2, 'Swim & fight', h('div.ht-art-row', {}, h('span.ht-click', {}, '⌨️'), h('span.ht-arrow', {}, '➜'), img(me)),
       rich('Swim with ', ['W A S D'], ' (or the arrow keys).'),
@@ -66,11 +67,15 @@ export function openHowTo(parent, o = {}) {
     card(6, 'Revive your friends', h('div.ht-art-row', {}, h('span.ht-sos', {}, '🆘'), h('span.ht-arrow', {}, '⬅'), img(me)),
       rich('Knocked-out fish float ', ['belly-up'], '. Swim to them and ', ['stay close'], ' for a few seconds to revive.'),
     ),
-    card(7, 'Vote on upgrades', h('div.ht-art-row', {}, img(itemIcon('bubbler')), img(itemIcon('skull')), img(itemIcon('seaweed'))),
+    card(7, 'Watch out for nets!', h('div.ht-art-row', {}, img(enemyPortrait(ENEMY.NET)), h('span.ht-arrow', {}, '💥'), h('span', {}, '🛟')),
+      rich('From wave 3, ', ['fishing nets'], ' scoop up fish that swim alone and lift them out.'),
+      rich('Free your friend by ', ['attacking the net'], '. Caught? ', ['Mash W A S D'], ' to wiggle!'),
+    ),
+    card(8, 'Vote on upgrades', h('div.ht-art-row', {}, img(itemIcon('bubbler')), img(itemIcon('skull')), img(itemIcon('seaweed'))),
       rich('Between waves the team ', ['votes'], ' on how to spend shared 🪙 credits.'),
       'Turrets, bubblers, seaweed… buy again to level up ★★★',
     ),
-    card(8, 'Pick a fish', h('div.ht-classes', {}, ...Object.keys(CLASSES).map((k) => h('div.ht-cls', { title: CLASSES[k].blurb }, img(fishIcon(CLASS_KEYS[k], color, 'none')), h('small', {}, CLASSES[k].role)))),
+    card(9, 'Pick a fish', h('div.ht-classes', {}, ...Object.keys(CLASSES).map((k) => h('div.ht-cls', { title: CLASSES[k].blurb }, img(fishIcon(CLASS_KEYS[k], color, 'none')), h('small', {}, CLASSES[k].role)))),
       'Every fish can fight, clean and revive. Mix it up!',
     ),
   );

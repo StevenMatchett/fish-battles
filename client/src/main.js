@@ -1,5 +1,5 @@
 // Fish Battles — Tank Defenders (co-op): client entry point.
-import { TANK, CLASSES, ENEMIES, ITEMS, EMOTE_COOLDOWN, WATER, CASTLE, COUNTDOWN } from '@shared/constants.js';
+import { TANK, CLASSES, ENEMIES, ITEMS, EMOTE_COOLDOWN, WATER, CASTLE, COUNTDOWN, ENEMY, FINAL_WAVE, EGGS, DIFFICULTY } from '@shared/constants.js';
 import { state, on, prefs, playerColorHex, playerName, isHost, myStats, classDef } from './state.js';
 import { createConnection, send, getConnection } from './net.js';
 import { loadModels } from './models.js';
@@ -47,6 +47,10 @@ let wqArmed = { low: true, crit: true };
 let lastO2Beep = 0;
 let lastDenied = 0;
 const offscreen = new Map(); // key -> WorldPointer
+let lastEggBanner = 0;
+let lastEggCrack = 0;
+let seenNets = false;
+let victoryHold = false;
 
 function nameHtml(slot) {
   const me = slot === state.you;
@@ -77,6 +81,8 @@ async function boot() {
     onPickupGone,
     onGrimeCleared,
     onItemPlaced,
+    onEggHurt,
+    onEggLost,
   });
 
   hud = new Hud($('hud'), {
@@ -116,6 +122,7 @@ async function boot() {
     onLeave: leaveRoom,
     onAddBots: (n) => send({ t: 'add_bots', count: n }),
     onRemoveBot: (slot) => send({ t: 'remove_bot', slot }),
+    onSetDifficulty: (difficulty) => send({ t: 'set_difficulty', difficulty }),
     onSetClass: (cls) => {
       prefs.set('cls', cls);
       send({ t: 'set_class', cls });
@@ -229,6 +236,8 @@ function handleMsg(msg) {
       history.replaceState(null, '', u.toString());
       if (pendingSolo) {
         pendingSolo = false;
+        const diff = prefs.get('soloDifficulty', 'easy');
+        if (DIFFICULTY[diff]) send({ t: 'set_difficulty', difficulty: diff });
         send({ t: 'add_bots', count: 3 });
         send({ t: 'start' });
       }
@@ -315,8 +324,25 @@ function handleMsg(msg) {
     case 'gameover':
       state.gameover = msg;
       state.serverPhase = 'gameover';
-      setScreen('gameover');
-      sfx('gameover');
+      if (msg.won && state.phase === 'game') {
+        // let everyone watch the eggs hatch before the results screen
+        victoryHold = true;
+        world.eggs.hatch();
+        shop.close();
+        hud.banners.clear();
+        intro.clear();
+        coach.hideAll();
+        world.effects.clearEvents();
+        hud.banners.show('YOU SAVED THE TANK!', { icon: '🎉', sub: `${msg.eggsSaved} egg${msg.eggsSaved === 1 ? '' : 's'} hatching — welcome to the world, little fish!`, kind: 'gold', duration: 3800 });
+        sfx('fanfare');
+        setTimeout(() => {
+          victoryHold = false;
+          if (state.gameover === msg) setScreen('gameover');
+        }, 4200);
+      } else {
+        setScreen('gameover');
+        sfx('gameover');
+      }
       break;
     default:
       break;
@@ -326,6 +352,7 @@ function handleMsg(msg) {
 function onLobby(msg) {
   state.room = msg.room;
   state.hostSlot = msg.hostSlot;
+  state.difficulty = msg.difficulty || state.difficulty || 'normal';
   state.serverPhase = msg.phase;
   state.players = new Map((msg.players || []).map((p) => [p.slot, p]));
   if (msg.phase === 'lobby') {
@@ -335,9 +362,12 @@ function onLobby(msg) {
     }
     lobbyScreen.render();
   } else if (msg.phase === 'gameover') {
+    if (victoryHold) return;
     if (state.gameover) {
       if (state.phase !== 'gameover') setScreen('gameover');
       else endScreen.updateHost();
+    } else if (state.phase === 'game') {
+      // the server sends this lobby update just before the 'gameover' message: wait for it
     } else if (state.phase !== 'lobby') setScreen('lobby');
     else lobbyScreen.render();
   } else if (state.phase !== 'game') enterGame();
@@ -352,6 +382,8 @@ function enterGame() {
   state.votes = {};
   state.gameover = null;
   state.bossType = null;
+  victoryHold = false;
+  seenNets = false;
   wqArmed = { low: true, crit: true };
   spectateSlot = -1;
   setScreen('game');
@@ -432,9 +464,18 @@ function onWaveStart(msg) {
   shop.close();
   hud.hideCountdown();
   const boss = msg.boss != null ? ENEMIES[msg.boss] : null;
-  hud.banners.show(`WAVE ${msg.wave}`, { icon: boss ? '💀' : '🌊', sub: boss ? `BOSS WAVE: ${boss.name}!` : msg.wave === 1 ? 'Here they come — defend the tank!' : 'Here comes the next wave!', kind: boss ? 'danger' : 'event', duration: 2400 });
+  const final = msg.final || msg.wave >= FINAL_WAVE;
+  const nets = msg.nets || 0;
+  let sub = boss ? `BOSS WAVE: ${boss.name}!` : msg.wave === 1 ? 'Here they come — protect the eggs!' : 'Here comes the next wave!';
+  if (final) sub = `Beat ${boss ? boss.name : 'this wave'} and the eggs hatch!`;
+  if (nets) sub += ` · 🎣 ${nets} net${nets === 1 ? '' : 's'} incoming`;
+  hud.banners.show(final ? 'FINAL WAVE!' : `WAVE ${msg.wave} / ${FINAL_WAVE}`, { icon: final ? '🏁' : boss ? '💀' : '🌊', sub, kind: boss || final ? 'danger' : 'event', duration: 2800 });
   sfx('horn');
+  if (final) coach.notify('finalWave');
+  if (nets) coach.notify('netWave');
   const types = (msg.newEnemies || []).filter((t) => ENEMIES[t]);
+  if (nets && !seenNets) types.push(ENEMY.NET);
+  if (nets) seenNets = true;
   if (types.length) setTimeout(() => intro.show(types), 900);
 }
 
@@ -469,6 +510,16 @@ function onEvent(msg) {
       fx.slam(msg.x, msg.y, msg.radius);
       if (onScreen(msg.x, msg.y, msg.radius)) sfx('thump');
       break;
+    case 'egg_alarm': {
+      const now = performance.now();
+      if (now - lastEggBanner > 14000) {
+        lastEggBanner = now;
+        hud.banners.show('RAIDERS AT THE NEST!', { icon: '🥚', sub: 'Swim back and protect the eggs!', kind: 'danger', duration: 2000 });
+        sfx('alarm');
+      }
+      coach.notify('eggAlarm');
+      break;
+    }
     case 'ability': {
       const p = state.players.get(msg.slot);
       const cls = p?.cls ?? 0;
@@ -499,6 +550,35 @@ function onFeed(msg) {
       break;
     case 'respawned':
       hud.feed.add(`🏰 ${nameHtml(s)} ${s === state.you ? 'are' : 'is'} back in the fight`, 'info', s === state.you);
+      break;
+    case 'caught':
+      hud.feed.add(`🎣 ${nameHtml(s)} ${s === state.you ? 'got' : 'got'} netted! ${s === state.you ? 'Wiggle!' : 'Break the net!'}`, 'bad', true);
+      if (s === state.you) {
+        sfx('alarm');
+        world.effects.shake(0.6);
+        coach.notify('meCaught');
+      } else {
+        sfx('downed', true);
+        coach.notify('teammateCaught', { slot: s });
+      }
+      break;
+    case 'rescued': {
+      const by = msg.by;
+      const self = by === s;
+      hud.feed.add(self ? `💪 ${nameHtml(s)} wiggled free of the net!` : by != null ? `🛟 ${nameHtml(by)} freed ${nameHtml(s)} from the net!` : `🛟 ${nameHtml(s)} was freed from the net!`, 'good', s === state.you || by === state.you);
+      if (by === state.you && !self) hud.banners.show('Lifeguard!', { icon: '🛟', sub: `You freed ${esc(playerName(s))}`, kind: 'ally', duration: 1600 });
+      if (s === state.you) hud.banners.show('FREE!', { icon: '🐟', sub: self ? 'You wiggled out!' : `Thanks, ${esc(playerName(by))}!`, kind: 'ally', duration: 1400 });
+      sfx('revive');
+      break;
+    }
+    case 'scooped':
+      hud.feed.add(`🪣 ${nameHtml(s)} ${s === state.you ? 'were' : 'was'} scooped out of the tank!`, 'bad', true);
+      sfx('downed');
+      break;
+    case 'egg_lost':
+      hud.feed.add('💥 An egg was destroyed!', 'bad', true);
+      hud.banners.show('EGG LOST!', { icon: '💥', sub: `${state.game?.eggsAlive != null ? Math.max(0, state.game.eggsAlive - 1) : '?'} left — guard the nest!`, kind: 'danger', duration: 2000 });
+      coach.notify('eggLost');
       break;
     case 'boss_killed': {
       const by = msg.by ?? msg.slot;
@@ -613,6 +693,22 @@ function onItemPlaced(rec, isNew) {
   if (def) coach.notify('newItem', { key: rec.key + rec.level, x: rec.x, h: rec.top, text: `${def.emoji} ${def.name}${isNew ? ' placed' : ` upgraded to level ${rec.level}`}! ${def.desc}`, label: def.name });
 }
 
+function onEggHurt(i, egg) {
+  const now = performance.now();
+  const p = egg.root.position;
+  if (now - lastEggCrack > 350 && onScreen(p.x, p.y)) {
+    lastEggCrack = now;
+    sfx('hit', true);
+  }
+}
+
+function onEggLost(i, egg) {
+  const p = egg.root.position;
+  world.effects.splat(p.x, p.y, '#ffd8a0', 1.4);
+  world.effects.shake(0.8);
+  sfx('splat', true);
+}
+
 // ------------------------------------------------------------------ actions
 function doAbility(p) {
   if (state.phase !== 'game' || state.serverPhase === 'countdown') return;
@@ -674,6 +770,7 @@ function onAction(name, arg) {
 
 // ------------------------------------------------------------------ per frame
 function cameraTarget() {
+  if (victoryHold) return { x: 0, y: 7, slow: true };
   if (myRec && !myRec.downed) {
     const f = { x: myRec.x, y: myRec.y };
     if (input.mouse.has && !input.vec.keys) {
@@ -698,7 +795,9 @@ function updateOffscreen(t) {
   const want = new Map();
   for (const r of world.fish.recs.values()) {
     if (r.downed && r.slot !== state.you) want.set('d' + r.slot, { x: r.x, y: r.y, offset: 1.5, label: `🆘 ${playerName(r.slot)}`, color: '#ff4d6d' });
+    else if (r.caught && r.slot !== state.you) want.set('n' + r.slot, { x: r.x, y: r.y, offset: 2.5, label: `🎣 Free ${playerName(r.slot)}!`, color: '#3ddc97' });
   }
+  if (world.eggs.eggs.some((e) => e.alive && e.targeted)) want.set('nest', { x: 0, y: EGGS.positions[0].y, offset: 2.5, label: '🥚 Eggs under attack!', color: '#ff9a3c' });
   const boss = world.enemies.boss;
   if (boss) want.set('boss', { x: boss.x, y: boss.y, offset: boss.def.radius, label: `💀 ${boss.def.name}`, color: '#ff2a4a' });
   for (const [k, ptr] of offscreen) {
@@ -728,7 +827,9 @@ function frame(dt, t) {
     myRec = world.fish.recs.get(state.you) || null;
     input.update(dt);
     const boss = world.enemies.boss;
-    hud.update(dt, { myRec, fishRecs: world.fish.recs, boss, coachOn: coach.isOn() });
+    let myNet = null;
+    for (const r of world.enemies.recs.values()) if (r.carry === state.you) myNet = r;
+    hud.update(dt, { myRec, fishRecs: world.fish.recs, boss, coachOn: coach.isOn(), eggs: world.eggs.eggs, myNet });
     hud.minimap.draw(dt, { frame: frameData, view: world.viewRect, cat: world.effects.cat, items: world.items.list(), wq: state.game?.waterQuality, t });
     shop.update();
     world.grime.hints = coach.isOn() || (state.wave || 0) <= 2;

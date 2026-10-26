@@ -412,3 +412,60 @@ export const BOT_TUNING = {
   dirtyWq: 70, dirtyGrime: 450, // below / above: every bot cleans nearby grime between fights
   emoteChance: 0.25,
 };
+
+// =================================================================================
+// "The hook" update: egg clutch, finish line + difficulty, net rescues.
+
+// ---- Egg clutch: the team protects eggs in a nest at the castle. Lose them all = game over.
+// Egg positions are fixed (x along the nest in front of the castle, y = resting height).
+export const EGGS = {
+  positions: [-6, -3, 0, 3, 6].map((x) => ({ x, y: 1.2 })),
+  radius: 1.0,
+  hp: 120,
+  intermissionHeal: 1, // fraction of max hp restored at intermission for surviving eggs
+  peelRange: 7, // an egg-hunting enemy switches to a fish that comes within this range
+};
+
+// Per enemy type: chance (0..1) that the enemy hunts eggs instead of fish when it picks a
+// target. Types not listed never target eggs.
+export const EGG_BIAS = {
+  0: 0.65, // piranha
+  2: 0.9, // crab
+  3: 0.35, // jelly
+  6: 0.5, // shark boss
+};
+
+// ---- Finish line: survive FINAL_WAVE waves; the final wave is the last boss. Surviving eggs hatch.
+export const FINAL_WAVE = 10;
+
+export const DIFFICULTY = {
+  easy: { name: 'Easy', budget: 0.6, hp: 0.75, damage: 0.65, blurb: 'Chill. Great for first-timers.' },
+  normal: { name: 'Normal', budget: 0.88, hp: 0.9, damage: 0.85, blurb: 'A real challenge for a team.' },
+  hard: { name: 'Hard', budget: 1.0, hp: 1.0, damage: 0.95, blurb: 'Only the bravest fish.' },
+};
+export const DEFAULT_DIFFICULTY = 'normal';
+
+// ---- Net rescues: an aquarium net dips in, scoops a fish and lifts it toward the surface.
+// Teammates free the fish by damaging the net; the caught fish can wiggle (any move input)
+// to damage it too. If the net reaches the surface the fish is "scooped": out of the game
+// until the next intermission.
+export const NET = {
+  type: 8, // ENEMY id used for nets in snapshots (see ENEMY.NET below)
+  fromWave: 3,
+  chancePerWave: 0.6, // chance a wave (>= fromWave) has nets
+  perWave: [1, 2], // min/max nets in a net wave (scaled +1 per 4 waves after fromWave)
+  hp: 100,
+  hpPerWave: 8,
+  diveSpeed: 14, // swooping down toward its victim
+  liftSpeed: 2.0, // carrying the caught fish up (slow: gives time to rescue)
+  catchRadius: 2.2,
+  wiggleDps: 6, // damage the caught fish deals to the net while giving move input
+  credits: 10,
+  surfaceY: 50, // reaching this y with a fish = scooped
+};
+ENEMY.NET = NET.type;
+ENEMIES[NET.type] = {
+  key: 'net', name: 'Fishing Net', blurb: 'Scoops up fish! Attack it to free your friend.',
+  hp: NET.hp, damage: 0, cooldown: 1, range: 0, speed: NET.diveSpeed, radius: 2.0,
+  movement: 'net', credits: NET.credits, cost: 0, unlockWave: 999, pollute: 0,
+};

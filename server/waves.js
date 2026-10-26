@@ -5,7 +5,7 @@ import { random, rand, weighted } from './util.js';
 
 const HALF_W = TANK.W / 2;
 const SPAWN_BY_KEY = Object.fromEntries(SPAWNS.map((s) => [s.key, s]));
-const REGULAR_TYPES = Object.keys(ENEMIES).map(Number).filter((t) => !ENEMIES[t].boss);
+const REGULAR_TYPES = Object.keys(ENEMIES).map(Number).filter((t) => !ENEMIES[t].boss && ENEMIES[t].movement !== 'net');
 
 // Where each enemy type enters the tank.
 const SPAWN_OPTIONS = {
@@ -46,8 +46,8 @@ export const bossFor = (wave) => {
  * @returns {{ entries:{type:number, t:number, spawn:string, hpMult:number, boss?:boolean}[],
  *            boss?:number, duration:number, budget:number }}
  */
-export function planWave(wave, players) {
-  const budget = budgetFor(wave, players);
+export function planWave(wave, players, budgetMult = 1) {
+  const budget = budgetFor(wave, players) * budgetMult;
   const duration = spawnDurationFor(wave);
   const entries = [];
   let spend = budget;

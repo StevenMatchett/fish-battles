@@ -44,12 +44,14 @@ const copyFish = (o, a, s) => {
   o.o2Pct = s.o2Pct;
   o.flags = s.flags;
   o.revivePct = s.revivePct;
+  o.flags2 = s.flags2 || 0;
 };
 const copyEnemy = (o, a, s) => {
   o.id = a.id;
   o.type = a.type;
   o.hpPct = s.hpPct;
   o.flags = s.flags;
+  o.carry = s.carry ?? 255;
 };
 const copyKind = (o, a) => {
   o.id = a.id;
@@ -64,7 +66,7 @@ export class SnapshotBuffer {
   constructor() {
     this.snaps = [];
     this.offset = null; // serverTime - localTime
-    this.out = { fish: [], enemies: [], projectiles: [], grime: [], pickups: [], time: 0 };
+    this.out = { fish: [], enemies: [], projectiles: [], grime: [], pickups: [], eggs: [], time: 0 };
     this.pools = { fish: [], enemies: [], projectiles: [], grime: [], pickups: [] };
   }
 
@@ -122,6 +124,7 @@ export class SnapshotBuffer {
     lerpList(o.projectiles, p.projectiles, a.projectiles, b.projMap, 'id', alpha, inv, copyKind, 400);
     lerpList(o.grime, p.grime, a.grime, b.grimeMap, 'id', alpha, inv, copyGrime);
     lerpList(o.pickups, p.pickups, a.pickups, b.pickupMap, 'id', alpha, inv, copyKind);
+    o.eggs = (alpha >= 0.5 ? b : a).eggs || [];
     o.time = a.time + span * alpha;
     return o;
   }

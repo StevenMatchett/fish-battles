@@ -4,7 +4,7 @@
 import { WebSocket } from 'ws';
 import {
   MAX_PLAYERS, COLORS, HATS, COUNTDOWN, TICK_RATE, SNAPSHOT_RATE, STATE_RATE, TANK, EMOTES,
-  EMOTE_COOLDOWN, CLASS, CLASSES, BOT_NAMES, BOT_TUNING, ITEMS,
+  EMOTE_COOLDOWN, CLASS, CLASSES, BOT_NAMES, BOT_TUNING, ITEMS, DIFFICULTY, DEFAULT_DIFFICULTY,
 } from '../shared/constants.js';
 import { Game } from './game.js';
 import { BotBrain } from './botbrain.js';
@@ -23,7 +23,7 @@ const CLASS_IDS = Object.keys(CLASSES).map(Number);
 const BOT_ROLE_ORDER = [CLASS.GOLDFISH, CLASS.PUFFER, CLASS.PLECO, CLASS.EEL, CLASS.SWORDFISH];
 const IN_GAME = new Set(['countdown', 'wave', 'intermission']);
 
-const newStats = () => ({ kills: 0, damage: 0, cleaned: 0, revives: 0, downs: 0, damageTaken: 0, o2Gulped: 0 });
+const newStats = () => ({ kills: 0, damage: 0, cleaned: 0, revives: 0, downs: 0, damageTaken: 0, o2Gulped: 0, rescues: 0 });
 
 class Player {
   constructor(slot, name, color, hat, cls, bot = false) {
@@ -58,6 +58,7 @@ export class Room {
     this.highscores = opts.highscores || defaultHighscores();
     this.players = new Array(MAX_PLAYERS).fill(null);
     this.phase = 'lobby';
+    this.difficulty = DEFAULT_DIFFICULTY;
     this.hostSlot = -1;
     this.game = null;
     this.countdownLeft = 0;
@@ -121,7 +122,7 @@ export class Room {
   }
   lobbyMsg() {
     return {
-      t: 'lobby', room: this.code, hostSlot: this.hostSlot, phase: this.phase,
+      t: 'lobby', room: this.code, hostSlot: this.hostSlot, phase: this.phase, difficulty: this.difficulty,
       players: this.players.filter(Boolean).map((p) => ({
         slot: p.slot, name: p.name, color: p.color, hat: p.hat, cls: p.cls, connected: p.connected, bot: p.bot,
       })),
@@ -331,6 +332,15 @@ export class Room {
         this.startGame();
         break;
       }
+      case 'set_difficulty': {
+        if (this.phase !== 'lobby') return;
+        if (p.slot !== this.hostSlot) return this.toast(p, 'Only the host can change the difficulty.');
+        if (typeof msg.difficulty !== 'string' || !Object.hasOwn(DIFFICULTY, msg.difficulty)) return;
+        if (this.difficulty === msg.difficulty) return;
+        this.difficulty = msg.difficulty;
+        this.sendLobby();
+        break;
+      }
       case 'restart': {
         if (this.phase !== 'gameover') return;
         if (p.slot !== this.hostSlot) return this.toast(p, 'Only the host can restart.');
@@ -391,7 +401,7 @@ export class Room {
     const stats = list.map((p) => ({
       slot: p.slot, name: p.name, color: p.color, cls: p.cls, bot: p.bot,
       kills: p.stats.kills, damage: Math.round(p.stats.damage), cleaned: Math.round(p.stats.cleaned),
-      revives: p.stats.revives, downs: p.stats.downs,
+      revives: p.stats.revives, downs: p.stats.downs, rescues: p.stats.rescues,
       damageTaken: Math.round(p.stats.damageTaken), o2Gulped: Math.round(p.stats.o2Gulped),
     }));
     const awards = [];
@@ -405,19 +415,25 @@ export class Room {
     award('Guardian Angel', '😇', (p) => p.stats.revives);
     award('Damage Sponge', '🛡️', (p) => p.stats.damageTaken);
     award('Bubble Lover', '🫧', (p) => p.stats.o2Gulped);
+    award('Lifeguard', '🛟', (p) => p.stats.rescues);
     const wave = g.wave;
-    const rank = wave > 0 ? this.highscores.add(wave, list.map((p) => p.name)) : undefined;
+    const won = reason === 'victory';
+    const eggsSaved = g.eggsAlive();
+    const rank = wave > 0
+      ? this.highscores.add({ won, eggs: won ? eggsSaved : 0, wave, difficulty: g.difficulty, team: list.map((p) => p.name) })
+      : undefined;
     this.gameoverMsg = {
-      t: 'gameover', wave, reason, stats, awards, highscores: this.highscores.top,
-      wavesCleared: Math.max(0, wave - 1), credits: Math.floor(g.credits),
+      t: 'gameover', wave, reason, won, eggsSaved, eggsTotal: g.eggs.length, difficulty: g.difficulty,
+      stats, awards, highscores: this.highscores.top,
+      wavesCleared: won ? wave : Math.max(0, wave - 1), credits: Math.floor(g.credits),
       items: g.items.map((i) => ({ key: i.key, level: i.level })),
     };
     if (rank !== undefined) this.gameoverMsg.rank = rank;
     this.lastResult = {
-      wave, reason, credits: Math.floor(g.credits), purchases: [...g.purchases], log: g.log,
+      wave, reason, won, eggsSaved, difficulty: g.difficulty, credits: Math.floor(g.credits), purchases: [...g.purchases], log: g.log,
       items: g.items.map((i) => `${ITEMS[i.key].emoji}${i.key}${i.level}`), stats, awards, time: g.time,
     };
-    console.log(`[room ${this.code}] game over at wave ${wave} (${reason})${rank ? `, highscore #${rank}` : ''}`);
+    console.log(`[room ${this.code}] ${won ? `VICTORY with ${eggsSaved} eggs` : `game over at wave ${wave} (${reason})`} [${g.difficulty}]${rank ? `, highscore #${rank}` : ''}`);
     this.setPhase('gameover');
     this.broadcast(this.gameoverMsg);
   }

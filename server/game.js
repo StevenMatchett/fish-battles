@@ -5,12 +5,13 @@ import {
   TANK, MAX_PLAYERS, CLASS, CLASSES, DASH, ACCEL, SPAWN_PROTECTION, OXYGEN, REVIVE, RESPAWN_TIME,
   RESPAWN_PER_WAVE, DOWNED_SINK_SPEED, WATER, GRIME, ENEMY, ENEMIES, WAVES, CAT, PROJ,
   PROJECTILE_SPEED, PICKUP, FOOD_PICKUP, CASTLE, ITEM_SLOTS, ITEMS, LIMITS, PROJ_RADIUS,
-  PROJ_LIFETIME, WAVE_TUNING, AI, REVIVE_EXTRA, SHOP,
+  PROJ_LIFETIME, WAVE_TUNING, AI, REVIVE_EXTRA, SHOP, EGGS, EGG_BIAS, FINAL_WAVE, DIFFICULTY,
+  DEFAULT_DIFFICULTY, NET, NONE,
 } from '../shared/constants.js';
 import {
   encodeSnapshot, FISH_FACING_LEFT, FISH_DASHING, FISH_ATTACKING, FISH_INVULNERABLE, FISH_HURT,
   FISH_DOWNED, FISH_CLEANING, FISH_ABILITY, EN_FACING_LEFT, EN_STUNNED, EN_SLOWED, EN_CHARGING,
-  EN_ATTACKING, EN_HURT,
+  EN_ATTACKING, EN_HURT, FISH2_CAUGHT, EGG_ALIVE, EGG_HURT, EGG_TARGETED,
 } from '../shared/protocol.js';
 import { SpatialGrid, clamp, rand, random, filterInPlace, round1 } from './util.js';
 import { planWave, spawnPoint, pollutionTeamMult } from './waves.js';
@@ -73,6 +74,14 @@ export class Game {
     this.purchases = [];
     this.waveStats = null;
     this.pollutionTeamMult = 1;
+    this.difficulty = DIFFICULTY[room.difficulty] ? room.difficulty : DEFAULT_DIFFICULTY;
+    this.diff = DIFFICULTY[this.difficulty];
+    this.eggs = EGGS.positions.map((pos, i) => ({
+      i, isEgg: true, x: pos.x, y: pos.y, r: EGGS.radius, vx: 0, vy: 0,
+      hp: EGGS.hp, maxHp: EGGS.hp, alive: true, flags: 0, alarmAt: -1e9,
+    }));
+    this.netQueue = []; // spawn times (wave seconds) of nets still to come this wave
+    this.netCount = 0;
     this._q = [];
     this._q2 = [];
   }
@@ -89,6 +98,7 @@ export class Game {
       protT: 0, atkCd: 0, abCd: 0, dashCd: 0, dashT: 0, dashX: 1, dashY: 0,
       puffT: 0, lanceT: 0, lanceX: 0, lanceY: 0, lanceSpeed: 0, lanceHit: null,
       stunT: 0, flags: 0, cleaning: false, threat: null, toastAt: -1e9,
+      caught: null, scooped: false,
     };
     this.fishBySlot[p.slot] = f;
     this.fish.push(f);
@@ -133,11 +143,24 @@ export class Game {
     f.respawnT = 0;
     f.protT = prot;
     f.dashT = f.lanceT = f.puffT = f.stunT = 0;
+    f.caught = null;
+    f.scooped = false;
   }
 
   /** Fish that count as "on the team" right now (connected humans + bots). */
   _active(f) {
-    return f.p.connected && !f.downed;
+    return f.p.connected && !f.downed && !f.caught && !f.scooped;
+  }
+
+  /** Enemy target still worth chasing: an intact egg or an active fish. */
+  _validTarget(t) {
+    return t.isEgg ? t.alive : this._active(t);
+  }
+
+  eggsAlive() {
+    let n = 0;
+    for (const g of this.eggs) if (g.alive) n++;
+    return n;
   }
 
   // ================================================================ items / buffs
@@ -213,7 +236,7 @@ export class Game {
   startWave(n) {
     this.wave = n;
     this.phase = 'wave';
-    this.plan = planWave(n, this.teamSize());
+    this.plan = planWave(n, this.teamSize(), this.diff.budget);
     this.pollutionTeamMult = pollutionTeamMult(this.teamSize());
     this.planIdx = 0;
     this.waveT = 0;
@@ -227,18 +250,39 @@ export class Game {
       for (let i = 0; i < strikes; i++) this.cats.push({ t: rand(8, this.plan.duration + 8), stage: 0, x: 0, warn: 0 });
     }
     for (const it of this.items) it.cd = rand(0.5, 2);
+    this.netQueue = [];
+    if (n >= NET.fromWave && random() < NET.chancePerWave) {
+      const extra = Math.floor((n - NET.fromWave) / 4);
+      const count = Math.floor(rand(NET.perWave[0], NET.perWave[1] + 1)) + extra;
+      for (let i = 0; i < count; i++) this.netQueue.push(rand(6, this.plan.duration + 6));
+      this.netQueue.sort((a, b) => a - b);
+    }
+    this.netCount = this.netQueue.length;
     this.waveStats = {
       wave: n, enemies: this.plan.entries.length, budget: Math.round(this.plan.budget), duration: 0,
       downs: 0, wqStart: Math.round(this.waterQuality), wqMin: this.waterQuality, shop: [],
-      hurt: {}, grimePeak: 0, wqGrime: 0, wqPollution: 0,
+      hurt: {}, grimePeak: 0, wqGrime: 0, wqPollution: 0, nets: this.netCount, caught: 0, rescued: 0,
+      scooped: 0, eggsLost: 0,
     };
-    const msg = { t: 'wave_start', wave: n, newEnemies };
+    const msg = { t: 'wave_start', wave: n, newEnemies, final: n >= FINAL_WAVE, nets: this.netCount };
     if (this.plan.boss !== undefined) msg.boss = this.plan.boss;
     this.room.setPhase('wave');
     this.room.broadcast(msg);
   }
 
   _waveClear() {
+    this.enemies.length = 0; // only retreating (empty) nets can be left
+    if (this.wave >= FINAL_WAVE) {
+      if (this.waveStats) {
+        this.waveStats.duration = Math.round(this.waveT);
+        this.waveStats.wqEnd = Math.round(this.waterQuality);
+        this.waveStats.wqMin = Math.round(this.waveStats.wqMin);
+        this.log.push(this.waveStats);
+        this.waveStats = null;
+      }
+      this._gameOver('victory');
+      return;
+    }
     const bonus = Math.round((WAVES.clearBonusBase + WAVES.clearBonusPerWave * this.wave) * this.buffs.creditMult);
     const chest = this._itemLvl('chest');
     const interest = chest
@@ -261,8 +305,9 @@ export class Game {
     this.projectiles.length = 0;
     this.cats.length = 0;
     this.waterQuality = Math.min(WATER.max, this.waterQuality + WATER.intermissionRegen);
+    for (const g of this.eggs) if (g.alive) g.hp = Math.min(g.maxHp, g.hp + g.maxHp * EGGS.intermissionHeal);
     for (const f of this.fish) {
-      if (f.downed) {
+      if (f.downed || f.scooped || f.caught) {
         this._spawnAtCastle(f, SPAWN_PROTECTION);
         this.room.broadcast({ t: 'feed', kind: 'respawned', slot: f.slot });
       } else {
@@ -305,6 +350,7 @@ export class Game {
     if (combat) {
       this.waveT += dt;
       this._spawnFromPlan();
+      this._spawnNets();
       this._catsUpdate(dt);
     }
     this._buildGrid();
@@ -321,7 +367,8 @@ export class Game {
     if (combat) {
       this._checkWipe();
       if (this.over) return;
-      if (this.planIdx >= this.plan.entries.length && this.enemies.length === 0) this._waveClear();
+      if (this.planIdx >= this.plan.entries.length && this.netQueue.length === 0
+        && this.enemies.every((e) => e.leaving)) this._waveClear();
     } else if (this.phase === 'intermission') {
       this.shop.tick(dt);
     }
@@ -337,7 +384,7 @@ export class Game {
     for (const f of this.fish) {
       if (!f.p.connected) continue;
       any = true;
-      if (!f.downed) return;
+      if (!f.downed && !f.scooped) return;
     }
     if (any) this._gameOver('wipe');
   }
@@ -356,6 +403,23 @@ export class Game {
         p.abilityReq = null;
         f.vx = f.vy = 0;
         f.y = Math.max(f.r, f.y - DOWNED_SINK_SPEED * dt);
+        continue;
+      }
+      if (f.scooped || f.caught) {
+        p.dashQueued = false;
+        p.abilityReq = null;
+        f.vx = f.vy = 0;
+        f.dashT = f.lanceT = f.puffT = 0;
+        if (f.caught) {
+          const n = f.caught;
+          f.x = n.x;
+          f.y = n.y - 0.6;
+          // wiggling (any move input) damages the net
+          if (!ghost && combat && Math.hypot(p.input.ax, p.input.ay) > 0.3) {
+            this.damageEnemy(n, NET.wiggleDps * dt, f.slot);
+            if (Math.abs(p.input.ax) > 0.3) f.left = p.input.ax < 0;
+          }
+        }
         continue;
       }
       const empty = f.o2 <= 0;
@@ -431,7 +495,9 @@ export class Game {
       for (const e of near) {
         if (e.dead || !e.entered) continue;
         const d = Math.hypot(e.x - f.x, e.y - f.y) - e.r;
-        if (d <= reach && d < bd) { bd = d; best = e; }
+        if (d > reach) continue;
+        const s = e.carrying ? d - 100 : d;
+        if (s < bd) { bd = s; best = e; }
       }
       f.threat = best;
       if (!combat || !best || f.atkCd > 0 || f.stunT > 0 || f.lanceT > 0) continue;
@@ -495,6 +561,7 @@ export class Game {
           const ex2 = e.x - f.x, ey2 = e.y - f.y;
           const d = Math.hypot(ex2, ey2);
           if (d - e.r > ab.radius) continue;
+          if (e.def.movement === 'net') { this.damageEnemy(e, ab.damage * dmgMult, f.slot); continue; }
           const kb = ab.knockback * (e.def.boss ? AI.bossKnockbackMult : 1);
           e.kbx += (d > 0.01 ? ex2 / d : 1) * kb;
           e.kby += (d > 0.01 ? ey2 / d : 0) * kb;
@@ -563,7 +630,7 @@ export class Game {
    * @returns {number} damage actually dealt
    */
   hurtFish(f, dmg, src, silent = false) {
-    if (f.downed || !f.p.connected || f.protT > 0 || f.lanceT > 0 || dmg <= 0) return 0;
+    if (f.downed || f.caught || f.scooped || !f.p.connected || f.protT > 0 || f.lanceT > 0 || dmg <= 0) return 0;
     if (f.puffT > 0 && f.cls === CLASS.PUFFER) dmg *= PUFF_TAKEN;
     if (this.waveStats) this.waveStats.hurt[src] = (this.waveStats.hurt[src] || 0) + dmg;
     f.hp -= dmg;
@@ -633,17 +700,22 @@ export class Game {
     const def = ENEMIES[type];
     const w = this.wave;
     const hpScale = boss ? 1 : 1 + WAVES.hpScalePerWave * (w - 1);
-    const maxHp = def.hp * hpMult * hpScale;
+    const net = def.movement === 'net';
+    const baseHp = net ? NET.hp + NET.hpPerWave * Math.max(0, w - NET.fromWave) : def.hp * hpScale;
+    const maxHp = baseHp * hpMult * this.diff.hp;
     this.ids.enemy = nextId(this.ids.enemy);
     const e = {
       id: this.ids.enemy, type, def, r: def.radius, x, y, vx: 0, vy: 0,
-      hp: maxHp, maxHp, dmg: def.damage * (1 + WAVES.damageScalePerWave * (w - 1)),
+      hp: maxHp, maxHp, dmg: def.damage * (1 + WAVES.damageScalePerWave * (w - 1)) * this.diff.damage,
       atkCd: rand(0, def.cooldown), stunT: 0, slow: 0, kbx: 0, kby: 0,
       tauntSlot: -1, tauntT: 0, target: null, retargetT: 0, grimeT: def.grimeEvery ? rand(1, def.grimeEvery) : 0,
       flags: 0, left: x > 0, entered: false, outT: 0, dead: false, wob: rand(0, Math.PI * 2),
       hopVy: 0, hopCd: 0, onFloor: true,
       sp: 'idle', spT: 0, spCd: 0, spCd2: 0, spX: 0, spY: 0, spHit: null,
       ax: rand(-30, 30), ay: rand(14, 36), anchorT: 0,
+      eggHunter: false, eggRollT: 0,
+      // nets
+      state: 'hunt', victim: null, carrying: null, giveUpT: 12, leaving: false,
     };
     if (def.chargeEvery) e.spCd = def.chargeEvery * 0.6;
     if (def.inkEvery) { e.spCd = def.inkEvery * 0.5; e.spCd2 = def.slamEvery; }
@@ -666,6 +738,17 @@ export class Game {
   _killEnemy(e, p) {
     e.dead = true;
     e.hp = 0;
+    const held = e.carrying;
+    if (held && held.caught === e) {
+      held.caught = null;
+      held.protT = Math.max(held.protT, 1.5);
+      e.carrying = null;
+      if (this.waveStats) this.waveStats.rescued++;
+      const msg = { t: 'feed', kind: 'rescued', slot: held.slot };
+      if (p && p.slot !== held.slot) { msg.by = p.slot; p.stats.rescues++; }
+      else if (p) msg.by = p.slot; // wiggled free
+      this.room.broadcast(msg);
+    }
     this.addCredits(e.def.credits);
     if (p) p.stats.kills++;
     if (e.def.grimeOnDeath) this.addGrime(e.x, e.y, e.def.grimeOnDeath);
@@ -680,6 +763,27 @@ export class Game {
     if (e.tauntT > 0) {
       const tf = this.fishBySlot[e.tauntSlot];
       if (tf && this._active(tf)) return tf;
+    }
+    if (e.eggRollT <= 0) {
+      e.eggHunter = random() < (EGG_BIAS[e.type] || 0);
+      e.eggRollT = rand(6, 11);
+    }
+    if (e.eggHunter && this.eggsAlive() > 0) {
+      // fish that get in the way are fought first (body-blocking works)
+      let peel = null, pd = EGGS.peelRange + e.r;
+      for (const f of this.fish) {
+        if (!this._active(f) || f.protT > 0) continue;
+        const d = Math.hypot(f.x - e.x, f.y - e.y);
+        if (d < pd) { pd = d; peel = f; }
+      }
+      if (peel) return peel;
+      let egg = null, ed = Infinity;
+      for (const g of this.eggs) {
+        if (!g.alive) continue;
+        const d = Math.hypot(g.x - e.x, g.y - e.y);
+        if (d < ed) { ed = d; egg = g; }
+      }
+      if (egg) return egg;
     }
     const floor = e.def.movement === 'floor';
     let best = null, bs = Infinity;
@@ -700,9 +804,10 @@ export class Game {
     for (const e of this.enemies) {
       if (e.dead) continue;
       const def = e.def;
-      e.atkCd -= dt; e.stunT -= dt; e.tauntT -= dt; e.retargetT -= dt; e.hopCd -= dt;
+      if (def.movement === 'net') { this._netUpdate(e, dt); continue; }
+      e.atkCd -= dt; e.stunT -= dt; e.tauntT -= dt; e.retargetT -= dt; e.hopCd -= dt; e.eggRollT -= dt;
       e.slow = sw && Math.hypot(e.x - seaweed.x, e.y) < sw.radius + e.r ? sw.slow : 0;
-      if (e.target && !this._active(e.target)) e.target = null;
+      if (e.target && !this._validTarget(e.target)) e.target = null;
       if (e.retargetT <= 0 || !e.target || e.tauntT > 0) {
         e.target = this._pickTarget(e);
         e.retargetT = AI.retarget * rand(0.8, 1.2);
@@ -814,7 +919,14 @@ export class Game {
       if (e.type === ENEMY.GULPER || !victim) victim = this._nearestActive(e.x, e.y);
       if (!victim) continue;
       const d = Math.hypot(victim.x - e.x, victim.y - e.y);
-      if (def.ranged) {
+      if (victim.isEgg && !def.ranged) {
+        if (d <= def.range + e.r + victim.r) {
+          this._hurtEgg(victim, e.dmg);
+          e.atkCd = def.cooldown;
+          e.flags |= EN_ATTACKING;
+          if (Math.abs(victim.x - e.x) > 0.3) e.left = victim.x < e.x;
+        }
+      } else if (def.ranged) {
         if (d <= def.range) {
           const ux = (victim.x - e.x) / (d || 1), uy = (victim.y - e.y) / (d || 1);
           this._fire(PROJ.ORB, e.x, e.y, ux, uy, e.dmg, def.range * 1.5, -1);
@@ -849,7 +961,7 @@ export class Game {
       if (e.dead) continue;
       const near = this.grid.query(e.x, e.y, e.r + MAX_ENEMY_R, this._q);
       for (const n of near) {
-        if (n.id <= e.id || n.dead) continue;
+        if (n.id <= e.id || n.dead || n.def.movement === 'net' || e.def.movement === 'net') continue;
         const dx = n.x - e.x, dy = n.y - e.y;
         const d = Math.hypot(dx, dy);
         const min = (e.r + n.r) * 0.85;
@@ -924,13 +1036,131 @@ export class Game {
       e.sp = 'idle';
       e.spCd2 = def.slamEvery;
       this.room.broadcast({ t: 'event', kind: 'slam', x: r2(e.spX), y: r2(e.spY), radius: def.slamRadius });
-      const dmg = def.slamDamage * (1 + WAVES.damageScalePerWave * (this.wave - 1));
+      const dmg = def.slamDamage * (1 + WAVES.damageScalePerWave * (this.wave - 1)) * this.diff.damage;
       for (const f of this.fish) {
         if (!this._active(f)) continue;
         if (Math.hypot(f.x - e.spX, f.y - e.spY) <= def.slamRadius + f.r) this.hurtFish(f, dmg, 'octo-slam');
       }
     }
     return { dvx: 0, dvy: 0, accel: AI.enemyAccel };
+  }
+
+  // ================================================================ eggs
+  _hurtEgg(g, dmg) {
+    if (!g.alive || dmg <= 0 || this.over) return;
+    g.hp -= dmg;
+    g.flags |= EGG_HURT;
+    if (this.waveStats) this.waveStats.hurt.egg = (this.waveStats.hurt.egg || 0) + dmg;
+    if (this.time - g.alarmAt > 5) {
+      g.alarmAt = this.time;
+      this.room.broadcast({ t: 'event', kind: 'egg_alarm', egg: g.i });
+    }
+    if (g.hp > 0) return;
+    g.hp = 0;
+    g.alive = false;
+    if (this.waveStats) this.waveStats.eggsLost++;
+    for (const e of this.enemies) if (e.target === g) e.target = null;
+    this.room.broadcast({ t: 'feed', kind: 'egg_lost', egg: g.i });
+    if (this.eggsAlive() === 0) this._gameOver('eggs');
+  }
+
+  // ================================================================ nets
+  _spawnNets() {
+    while (this.netQueue.length && this.netQueue[0] <= this.waveT) {
+      if (this.enemies.length >= LIMITS.enemies) break;
+      this.netQueue.shift();
+      const victim = this._netVictim(0, H);
+      const x = victim ? clamp(victim.x + rand(-6, 6), -HALF_W + 4, HALF_W - 4) : rand(-50, 50);
+      const e = this.spawnEnemy(NET.type, x, H + 3);
+      e.victim = victim;
+    }
+  }
+
+  /** Fish a net would like to scoop: active, unprotected, and preferably far from teammates. */
+  _netVictim(x, y) {
+    let best = null, bs = -Infinity;
+    for (const f of this.fish) {
+      if (!this._active(f) || f.protT > 0) continue;
+      if (this.enemies.some((e) => e.victim === f && !e.dead && e.state === 'hunt')) continue;
+      let iso = 30;
+      for (const o of this.fish) {
+        if (o === f || !this._active(o)) continue;
+        iso = Math.min(iso, Math.hypot(o.x - f.x, o.y - f.y));
+      }
+      const s = iso - 0.25 * Math.hypot(f.x - x, f.y - y) + rand(0, 6);
+      if (s > bs) { bs = s; best = f; }
+    }
+    return best;
+  }
+
+  _netUpdate(e, dt) {
+    e.stunT -= dt;
+    e.retargetT -= dt;
+    if (!e.entered && e.y < H - 0.5) e.entered = true;
+    if (e.stunT > 0) { e.vx = e.vy = 0; return; } // stunned nets just hang there
+    if (e.state === 'carry') {
+      const f = e.carrying;
+      if (!f || f.caught !== e) { e.state = 'leave'; e.leaving = true; e.carrying = null; return; }
+      e.vx = 0;
+      e.vy = NET.liftSpeed;
+      e.y += NET.liftSpeed * dt;
+      if (e.y >= NET.surfaceY) this._scoop(e, f);
+      return;
+    }
+    if (e.state === 'leave') {
+      e.vx = 0;
+      e.vy = NET.diveSpeed * 0.6;
+      e.y += e.vy * dt;
+      if (e.y > H + 6) e.dead = true;
+      return;
+    }
+    // hunting
+    e.giveUpT -= dt;
+    if (e.giveUpT <= 0) { e.state = 'leave'; e.leaving = true; return; }
+    const v = e.victim;
+    if (!v || !this._active(v) || v.protT > 0 || e.retargetT <= 0) {
+      e.victim = this._netVictim(e.x, e.y);
+      e.retargetT = 3;
+    }
+    const t = e.victim;
+    const sp = NET.diveSpeed * (1 - e.slow);
+    let dvx = 0, dvy = 0;
+    if (t) {
+      const dx = t.x - e.x, dy = t.y - e.y;
+      const d = Math.hypot(dx, dy) || 1;
+      dvx = (dx / d) * sp;
+      dvy = (dy / d) * sp;
+      if (d <= NET.catchRadius + t.r) {
+        e.state = 'carry';
+        e.carrying = t;
+        e.victim = null;
+        t.caught = e;
+        t.dashT = t.lanceT = t.puffT = 0;
+        for (const o of this.enemies) if (o.target === t) o.target = null;
+        if (this.waveStats) this.waveStats.caught++;
+        this.room.broadcast({ t: 'feed', kind: 'caught', slot: t.slot });
+        return;
+      }
+    } else {
+      dvy = (H - 8 - e.y) * 0.5; // hover near the top looking for someone
+    }
+    approach(e, dvx, dvy, AI.enemyAccel * 1.5 * dt);
+    e.x = clamp(e.x + e.vx * dt, -HALF_W + e.r, HALF_W - e.r);
+    e.y = Math.min(H + 3, Math.max(e.r, e.y + e.vy * dt));
+    if (e.vx < -0.5) e.left = true; else if (e.vx > 0.5) e.left = false;
+  }
+
+  _scoop(e, f) {
+    e.dead = true; // got away: no credits
+    e.carrying = null;
+    f.caught = null;
+    f.scooped = true;
+    f.x = 0;
+    f.y = H + 50; // parked outside the tank until the next intermission
+    f.p.stats.downs++;
+    if (this.waveStats) { this.waveStats.scooped++; this.waveStats.downs++; }
+    this.room.broadcast({ t: 'feed', kind: 'scooped', slot: f.slot });
+    if (f.p.brain) f.p.brain.onDowned();
   }
 
   // ================================================================ cat
@@ -1011,6 +1241,16 @@ export class Game {
           this.hurtFish(f, pr.damage, pr.kind === PROJ.INK ? 'ink' : 'orb');
           pr.dead = true;
           break;
+        }
+        if (!pr.dead && pr.y < EGGS.positions[0].y + 4) {
+          for (const g of this.eggs) {
+            if (!g.alive) continue;
+            const rr = pr.r + g.r;
+            if ((g.x - pr.x) ** 2 + (g.y - pr.y) ** 2 > rr * rr) continue;
+            this._hurtEgg(g, pr.damage);
+            pr.dead = true;
+            break;
+          }
         }
       }
       if (!pr.dead && (pr.dist >= pr.range || pr.life <= 0 || pr.x < -HALF_W - 4 || pr.x > HALF_W + 4 || pr.y < -1 || pr.y > H + 4)) {
@@ -1104,7 +1344,7 @@ export class Game {
       if (e.dead || !e.entered) continue;
       const d = Math.hypot(e.x - x, e.y - TURRET_Y) - e.r;
       if (d > range) continue;
-      let s = d;
+      let s = e.carrying ? d - 100 : d;
       if (splash > 0) {
         let n = 0;
         for (const o of this.enemies) if (!o.dead && Math.abs(o.x - e.x) < splash && Math.abs(o.y - e.y) < splash) n++;
@@ -1225,7 +1465,9 @@ export class Game {
   // ================================================================ output
   enemiesLeft() {
     if (this.phase !== 'wave' || !this.plan) return 0;
-    return this.enemies.length + (this.plan.entries.length - this.planIdx);
+    let n = this.netQueue.length + (this.plan.entries.length - this.planIdx);
+    for (const e of this.enemies) if (!e.leaving) n++;
+    return n;
   }
 
   stateMsg(phase) {
@@ -1233,7 +1475,8 @@ export class Game {
     for (const e of this.enemies) if (e.def.boss && !e.dead) { bh += e.hp; bm += e.maxHp; }
     if (bm > 0) bossHp = Math.round((bh / bm) * 1000) / 1000;
     const msg = {
-      t: 'state', phase, wave: this.wave, waterQuality: round1(this.waterQuality),
+      t: 'state', phase, wave: this.wave, finalWave: FINAL_WAVE,
+      eggsAlive: this.eggsAlive(), eggsTotal: this.eggs.length, waterQuality: round1(this.waterQuality),
       credits: Math.floor(this.credits), enemiesLeft: this.enemiesLeft(),
       players: this.fish.map((f) => {
         const s = f.p.stats;
@@ -1242,7 +1485,7 @@ export class Game {
           hp: Math.ceil(f.hp), maxHp: Math.round(f.maxHp), o2: Math.round(f.o2),
           abilityCd: round1(Math.max(0, f.abCd)), dashCd: round1(Math.max(0, f.dashCd)),
           kills: s.kills, damage: Math.round(s.damage), cleaned: Math.round(s.cleaned), revives: s.revives,
-          downs: s.downs, cls: f.cls,
+          downs: s.downs, cls: f.cls, caught: !!f.caught, scooped: f.scooped, rescues: s.rescues,
         };
       }),
       buffs: { damageMult: this.buffs.damageMult, hpMult: this.buffs.hpMult, creditMult: this.buffs.creditMult },
@@ -1253,7 +1496,9 @@ export class Game {
 
   /** Encodes the binary snapshot and clears per-snapshot transient flags. */
   snapshot() {
-    const fish = this.fish.map((f) => {
+    const fish = [];
+    for (const f of this.fish) {
+      if (f.scooped) { f.flags = 0; continue; }
       let flags = f.flags;
       if (f.left) flags |= FISH_FACING_LEFT;
       if (f.dashT > 0 || f.lanceT > 0) flags |= FISH_DASHING;
@@ -1262,11 +1507,11 @@ export class Game {
       if (f.cleaning) flags |= FISH_CLEANING;
       if ((f.puffT > 0 && f.cls === CLASS.PUFFER) || f.lanceT > 0) flags |= FISH_ABILITY;
       f.flags = 0;
-      return {
+      fish.push({
         slot: f.slot, cls: f.cls, x: f.x, y: f.y, hpPct: f.maxHp > 0 ? (f.hp / f.maxHp) * 100 : 0,
-        o2Pct: f.o2, flags, revivePct: f.downed ? f.revive * 100 : 0,
-      };
-    });
+        o2Pct: f.o2, flags, revivePct: f.downed ? f.revive * 100 : 0, flags2: f.caught ? FISH2_CAUGHT : 0,
+      });
+    }
     const enemies = this.enemies.map((e) => {
       let flags = e.flags;
       if (e.left) flags |= EN_FACING_LEFT;
@@ -1274,8 +1519,18 @@ export class Game {
       if (e.slow > 0) flags |= EN_SLOWED;
       if (e.sp !== 'idle') flags |= EN_CHARGING;
       e.flags = 0;
-      return { id: e.id, type: e.type, x: e.x, y: e.y, hpPct: (e.hp / e.maxHp) * 100, flags };
+      return {
+        id: e.id, type: e.type, x: e.x, y: e.y, hpPct: (e.hp / e.maxHp) * 100, flags,
+        carry: e.carrying ? e.carrying.slot : NONE,
+      };
     });
-    return encodeSnapshot(this.time, fish, enemies, this.projectiles, this.grime, this.pickups);
+    const eggs = this.eggs.map((g) => {
+      let flags = g.flags;
+      if (g.alive) flags |= EGG_ALIVE;
+      if (g.alive && this.enemies.some((e) => e.target === g && !e.dead)) flags |= EGG_TARGETED;
+      g.flags = 0;
+      return { hpPct: (g.hp / g.maxHp) * 100, flags };
+    });
+    return encodeSnapshot(this.time, fish, enemies, this.projectiles, this.grime, this.pickups, eggs);
   }
 }

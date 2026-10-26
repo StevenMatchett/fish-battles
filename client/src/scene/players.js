@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CLASSES, CLASS } from '@shared/constants.js';
 import {
   FISH_FACING_LEFT, FISH_DASHING, FISH_ATTACKING, FISH_INVULNERABLE, FISH_HURT, FISH_DOWNED, FISH_CLEANING, FISH_ABILITY,
+  FISH2_CAUGHT,
 } from '@shared/protocol.js';
 import { buildFish, CLASS_KEYS } from '../models.js';
 import { makeHat } from './hats.js';
@@ -82,6 +83,7 @@ export class PlayerRenderer {
       rec.o2Pct = f.o2Pct;
       rec.flags = f.flags;
       rec.revivePct = f.revivePct;
+      rec.caught = ((f.flags2 || 0) & FISH2_CAUGHT) !== 0;
       const downed = (f.flags & FISH_DOWNED) !== 0;
       if (downed !== rec.downed) {
         if (this.primed) {
@@ -117,8 +119,12 @@ export class PlayerRenderer {
     const pitchT = downed ? 0 : Math.max(-0.55, Math.min(0.55, Math.atan2(rec.vy, Math.abs(rec.vx) + 2) * 0.9));
     rec.pitch += (pitchT - rec.pitch) * Math.min(1, dt * 6);
     rec.roll += ((downed ? Math.PI : 0) - rec.roll) * Math.min(1, dt * 5);
-    rec.wag += dt * (downed ? 1.5 : 5 + speed * 0.75);
-    const wag = Math.sin(rec.wag) * (downed ? 0.1 : 0.28 + Math.min(0.32, speed * 0.02));
+    rec.wag += dt * (downed ? 1.5 : rec.caught ? 26 : 5 + speed * 0.75);
+    const wag = Math.sin(rec.wag) * (downed ? 0.1 : rec.caught ? 0.6 : 0.28 + Math.min(0.32, speed * 0.02));
+    if (rec.caught) { // thrashing in the net
+      rec.roll = Math.sin(t * 17 + rec.slot) * 0.45;
+      rec.pitch = 0.5 + Math.sin(t * 11) * 0.25;
+    }
 
     if (flags & FISH_HURT) {
       if (rec.flash < 0.3 && this.opts.onHurt) this.opts.onHurt(rec);

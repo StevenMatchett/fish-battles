@@ -1,6 +1,6 @@
 // In-game HUD: wave + enemies left, Water Quality, team credits, boss bar, your HP/oxygen,
 // ability + dash buttons, teammates panel, minimap, feed, banners, downed overlay.
-import { CLASSES, DASH, OXYGEN, WATER, ENEMIES } from '@shared/constants.js';
+import { CLASSES, DASH, OXYGEN, WATER, ENEMIES, EGGS, FINAL_WAVE, WAVES } from '@shared/constants.js';
 import { h, esc } from '../ui/dom.js';
 import { state, playerColorHex, playerName, myStats, classDef, stateAge } from '../state.js';
 import { fishIcon } from '../scene/icons.js';
@@ -29,7 +29,15 @@ export class Hud {
     // ---- top center: wave / water quality / credits
     this.waveNum = h('div.wave-num');
     this.waveSub = h('div.wave-sub');
-    this.wavePill = h('div.wave-pill.bubble', { title: 'Current wave' }, this.waveNum, this.waveSub);
+    this.wavePips = h('div.wave-pips');
+    for (let w = 1; w <= FINAL_WAVE; w++) {
+      this.wavePips.appendChild(h('i' + (w % WAVES.bossEvery === 0 ? '.boss' : ''), { title: w % WAVES.bossEvery === 0 ? `Wave ${w}: boss` : `Wave ${w}` }));
+    }
+    this.wavePill = h('div.wave-pill.bubble', { title: `Survive ${FINAL_WAVE} waves to win!` }, this.waveNum, this.waveSub, this.wavePips);
+    this.eggIcons = EGGS.positions.map(() => h('span.egg-ic', {}, '🥚'));
+    this.eggCount = h('b', {}, '');
+    this.eggPill = h('div.egg-pill.bubble', { title: 'Protect the eggs! If every egg is destroyed, the game is over. Surviving eggs hatch when you win.' },
+      h('div.egg-row', {}, ...this.eggIcons), h('div.egg-lbl', {}, this.eggCount));
     this.wq = bar('wq', '💧', null);
     this.wqLabel = h('div.wq-label', {}, 'Water Quality');
     this.wqBox = h('div.wq-box.bubble', { title: 'Water Quality: if it reaches 0, the tank falls! Clean grime to keep it up.' }, this.wqLabel, this.wq.el);
@@ -38,7 +46,7 @@ export class Hud {
     this.bossName = h('div.boss-name');
     this.bossFill = h('i');
     this.boss = h('div.boss-bar.hidden', {}, this.bossName, h('div.boss-track', {}, this.bossFill));
-    this.top = h('div.hud-top', {}, h('div.hud-top-row', {}, this.wavePill, this.wqBox, this.credPill), this.boss);
+    this.top = h('div.hud-top', {}, h('div.hud-top-row', {}, this.wavePill, this.eggPill, this.wqBox, this.credPill), this.boss);
 
     // ---- bottom center: me
     this.meIcon = h('img.me-ico', { alt: '' });
@@ -79,13 +87,17 @@ export class Hud {
     this.downSub = h('div.down-sub');
     this.downRing = h('div.down-ring');
     this.down = h('div.downed.hidden', {}, this.downRing, h('div', {}, this.downTitle, this.downSub));
+    this.netRing = h('div.down-ring.net-ring');
+    this.netTitle = h('div.down-title', {}, "🎣 You've been netted!");
+    this.netSub = h('div.down-sub');
+    this.netted = h('div.downed.netted.hidden', {}, this.netRing, h('div', {}, this.netTitle, this.netSub));
     this.countdown = h('div.countdown.hidden');
 
     this.bl = h('div.hud-bl');
     this.minimap = new Minimap(this.bl, { colorOf: playerColorHex, you: () => state.you });
     this.tr = h('div.hud-tr');
     this.intro = h('div.intro-wrap');
-    root.append(this.tl, this.top, this.tr, this.bl, this.bottom, this.buttons, this.down, this.countdown, this.intro);
+    root.append(this.tl, this.top, this.tr, this.bl, this.bottom, this.buttons, this.down, this.netted, this.countdown, this.intro);
     this.feed = new Feed(this.tr);
     this.banners = new Banners(root);
     this.abilityReadyAt = 0;
@@ -193,16 +205,38 @@ export class Hud {
     // wave pill
     const wave = g?.wave ?? state.wave ?? 0;
     if (phase === 'intermission') {
-      this.waveNum.textContent = `WAVE ${wave} ✓`;
+      this.waveNum.textContent = `WAVE ${wave}/${FINAL_WAVE} ✓`;
       this.waveSub.textContent = 'Break time · shop';
     } else if (phase === 'countdown') {
       this.waveNum.textContent = 'GET READY';
       this.waveSub.textContent = 'Defend the tank!';
     } else {
-      this.waveNum.textContent = `WAVE ${Math.max(1, wave)}`;
+      this.waveNum.textContent = wave >= FINAL_WAVE ? '🏁 FINAL WAVE' : `WAVE ${Math.max(1, wave)} / ${FINAL_WAVE}`;
       const left = g?.enemiesLeft ?? 0;
       this.waveSub.textContent = `👾 ${left} enem${left === 1 ? 'y' : 'ies'} left`;
     }
+
+    this.wavePips.childNodes.forEach((pip, i) => {
+      const w = i + 1;
+      pip.className = (w % WAVES.bossEvery === 0 ? 'boss ' : '') + (w < wave || (w === wave && phase === 'intermission') ? 'done' : w === wave ? 'now' : '');
+    });
+
+    // eggs
+    const eggs = ctx.eggs || [];
+    const total = g?.eggsTotal ?? EGGS.positions.length;
+    const alive = g?.eggsAlive ?? total;
+    let attacked = false;
+    this.eggIcons.forEach((el, i) => {
+      const e = eggs[i];
+      const dead = e ? !e.alive : i >= alive;
+      el.classList.toggle('dead', dead);
+      el.classList.toggle('hit', !!(e && e.alive && (e.targeted || e.flash > 0.2)));
+      el.textContent = dead ? '💥' : '🥚';
+      if (e && e.alive && e.targeted) attacked = true;
+    });
+    this.eggCount.textContent = attacked ? '⚠️ Eggs under attack!' : `${alive}/${total} eggs safe`;
+    this.eggPill.classList.toggle('warn', attacked);
+    this.eggPill.classList.toggle('crit', alive <= 1);
 
     // water quality
     const wq = g?.waterQuality ?? 100;
@@ -266,22 +300,45 @@ export class Hud {
       this.downSub.textContent = (rp > 0 ? 'Hang in there…' : 'A teammate can swim to you to revive you.') + (respawn > 0.2 ? ` Respawn at the castle in ${Math.ceil(respawn)}s.` : '') + ' (Q = watch a teammate)';
     }
 
+    // netted / scooped overlay
+    const caught = !!(rec && rec.caught);
+    const scooped = !!(me && me.scooped);
+    this.netted.classList.toggle('hidden', !(caught || scooped) || phase === 'gameover');
+    if (caught) {
+      const net = ctx.myNet;
+      const left = net ? net.hpPct : 100;
+      this.netRing.style.setProperty('--p', (1 - left / 100).toFixed(3));
+      this.netRing.textContent = '🎣';
+      this.netTitle.textContent = "🎣 You've been netted!";
+      this.netSub.textContent = 'Mash W A S D to wiggle free! Teammates can break the net too — before it reaches the surface!';
+    } else if (scooped) {
+      this.netRing.style.setProperty('--p', '1');
+      this.netRing.textContent = '🪣';
+      this.netTitle.textContent = '🪣 Scooped out of the tank!';
+      this.netSub.textContent = "You'll be dropped back in at the next break. Cheer your team on!";
+    }
+
     // team rows
     for (const [slot, r] of this.teamRows) {
       const s = state.stats.get(slot);
       const fr = ctx.fishRecs.get(slot);
       const hp = fr ? fr.hpPct : s ? (s.hp / Math.max(1, s.maxHp)) * 100 : 100;
       const isDown = fr ? fr.downed : !!s?.downed;
+      const isCaught = fr ? !!fr.caught : !!s?.caught;
+      const isScooped = !!s?.scooped;
       r.hpFill.style.width = hp + '%';
       r.hpFill.style.background = `hsl(${hp * 1.2}, 80%, 52%)`;
       let st = '';
-      if (isDown) st = fr && fr.revivePct > 0 ? `💪 ${Math.round(fr.revivePct)}%` : '🆘';
+      if (isScooped) st = '🪣';
+      else if (isCaught) st = '🎣 HELP';
+      else if (isDown) st = fr && fr.revivePct > 0 ? `💪 ${Math.round(fr.revivePct)}%` : '🆘';
       else if (fr && fr.o2Pct < 20) st = '🫧!';
       if (st !== r.last) {
         r.last = st;
         r.status.textContent = st;
       }
-      r.row.classList.toggle('down', isDown);
+      r.row.classList.toggle('down', isDown || isScooped);
+      r.row.classList.toggle('caught', isCaught);
     }
   }
 

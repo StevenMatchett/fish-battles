@@ -1,5 +1,5 @@
 // Join screen: name, color, hat, fish class; Play Solo / Create Room / Join Room.
-import { COLORS, HATS, ROOM_CODE_LENGTH, CLASSES } from '@shared/constants.js';
+import { COLORS, HATS, ROOM_CODE_LENGTH, CLASSES, DIFFICULTY } from '@shared/constants.js';
 import { h } from './dom.js';
 import { prefs } from '../state.js';
 import { fishIcon } from '../scene/icons.js';
@@ -72,6 +72,11 @@ export class JoinScreen {
     this.picker = new ClassPicker((k) => this.setCls(k));
     this.err = h('div.join-error.hidden');
     this.soloBtn = h('button.btn.primary.huge', { onclick: () => this.solo() }, h('span', {}, '🎮 Play Solo'), h('small', {}, 'with 3 bot buddies · learn as you play'));
+    this.soloDiff = h('div.solo-diff', { title: 'Difficulty for solo games' });
+    for (const [key, d] of Object.entries(DIFFICULTY)) {
+      this.soloDiff.appendChild(h('button.diff-btn', { 'data-diff': key, title: d.blurb, onclick: () => this.setSoloDiff(key) }, d.name));
+    }
+    this.setSoloDiff(prefs.get('soloDifficulty', 'easy'), true);
     this.createBtn = h('button.btn.secondary.big', { onclick: () => this.create() }, '🐠 Create Room');
     this.joinBtn = h('button.btn.secondary.big', { onclick: () => this.join(), disabled: urlRoom.length < ROOM_CODE_LENGTH }, 'Join Room');
 
@@ -101,6 +106,7 @@ export class JoinScreen {
         ),
         h('div.panel.join-actions', {},
           urlRoom ? h('div.join-or.big', {}, `You're invited to room ${urlRoom}!`) : this.soloBtn,
+          urlRoom ? null : this.soloDiff,
           urlRoom ? h('div.join-code-row', {}, this.codeIn, this.joinBtn) : null,
           h('div.join-divider', {}, urlRoom ? 'or' : 'Playing with coworkers?'),
           urlRoom ? h('button.btn.ghost', { onclick: () => this.solo() }, '🎮 Play solo instead') : this.createBtn,
@@ -156,6 +162,13 @@ export class JoinScreen {
     if (!name) name = SILLY[Math.floor(Math.random() * SILLY.length)];
     prefs.set('name', name);
     return { name, color: this.color, hat: this.hat, cls: this.cls };
+  }
+
+  setSoloDiff(key, quiet = false) {
+    if (!DIFFICULTY[key]) key = 'easy';
+    prefs.set('soloDifficulty', key);
+    for (const b of this.soloDiff.children) b.classList.toggle('sel', b.dataset.diff === key);
+    if (!quiet) sfx('click');
   }
 
   solo() {

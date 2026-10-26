@@ -1,10 +1,11 @@
 # 🐟 Fish Battles — Tank Defenders
 
 A super-casual **co-op** browser party game for 1–12 players. Everyone is a fish in the
-same tank. Invaders pour in wave after wave and grime poisons the water — fight together,
-scrub the tank, revive your teammates, and **vote** on how to spend the team's credits on
-tank items (Bubbler, Spooky Skull, Seaweed Forest, Snail Crew…). Waves get harder
-forever. How far can your team get?
+same tank, guarding a nest of **eggs** at the castle. Invaders pour in wave after wave,
+raiders go for the eggs, fishing nets scoop up stragglers and grime poisons the water —
+fight together, body-block the raiders, break your friends out of nets, revive each other,
+and **vote** on how to spend the team's credits on tank items (Bubbler, Spooky Skull,
+Seaweed Forest, Snail Crew…). Survive all **10 waves** and every surviving egg hatches.
 
 Built for remote team game days: one link, no installs, buddy bots fill empty seats.
 
@@ -37,8 +38,10 @@ npm run bots -- ws://localhost:3000/ws 2 - 2   # 2 fake humans + 2 bots play a f
 
 ## How to play
 
-**Goal:** survive as many waves as possible. You lose if **Water Quality** hits 0 or
-**every fish is knocked out at once**.
+**Goal:** survive **10 waves** (boss at 5 and a final boss at 10) and every surviving egg
+**hatches** 🐣 — your score is how many eggs you saved. You lose if **all eggs are
+destroyed**, **Water Quality** hits 0, or **every fish is knocked out at once**. The host
+picks **Easy / Normal / Hard** in the lobby (with bots: roughly 95% / 55% / 20% win rates).
 
 | Input | Action |
 |---|---|
@@ -52,6 +55,11 @@ npm run bots -- ws://localhost:3000/ws 2 - 2   # 2 fake humans + 2 bots play a f
 
 - **Clean:** green gunk dirties the water — swim over it to scrub (earns credits).
 - **Breathe:** oxygen drains; refill at the surface or near a Bubbler.
+- **Protect the eggs:** piranhas, crabs, jellies and the shark go for the nest — any fish
+  that gets in their way pulls them off the eggs. Damaged eggs heal between waves.
+- **Nets 🎣:** from wave 3, fishing nets dive in and scoop up fish that swim alone. Attack
+  the net to free your friend before it reaches the surface; if you're caught, mash WASD to
+  wiggle. Scooped fish sit out until the next break.
 - **Revive:** knocked-out teammates float belly-up with 🆘 — swim to them and stay close.
 - **Vote:** between waves the team votes on items; buying one again levels it up (max ★★★).
 

@@ -6,6 +6,8 @@
 //   node server/sim-test.js --waves               per-wave breakdown
 //   node server/sim-test.js --perf                12 bots; CPU / memory / snapshot sizes measured from wave 10
 //   node server/sim-test.js --perf --start-wave 20 stress: jump straight to a huge wave
+//   node server/sim-test.js --difficulty easy    easy | normal | hard (default normal)
+//   node server/sim-test.js --quiet              only the summary (win rate, eggs, loss reasons)
 //   options: --seed N (first seed), --max-wave N, --start-wave N, --perf-from N
 import { Room } from './room.js';
 import { HighscoreStore } from './highscores.js';
@@ -29,6 +31,8 @@ const MAX_WAVE = opt('max-wave', 40);
 const START_WAVE = opt('start-wave', 1);
 const PERF_FROM = opt('perf-from', Math.max(10, START_WAVE));
 const SHOW_WAVES = flag('waves');
+const QUIET = flag('quiet');
+const DIFF = (() => { const i = args.indexOf('--difficulty'); return i >= 0 ? args[i + 1] : 'normal'; })();
 const DT = 1 / TICK_RATE;
 
 const out = (s = '') => process.stdout.write(`${s}\n`);
@@ -39,6 +43,7 @@ function runOne(seed) {
   console.log = () => {};
   const room = new Room(`SIM${seed}`, { headless: true, highscores: new HighscoreStore(null) });
   room.addBots(BOTS);
+  room.difficulty = DIFF;
   room.startGame();
   const game = room.game;
   if (START_WAVE > 1) {
@@ -84,14 +89,17 @@ function runOne(seed) {
 
 const team = (room) => room.players.filter(Boolean).map((p) => CLASSES[p.cls].key).join(',');
 
-out(`sim-test: ${SEEDS} seed(s), ${BOTS} bots, start wave ${START_WAVE}, max wave ${MAX_WAVE}`);
+out(`sim-test: ${SEEDS} seed(s), ${BOTS} bots, difficulty ${DIFF}, start wave ${START_WAVE}, max wave ${MAX_WAVE}`);
 const waves = [];
 const logs = [];
+const results = [];
 for (let s = FIRST_SEED; s < FIRST_SEED + SEEDS; s++) {
   const { res, wall, perf, room } = runOne(s);
   waves.push(res.wave);
   logs.push(res.log);
-  out(`\nseed ${s}: reached wave ${res.wave} (${res.reason}) after ${(res.time / 60).toFixed(1)} sim-min, ${wall.toFixed(0)} ms wall`);
+  results.push(res);
+  if (QUIET) continue;
+  out(`\nseed ${s}: ${res.won ? `WON with ${res.eggsSaved} eggs` : `reached wave ${res.wave} (${res.reason})`} after ${(res.time / 60).toFixed(1)} sim-min, ${wall.toFixed(0)} ms wall`);
   out(`  team: ${team(room)}`);
   out(`  credits left ${res.credits}; bought: ${res.purchases.join(' ') || '-'}`);
   if (res.stats.length) {
@@ -99,7 +107,7 @@ for (let s = FIRST_SEED; s < FIRST_SEED + SEEDS; s++) {
   }
   if (SHOW_WAVES) {
     for (const w of res.log) {
-      out(`   w${String(w.wave).padStart(2)} ${String(w.enemies).padStart(3)} foes budget ${String(w.budget).padStart(3)} ${String(w.duration).padStart(3)}s downs ${String(w.downs).padStart(2)} WQ ${w.wqStart}->${w.wqEnd} (min ${w.wqMin}) cr ${w.credits ?? '-'} shop[${w.shop.join(',')}]${w.lost ? ` LOST: ${w.lost}` : ''}`);
+      out(`   w${String(w.wave).padStart(2)} nets ${w.nets}/caught ${w.caught}/saved ${w.rescued}/scooped ${w.scooped} eggs-${w.eggsLost} ${String(w.enemies).padStart(3)} foes budget ${String(w.budget).padStart(3)} ${String(w.duration).padStart(3)}s downs ${String(w.downs).padStart(2)} WQ ${w.wqStart}->${w.wqEnd} (min ${w.wqMin}) cr ${w.credits ?? '-'} shop[${w.shop.join(',')}]${w.lost ? ` LOST: ${w.lost}` : ''}`);
       if (flag('detail')) {
         const hurt = Object.entries(w.hurt).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k}:${Math.round(v)}`).join(' ');
         out(`        hurt{${hurt}} grimePeak ${Math.round(w.grimePeak)} wq-grime ${w.wqGrime.toFixed(1)} wq-poll ${w.wqPollution.toFixed(1)}`);
@@ -115,7 +123,7 @@ for (let s = FIRST_SEED; s < FIRST_SEED + SEEDS; s++) {
     out(`  memory: rss ${(mem.rss / 1048576).toFixed(0)} MB, heap ${(mem.heapUsed / 1048576).toFixed(0)} MB`);
   }
 }
-if (SEEDS > 1) {
+if (SEEDS > 1 && !QUIET) {
   out('\nper-wave averages over runs that reached the wave (downs / WQ lost / duration / runs lost here):');
   const rows = [];
   for (const log of logs) for (const w of log) {
@@ -129,3 +137,12 @@ if (SEEDS > 1) {
 waves.sort((a, b) => a - b);
 const avg = waves.reduce((a, b) => a + b, 0) / waves.length;
 out(`\nwaves reached: [${waves.join(', ')}]  avg ${avg.toFixed(1)}  median ${waves[Math.floor(waves.length / 2)]}`);
+
+const wins = results.filter((r) => r.won);
+const reasons = {};
+for (const r of results) if (!r.won) reasons[r.reason] = (reasons[r.reason] || 0) + 1;
+let caught = 0, rescued = 0, scooped = 0, eggsLost = 0;
+for (const log of logs) for (const w of log) { caught += w.caught || 0; rescued += w.rescued || 0; scooped += w.scooped || 0; eggsLost += w.eggsLost || 0; }
+const eggsInWins = wins.length ? wins.reduce((a, r) => a + r.eggsSaved, 0) / wins.length : 0;
+out(`win rate: ${wins.length}/${results.length} (${Math.round((wins.length / results.length) * 100)}%)  avg eggs saved in wins ${eggsInWins.toFixed(1)}  losses ${JSON.stringify(reasons)}`);
+out(`nets: ${caught} catches, ${rescued} rescued, ${scooped} scooped (${caught ? Math.round((scooped / caught) * 100) : 0}% scooped); eggs destroyed ${eggsLost} (${(eggsLost / results.length).toFixed(1)}/game)`);

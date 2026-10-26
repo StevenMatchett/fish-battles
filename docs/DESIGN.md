@@ -123,3 +123,40 @@ card on the client.
 - **Practice / Solo** button: creates a room, adds 3 buddy bots, starts.
 - In-game **Coach** for first-time players: step-by-step objectives with arrows
   (move → fight → clean grime → use ability → refill oxygen → revive → vote).
+
+## The Hook update: Eggs, a Finish Line, and Rescues
+Goal: give the team something precious to guard, a way to WIN, and moments where
+teammates save each other. Constants: `EGGS`, `EGG_BIAS`, `FINAL_WAVE`, `DIFFICULTY`, `NET`.
+
+### 🥚 The Egg Clutch
+- 5 eggs sit in a nest in front of the Castle (`EGGS.positions`). Each has HP.
+- Some enemy types hunt eggs (`EGG_BIAS` = chance per target pick): piranhas, crabs,
+  jellies, the shark boss. An egg-hunter **peels off** onto any fish that comes within
+  `EGGS.peelRange` — so fish can body-block. Taunt (puffer) always wins.
+- Damaged eggs fully heal at intermission; destroyed eggs are gone for good.
+- **All eggs destroyed = game over** (reason `eggs`). Water quality and team wipe
+  remain loss conditions too.
+- Client: eggs glow/wobble, crack as they lose HP, a baby fish silhouette inside; an
+  alarm + off-screen arrow when an egg is under attack; "🥚 4/5" in the HUD.
+
+### 🏁 Finish Line + Difficulty
+- The game is `FINAL_WAVE` (10) waves. Wave 5 = Big Bad Shark, wave 10 = Giant Octopus
+  as the **final boss** ("FINAL WAVE" banner, special music sting).
+- Clearing the final wave = **VICTORY**: every surviving egg **hatches** into a baby fish
+  (celebration scene), score = eggs saved. No intermission after the final wave.
+- Host picks difficulty in the lobby (`DIFFICULTY`: easy/normal/hard scales wave budget,
+  enemy HP and damage). Highscores rank wins first, then eggs saved, then wave reached.
+- HUD shows "Wave 3 / 10" with a progress track and boss markers at 5 and 10.
+
+### 🛟 Net Rescues
+- From wave `NET.fromWave`, some waves include **fishing nets** (`NET`): a net enters from
+  the surface, swoops at a fish (prefers isolated fish), and **catches** it. The fish is
+  carried slowly upward (`NET.liftSpeed`).
+- Teammates free the fish by **attacking the net** (auto-attacks and turrets prioritize a
+  net holding a fish; abilities hit it too). The caught fish can **wiggle** (any movement
+  input) to damage the net (`NET.wiggleDps`). When the net breaks the fish is freed
+  (feed `rescued`, +1 `rescues` for the final blow) and the net's credits are awarded.
+- If the net reaches the surface, the fish is **scooped**: removed until the next
+  intermission (counts as not-active for the team-wipe check). Feed `scooped`.
+- Empty nets that fail to catch anyone after a while retreat upward and leave.
+- New award: **🛟 Lifeguard** (most rescues).

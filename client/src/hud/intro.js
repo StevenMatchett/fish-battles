@@ -12,9 +12,10 @@ export const ENEMY_TIPS = {
   [ENEMY.GULPER]: 'Spews grime everywhere. Kill it first!',
   [ENEMY.SHARK_BOSS]: 'Red arrow = it is about to charge. Swim aside!',
   [ENEMY.OCTOPUS_BOSS]: 'Swim out of the slam ring. Ink clouds block your view.',
+  [ENEMY.NET]: 'Nets hunt fish that swim alone. Attack the net to free a friend — the caught fish can wiggle (WASD) too!',
 };
 
-const FRONT = new Set([ENEMY.CRAB, ENEMY.JELLY, ENEMY.OCTOPUS_BOSS]);
+const FRONT = new Set([ENEMY.CRAB, ENEMY.JELLY, ENEMY.OCTOPUS_BOSS, ENEMY.NET]);
 
 export function enemyPortrait(type) {
   const def = ENEMIES[type];
@@ -35,7 +36,7 @@ export class IntroCards {
       const card = h('div.intro-card' + (def.boss ? '.boss' : ''), { style: { '--d': i * 0.25 + 's' } },
         src ? h('img.intro-ico', { src, alt: '' }) : h('div.intro-ico', {}, '👾'),
         h('div.intro-text', {},
-          h('div.intro-kicker', {}, def.boss ? '💀 BOSS' : '⚠️ NEW ENEMY'),
+          h('div.intro-kicker', {}, def.boss ? '💀 BOSS' : type === ENEMY.NET ? '🎣 NEW DANGER' : '⚠️ NEW ENEMY'),
           h('div.intro-name', {}, def.name),
           h('div.intro-blurb', {}, def.blurb.replace(/^BOSS\.\s*/, '')),
           h('div.intro-tip', {}, '💡 ' + (ENEMY_TIPS[type] || '')),

@@ -1,9 +1,27 @@
-// Highscore table (top N by wave reached), persisted to `${DATA_DIR || './data'}/highscores.json`.
+// Highscore table (wins first, then eggs saved, then wave reached), persisted to `${DATA_DIR || './data'}/highscores.json`.
 // Never throws: if the directory is unwritable the table just lives in memory.
 import fs from 'node:fs';
 import path from 'node:path';
 
 const MAX_ENTRIES = 10;
+const DIFF_RANK = { hard: 3, normal: 2, easy: 1 };
+
+/** Sort order: won, then eggs saved, then wave reached, then harder difficulty. */
+export function compareScores(a, b) {
+  return (b.won - a.won) || (b.eggs - a.eggs) || (b.wave - a.wave)
+    || ((DIFF_RANK[b.difficulty] || 0) - (DIFF_RANK[a.difficulty] || 0));
+}
+
+function clean(e) {
+  return {
+    won: e.won === true,
+    eggs: Number.isFinite(e.eggs) ? Math.max(0, Math.floor(e.eggs)) : 0,
+    wave: Math.floor(e.wave),
+    difficulty: Object.hasOwn(DIFF_RANK, e.difficulty) ? e.difficulty : 'normal',
+    team: e.team.filter((n) => typeof n === 'string').slice(0, 12).map((n) => n.slice(0, 32)),
+    date: typeof e.date === 'string' ? e.date.slice(0, 40) : '',
+  };
+}
 
 /**
  * Bounded mkdir -p (fs.mkdir's own `recursive` can spin forever on odd filesystems such
@@ -39,12 +57,8 @@ export class HighscoreStore {
       if (!Array.isArray(data)) return;
       this.list = data
         .filter((e) => e && Number.isFinite(e.wave) && Array.isArray(e.team))
-        .map((e) => ({
-          wave: Math.floor(e.wave),
-          team: e.team.filter((n) => typeof n === 'string').slice(0, 12).map((n) => n.slice(0, 32)),
-          date: typeof e.date === 'string' ? e.date.slice(0, 40) : '',
-        }))
-        .sort((a, b) => b.wave - a.wave)
+        .map(clean)
+        .sort(compareScores)
         .slice(0, MAX_ENTRIES);
     } catch (e) {
       if (e.code !== 'ENOENT') console.warn(`[highscores] could not read ${this.file}: ${e.message}`);
@@ -52,16 +66,17 @@ export class HighscoreStore {
   }
 
   get top() {
-    return this.list.map((e) => ({ wave: e.wave, team: [...e.team], date: e.date }));
+    return this.list.map((e) => ({ ...e, team: [...e.team] }));
   }
 
   /**
    * Insert a finished game. Ties keep older entries first.
+   * @param {{won:boolean, eggs:number, wave:number, difficulty:string, team:string[]}} result
    * @returns {number|undefined} 1-based rank if it made the table
    */
-  add(wave, team) {
-    const entry = { wave, team: team.slice(0, 12), date: new Date().toISOString() };
-    let i = this.list.findIndex((e) => e.wave < wave);
+  add(result) {
+    const entry = clean({ ...result, date: new Date().toISOString() });
+    let i = this.list.findIndex((e) => compareScores(entry, e) < 0);
     if (i < 0) i = this.list.length;
     if (i >= MAX_ENTRIES) return undefined;
     this.list.splice(i, 0, entry);

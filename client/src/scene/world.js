@@ -7,6 +7,7 @@ import { EnemyRenderer } from './enemies.js';
 import { ProjectileRenderer, PickupRenderer } from './projectiles.js';
 import { GrimeRenderer } from './grime.js';
 import { ItemRenderer } from './items.js';
+import { EggRenderer } from './eggs.js';
 import { Effects } from './effects.js';
 import { Labels } from './labels.js';
 import { globalUniforms } from './shaders.js';
@@ -45,6 +46,7 @@ export class World {
       viewX: () => this.camPos.x,
     });
     this.items = new ItemRenderer(this.scene, { effects: this.effects, onPlaced: h('onItemPlaced') });
+    this.eggs = new EggRenderer(this.scene, { effects: this.effects, onEggHurt: h('onEggHurt'), onEggLost: h('onEggLost') });
     this.grime = new GrimeRenderer(this.scene, { effects: this.effects, onCleared: h('onGrimeCleared') });
     this.fish = new PlayerRenderer(this.scene, {
       colorOf,
@@ -87,6 +89,7 @@ export class World {
     this.projectiles.reset();
     this.pickups.reset();
     this.grime.reset();
+    this.eggs.reset();
     this.labels.clear();
     this.effects.clearEvents();
     if (mode !== 'game') {
@@ -121,7 +124,7 @@ export class World {
   clampCam(x, y) {
     const minX = -TANK.W / 2 - 3 + this.halfW;
     const maxX = TANK.W / 2 + 3 - this.halfW;
-    const minY = -3 + this.halfH;
+    const minY = -6.5 + this.halfH; // low enough that the nest on the gravel clears the bottom HUD bar
     const maxY = TANK.H + 2.5 - this.halfH;
     return [minX > maxX ? 0 : Math.max(minX, Math.min(maxX, x)), minY > maxY ? TANK.H / 2 : Math.max(minY, Math.min(maxY, y))];
   }
@@ -147,13 +150,14 @@ export class World {
    */
   update(dt, t, frame, follow) {
     globalUniforms.uTime.value = t;
-    let fish, enemies = [], projectiles = [], grime = [], pickups = [];
+    let fish, enemies = [], projectiles = [], grime = [], pickups = [], eggs = [];
     if (this.mode === 'attract') {
       this.ambient.update(dt, t);
       fish = this.ambient.fish;
       follow = { x: Math.sin(t * 0.05) * (TANK.W / 2 - this.halfW), y: TANK.H * 0.42 };
     } else if (frame) {
       ({ fish, enemies, projectiles, grime, pickups } = frame);
+      eggs = frame.eggs || [];
     } else fish = [];
     this.tank.update(dt);
     this.effects.murk = Math.max(0, (60 - this.tank.shownWq) / 60);
@@ -163,6 +167,7 @@ export class World {
     this.pickups.update(pickups, dt, t, this.mode === 'game' ? this.hooks.onPickupGone : null);
     this.grime.update(grime, dt, t);
     this.items.update(dt, t);
+    this.eggs.update(eggs, dt, t, this.mode === 'game');
     this.effects.update(dt, t);
 
     if (follow) {

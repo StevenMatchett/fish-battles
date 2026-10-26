@@ -1,7 +1,7 @@
 // Buddy bot AI. Runs ~5 Hz per bot (staggered) and drives the exact same message paths
 // as a human client (input / ability / vote / emote via room.handle) — no cheating, it
 // just reads the world state the way a client reads snapshots.
-import { CLASS, CLASSES, TANK, CASTLE, BOT_TUNING, EMOTES, WATER, REVIVE, AI } from '../shared/constants.js';
+import { CLASS, CLASSES, TANK, CASTLE, BOT_TUNING, EMOTES, WATER, REVIVE, AI, EGGS } from '../shared/constants.js';
 import { rand, random, clamp } from './util.js';
 import { grimeRadius } from './game.js';
 
@@ -82,7 +82,13 @@ export class BotBrain {
 
     const f = game.fishBySlot[this.p.slot];
     if (!f) return;
-    if (f.downed) { this._move(null, 0, 0); return; }
+    if (f.downed || f.scooped) { this._move(null, 0, 0); return; }
+    if (f.caught) {
+      // wiggle like crazy to help break the net
+      const a = rand(0, Math.PI * 2);
+      this._send({ t: 'input', ax: Math.round(Math.cos(a) * 100) / 100, ay: Math.round(Math.sin(a) * 100) / 100, dash: false });
+      return;
+    }
     if (game.phase === 'wave') this._fight(game, f);
     else this._calm(game, f);
   }
@@ -155,6 +161,22 @@ export class BotBrain {
       const s = side >= 0 ? 1 : -1;
       const px = (pr.vy / pr.sp) * s, py = (-pr.vx / pr.sp) * s;
       this._move(f, f.x + px * 6, f.y + py * 6, false, game);
+      return;
+    }
+
+    // 0c) free a netted teammate: the clock is ticking
+    let net = null, netD = Infinity;
+    for (const e of enemies) {
+      if (e.dead || !e.carrying || e.carrying === f) continue;
+      const d = hyp(e.x - f.x, e.y - f.y);
+      if (d < netD) { netD = d; net = e; }
+    }
+    if (net && netD < 70 && hpFrac > 0.25) {
+      const a = def.attack;
+      const stand = a.ranged ? Math.min(a.range * 0.6, 7) : 0;
+      const dx = net.x - f.x, dy = net.y - f.y;
+      const d = hyp(dx, dy) || 1;
+      this._move(f, net.x - (dx / d) * stand, net.y - (dy / d) * stand, d > 15 && f.dashCd <= 0 && f.o2 > 20, game);
       return;
     }
 
@@ -234,8 +256,10 @@ export class BotBrain {
       if (e.dead || !e.entered) continue;
       const dMe = hyp(e.x - f.x, e.y - f.y);
       const dTeam = hyp(e.x - cx, e.y - cy);
-      if (dTeam > BOT_TUNING.engageRadius && dMe > 22) continue;
+      const raider = e.target && e.target.isEgg;
+      if (dTeam > BOT_TUNING.engageRadius && dMe > 22 && !raider) continue;
       let s = dMe + 0.35 * hyp(e.x - CASTLE.x, e.y - CASTLE.spawnY);
+      if (raider) s -= 18 + Math.max(0, 25 - hyp(e.x - e.target.x, e.y - e.target.y));
       if (e.def.grimeEvery) s -= 10; // polluters first
       if (e.def.boss) s -= 4;
       if (e.target && e.target !== f && e.target.hp < e.target.maxHp * 0.4) s -= 6; // protect hurt allies
@@ -267,7 +291,9 @@ export class BotBrain {
 
     // 7) idle near the team / castle
     const ix = cn > 1 ? (cx + CASTLE.x) / 2 : CASTLE.x;
-    this._move(f, ix + this.jx, CASTLE.spawnY + this.jy, false, game);
+    const guard = this.p.slot % 3 === 0 && game.eggsAlive() > 0; // some bots babysit the nest
+    if (guard) this._move(f, CASTLE.x + this.jx, EGGS.positions[0].y + 5 + Math.abs(this.jy), false, game);
+    else this._move(f, ix + this.jx, CASTLE.spawnY + this.jy, false, game);
   }
 
   /** Nearest thing that heals: seaweed / bubbler aura, a pleco about to scrub, food. */

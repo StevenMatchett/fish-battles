@@ -13,7 +13,7 @@
 // counted and printed). Exits after game over (exit code 1 if anything looked wrong).
 import WebSocket from 'ws';
 import { decodeSnapshot, MSG_SNAPSHOT, FISH_DOWNED } from '../shared/protocol.js';
-import { COLORS, HATS, CLASSES, EMOTES, TANK, MAX_PLAYERS } from '../shared/constants.js';
+import { COLORS, HATS, CLASSES, EMOTES, TANK, MAX_PLAYERS, EGGS } from '../shared/constants.js';
 
 const URL_ = process.argv[2] || 'ws://localhost:3000/ws';
 const HUMANS = Math.max(1, Math.min(MAX_PLAYERS, parseInt(process.argv[3], 10) || 1));
@@ -43,19 +43,22 @@ const isInt = (v) => Number.isInteger(v);
 const isStr = (v) => typeof v === 'string';
 const isBool = (v) => typeof v === 'boolean';
 const PHASES = new Set(['lobby', 'countdown', 'wave', 'intermission', 'gameover']);
+const DIFFS = new Set(['easy', 'normal', 'hard']);
 const CHECKS = {
   welcome: (m) => isInt(m.you) && isStr(m.token) && isStr(m.room),
   error: (m) => isStr(m.message),
-  lobby: (m) => isStr(m.room) && isInt(m.hostSlot) && PHASES.has(m.phase) && Array.isArray(m.players)
+  lobby: (m) => isStr(m.room) && isInt(m.hostSlot) && PHASES.has(m.phase) && DIFFS.has(m.difficulty) && Array.isArray(m.players)
     && m.players.every((p) => isInt(p.slot) && isStr(p.name) && isInt(p.color) && isStr(p.hat) && isInt(p.cls) && isBool(p.connected) && isBool(p.bot)),
   countdown: (m) => isInt(m.seconds),
-  state: (m) => PHASES.has(m.phase) && isInt(m.wave) && isNum(m.waterQuality) && isInt(m.credits) && isInt(m.enemiesLeft)
+  state: (m) => PHASES.has(m.phase) && isInt(m.wave) && isInt(m.finalWave) && isInt(m.eggsAlive) && isInt(m.eggsTotal)
+    && isNum(m.waterQuality) && isInt(m.credits) && isInt(m.enemiesLeft)
     && (m.bossHp === undefined || (isNum(m.bossHp) && m.bossHp >= 0 && m.bossHp <= 1))
     && Array.isArray(m.players) && m.players.every((p) => isInt(p.slot) && isBool(p.downed) && isNum(p.respawnIn) && isNum(p.hp)
       && isNum(p.maxHp) && isNum(p.o2) && isNum(p.abilityCd) && isNum(p.dashCd) && isInt(p.kills) && isNum(p.damage)
-      && isNum(p.cleaned) && isInt(p.revives))
+      && isNum(p.cleaned) && isInt(p.revives) && isBool(p.caught) && isBool(p.scooped) && isInt(p.rescues))
     && m.buffs && isNum(m.buffs.damageMult) && isNum(m.buffs.hpMult) && isNum(m.buffs.creditMult),
-  wave_start: (m) => isInt(m.wave) && Array.isArray(m.newEnemies) && (m.boss === undefined || isInt(m.boss)),
+  wave_start: (m) => isInt(m.wave) && Array.isArray(m.newEnemies) && (m.boss === undefined || isInt(m.boss))
+    && isBool(m.final) && isInt(m.nets),
   wave_clear: (m) => isInt(m.wave) && isNum(m.bonus) && isNum(m.interest),
   shop: (m) => isInt(m.round) && isNum(m.timeLeft) && isInt(m.credits) && Array.isArray(m.options) && m.options.length > 0
     && m.options[m.options.length - 1].kind === 'save'
@@ -70,16 +73,19 @@ const CHECKS = {
       case 'boss': return isInt(m.type);
       case 'ink': return isNum(m.x) && isNum(m.y) && isNum(m.radius) && isNum(m.duration);
       case 'slam': return isNum(m.x) && isNum(m.y) && isNum(m.radius);
+      case 'egg_alarm': return isInt(m.egg);
       case 'ability': return isInt(m.slot) && isStr(m.ability) && isNum(m.x) && isNum(m.y) && isNum(m.tx) && isNum(m.ty);
       default: return false;
     }
   },
-  feed: (m) => ['downed', 'revived', 'respawned', 'boss_killed'].includes(m.kind),
+  feed: (m) => ['downed', 'revived', 'respawned', 'boss_killed', 'caught', 'rescued', 'scooped'].includes(m.kind)
+    || (m.kind === 'egg_lost' && isInt(m.egg)),
   emote: (m) => isInt(m.slot) && isInt(m.id) && m.id >= 0 && m.id < EMOTES.length,
   toast: (m) => isStr(m.message),
-  gameover: (m) => isInt(m.wave) && (m.reason === 'water' || m.reason === 'wipe') && Array.isArray(m.stats) && Array.isArray(m.awards)
+  gameover: (m) => isInt(m.wave) && ['water', 'wipe', 'eggs', 'victory'].includes(m.reason) && isBool(m.won)
+    && isInt(m.eggsSaved) && isInt(m.eggsTotal) && DIFFS.has(m.difficulty) && Array.isArray(m.stats) && Array.isArray(m.awards)
     && Array.isArray(m.highscores) && m.awards.every((a) => isStr(a.title) && isStr(a.emoji) && isInt(a.slot))
-    && m.highscores.every((h) => isInt(h.wave) && Array.isArray(h.team) && isStr(h.date)) && (m.rank === undefined || isInt(m.rank)),
+    && m.highscores.every((h) => isInt(h.wave) && isBool(h.won) && isInt(h.eggs) && DIFFS.has(h.difficulty) && Array.isArray(h.team) && isStr(h.date)) && (m.rank === undefined || isInt(m.rank)),
   pong: (m) => isNum(m.ts),
 };
 
@@ -143,6 +149,7 @@ class Client {
       try {
         if (new DataView(data).getUint8(0) !== MSG_SNAPSHOT) violation('binary:type');
         this.snap = decodeSnapshot(data);
+        if (this.snap.eggs.length !== EGGS.positions.length) violation('binary:eggs');
         if (main) stats.lastSnap = this.snap;
       } catch {
         stats.decodeErrors++;
