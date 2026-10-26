@@ -1,91 +1,100 @@
-# 🐟 Fish Battles — Tank Supremacy
+# 🐟 Fish Battles — Tank Defenders
 
-A super-casual browser party game for up to 12 players. Start as a little goldfish,
-gobble fish food, hatch an army of guppies, pufferfish, swordfish and eels, capture the
-tank's decorations, make (and break 🐍) alliances, and be the **Tank Supreme** when the
-timer runs out. Built for remote team game days: one link, no installs.
+A super-casual **co-op** browser party game for 1–12 players. Everyone is a fish in the
+same tank. Invaders pour in wave after wave and grime poisons the water — fight together,
+scrub the tank, revive your teammates, and **vote** on how to spend the team's credits on
+tank items (Bubbler, Spooky Skull, Seaweed Forest, Snail Crew…). Waves get harder
+forever. How far can your team get?
+
+Built for remote team game days: one link, no installs, buddy bots fill empty seats.
 
 Three.js client · Node + WebSockets server · Blender-generated low-poly models.
+(The original PvP version lives on the `pvp-version` branch.)
 
 ## Quick start
 
 ```bash
 npm install
 npm run build      # build the client into dist/
-npm start          # serves game + websocket on http://localhost:3000 (PORT env to change)
+npm start          # game + websocket on http://localhost:3000 (PORT env to change)
 ```
 
-Open the page, enter a name, **Create Room**, and share the invite link (`?room=CODE`).
-The host picks a round length and presses Start.
+Open the page and hit **🎮 Play Solo** to play with 3 bot buddies (a coach teaches you as
+you go), or **Create Room** and share the invite link (`?room=CODE`) with coworkers. The
+host can add/remove bot buddies in the lobby.
 
 ### Development
 
 ```bash
 npm run dev        # server (node --watch) on :3000 + vite on :5173 with /ws proxied
+npm run sim        # headless balance sim: 4 bots, several seeds, prints waves reached
+npm run bots -- ws://localhost:3000/ws 2 - 2   # 2 fake humans + 2 bots play a full game
 ```
 
-- `http://localhost:5173/?mock=1` — client-only fake server (no backend needed).
-  Extras: `&auto=1` skip join, `&len=SEC`, `&bots=N`, `&army=N`, `&rich=1`,
-  `&event=cat|shark|feeding_time|bubble_rush|golden_flake`, `&procedural=1` (no GLBs).
-- `npm run bots -- ws://localhost:3000/ws 11 - 180` — 11 bots join a room (prints
-  the code so you can join them) and play a 180 s round. Great for testing solo.
+- `TIME_SCALE=1..10` speeds up the server simulation (for testing).
+- `http://localhost:5173/?mock=1` — client-only fake server; console helpers
+  `__mock.shop()`, `__mock.boss()`, `__mock.cat()`, `__mock.down()`, `__mock.gameover()`.
 
 ## How to play
 
+**Goal:** survive as many waves as possible. You lose if **Water Quality** hits 0 or
+**every fish is knocked out at once**.
+
 | Input | Action |
 |---|---|
-| Mouse | Your goldfish swims toward the cursor (WASD / arrows also work) |
-| Space | Dash |
-| Left click / minimap click | Army attack-moves there and holds (capture zones!) |
-| Right click / Q | Army follows you again |
-| 1 2 3 4 | Hatch Guppy (3) / Pufferfish (8) / Swordfish (12) / Eel (15) |
-| Tab (hold) or 🏆 | Scoreboard — propose alliances with 🤝 |
-| Y / N | Accept / decline alliance |
-| B | Leave your alliance (everyone will know you betrayed them) |
+| Mouse (or WASD / arrows) | Swim — you **attack automatically** |
+| Left click / E | Your fish's special ability (aimed at the cursor, costs oxygen) |
+| Space / right click | Dash |
+| 1–5 | Vote in the shop between waves (B hides/shows it) |
 | Z X C V | Emotes |
-| M | Mute |
+| Q | Spectate a teammate while knocked out |
+| H / ❓ | How to play · 🎓 toggles the coach · M mutes |
 
-**Scoring:** own decorations (Castle is worth double) for points every second, plus
-points for kills. The last 60 s is the **Final Frenzy** (zone points doubled) and at
-30 s left all alliances dissolve — every fish for itself. Watch out for tank events:
-Feeding Time, **The Cat**, Shark Visits, Bubble Rush and the Golden Flake.
+- **Clean:** green gunk dirties the water — swim over it to scrub (earns credits).
+- **Breathe:** oxygen drains; refill at the surface or near a Bubbler.
+- **Revive:** knocked-out teammates float belly-up with 🆘 — swim to them and stay close.
+- **Vote:** between waves the team votes on items; buying one again levels it up (max ★★★).
+
+| Fish | Role | Ability |
+|---|---|---|
+| Goldfish | All-rounder (ranged) | Bubble Barrage |
+| Pufferfish | Tank | Puff Up (knockback + taunt) |
+| Swordfish | Damage | Lance Charge |
+| Electric Eel | Crowd control | Shock Nova (stun) |
+| Pleco | Cleaner / support | Scrub Storm (clean + heal) |
+
+Enemies: piranhas, algae blobs, snapping crabs, jellyfish, anglerfish, gunk gulpers —
+plus a boss every 5 waves (Big Bad Shark, Giant Octopus) and, later on, the Cat.
 
 Full design: [docs/DESIGN.md](docs/DESIGN.md). Wire protocol: [shared/protocol.js](shared/protocol.js).
+All tuning lives in [shared/constants.js](shared/constants.js).
 
 ## Deploying to a small server
 
-It's one Node process with no database. ~80 MB RAM, <1 % CPU and ~20 KB/s per player
-with a full lobby of bots — a 512 MB VPS is plenty.
-
-**Docker**
+One Node process, no database (highscores go to `data/highscores.json`, override with
+`DATA_DIR`). A 12-player room uses well under 1 % CPU and ~6 KB/s per player.
 
 ```bash
 docker build -t fish-battles .
-docker run -d -p 3000:3000 --restart unless-stopped fish-battles
+docker run -d -p 3000:3000 -v fishdata:/app/data --restart unless-stopped fish-battles
 ```
 
-**Plain Node** (Node ≥ 20): `npm ci && npm run build && PORT=3000 npm start`
-(use systemd/pm2 to keep it alive).
-
-Put it behind HTTPS (Caddy is the easiest: `your.domain { reverse_proxy localhost:3000 }`);
-the client automatically uses `wss://` on HTTPS pages. Health check: `GET /health`.
+Or plain Node ≥ 20: `npm ci && npm run build && PORT=3000 npm start`.
+Put it behind HTTPS (e.g. Caddy: `your.domain { reverse_proxy localhost:3000 }`); the
+client uses `wss://` automatically. For a quick share from your own machine,
+`tailscale funnel 3000` works too. Health check: `GET /health`.
 
 ## 3D models (Blender)
 
-Models are generated from code in `blender/` and committed to `client/public/models/`.
-To regenerate (Blender 4.5+ on PATH as `blender`):
-
-```bash
-npm run models                      # runs blender/build_all.sh headless, writes manifest.json
-python3 blender/check_models.py     # validates nodes/materials, prints sizes & tri counts
-```
-
-The client falls back to procedural geometry if any model is missing.
+Generated from code in `blender/`, committed to `client/public/models/`. With Blender 4.5+
+on PATH: `npm run models` then `python3 blender/check_models.py`. The client falls back to
+procedural geometry for any missing model.
 
 ## Layout
 
 ```
-server/   index.js (http + ws), room.js, sim.js, alliances.js, events.js, bots.js
+server/   index.js (http+ws), room.js, game.js (sim), waves.js, shop.js, botbrain.js,
+          highscores.js, sim-test.js, bots.js
 shared/   constants.js (all tuning), protocol.js (messages + binary snapshots)
 client/   index.html, src/ (scene/, hud/, ui/, net, input, audio, mock), public/models/
 blender/  bpy scripts that generate the .glb models

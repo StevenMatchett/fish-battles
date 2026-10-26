@@ -1,9 +1,12 @@
-// Model loading (GLB via manifest) with procedural fallbacks, plus fish "templates"
-// used both for instanced army rendering and single meshes (leaders, shark, podium).
+// Model loading (GLB via manifest) with procedural fallbacks. Player fish use merged
+// "templates" (body + wagging tail, tinted "Body" material); enemies use cloned hierarchies
+// so named nodes (claws, tentacles, tails) can be animated.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PROCEDURAL_FISH, PROCEDURAL_PROPS } from './scene/procedural.js';
+import { PROCEDURAL_CREATURES, PROCEDURAL_ITEMS } from './scene/procedural2.js';
+import { CLASSES } from '@shared/constants.js';
 
 const loaded = new Map(); // name -> THREE.Object3D (gltf scene) | null
 export function hasModel(name) {
@@ -12,8 +15,8 @@ export function hasModel(name) {
 
 export const modelStatus = { manifest: false, loaded: [], failed: [] };
 
-export const FISH_KEYS = ['goldfish', 'guppy', 'puffer', 'swordfish', 'eel', 'shark'];
-export const TYPE_TO_KEY = ['goldfish', 'guppy', 'puffer', 'swordfish', 'eel', 'shark'];
+/** Player class id -> model key */
+export const CLASS_KEYS = Object.keys(CLASSES).map((k) => CLASSES[k].key);
 
 function withTimeout(p, ms) {
   return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
@@ -60,7 +63,7 @@ export async function loadModels() {
 
 function rawModel(name) {
   if (loaded.has(name)) return { obj: loaded.get(name), gltf: true };
-  const b = PROCEDURAL_FISH[name] || PROCEDURAL_PROPS[name];
+  const b = PROCEDURAL_FISH[name] || PROCEDURAL_CREATURES[name] || PROCEDURAL_PROPS[name] || PROCEDURAL_ITEMS[name];
   return b ? { obj: b(), gltf: false } : null;
 }
 
@@ -293,4 +296,70 @@ export function buildFish(key, colorHex, ownMaterials = false) {
   hatAnchor.position.set(t.head.x, t.head.y, 0);
   inner.add(hatAnchor);
   return { root, inner, tail: tailWag, mats, hatAnchor, template: t };
+}
+
+// ---------------------------------------------------------------- creatures (enemies)
+
+const creatureBase = new Map();
+const CREATURE_BODY_COLOR = { shark: '#7d8b99' };
+
+/**
+ * Build an enemy model: hierarchy cloned (named nodes kept), normalized so the larger of
+ * width/height is 2 and centered on the origin. Materials are cloned per instance so each
+ * enemy can flash/tint independently.
+ * Returns { root, inner, nodes:{tail,clawL,clawR,tentacles,tent:[]}, mats, glowMats }.
+ */
+export function buildCreature(key) {
+  let base = creatureBase.get(key);
+  if (!base) {
+    const raw = rawModel(key) || rawModel('piranha');
+    const src = raw.gltf ? raw.obj.clone(true) : raw.obj;
+    const wrap = new THREE.Group();
+    wrap.add(src);
+    wrap.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(src);
+    const size = box.getSize(new THREE.Vector3());
+    const c = box.getCenter(new THREE.Vector3());
+    const s = 2 / Math.max(0.001, size.x, size.y);
+    src.scale.multiplyScalar(s);
+    src.position.set(-c.x * s, -c.y * s, -c.z * s);
+    base = { wrap, height: size.y * s, width: size.x * s };
+    creatureBase.set(key, base);
+  }
+  const inner = base.wrap.clone(true);
+  const mats = [];
+  const glowMats = [];
+  const map = new Map();
+  inner.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (!map.has(m.uuid)) {
+      const cm = m.clone();
+      // the shark GLB shares the white tintable "Body" with player fish; enemies aren't tinted
+      if (cm.name === 'Body' && CREATURE_BODY_COLOR[key]) cm.color.set(CREATURE_BODY_COLOR[key]);
+      if (cm.transparent) {
+        cm.depthWrite = false;
+        o.renderOrder = 3;
+      }
+      map.set(m.uuid, cm);
+      mats.push(cm);
+      if (/glow/i.test(cm.name || '')) glowMats.push(cm);
+      if (cm.emissive) cm.userData.baseEmissive = cm.emissive.clone();
+      if (cm.color) cm.userData.baseColor = cm.color.clone();
+      cm.userData.baseEI = cm.emissiveIntensity ?? 1;
+    }
+    o.material = map.get(m.uuid);
+  });
+  const find = (n) => inner.getObjectByName(n) || null;
+  const nodes = { tail: find('Tail'), clawL: find('ClawL'), clawR: find('ClawR'), tentacles: find('Tentacles'), tent: [] };
+  for (let k = 0; k < 8; k++) {
+    const t = find('Tentacle' + k);
+    if (t) nodes.tent.push(t);
+  }
+  for (const n of [nodes.tail, nodes.clawL, nodes.clawR, nodes.tentacles, ...nodes.tent]) {
+    if (n) n.userData.baseRot = n.rotation.clone();
+  }
+  const root = new THREE.Group();
+  root.add(inner);
+  return { root, inner, nodes, mats, glowMats, height: base.height, width: base.width };
 }

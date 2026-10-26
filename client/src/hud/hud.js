@@ -1,173 +1,296 @@
-// In-game HUD: timer, stats, buy bar, army mode, dash cooldown, respawn + countdown overlays.
-import { UNITS, MAX_ARMY, LEADER, FISH_TYPE, FRENZY_TIME } from '@shared/constants.js';
-import { h, fmtTime, esc } from '../ui/dom.js';
-import { state, myScore, liveTimeLeft, playerColorHex, playerName } from '../state.js';
+// In-game HUD: wave + enemies left, Water Quality, team credits, boss bar, your HP/oxygen,
+// ability + dash buttons, teammates panel, minimap, feed, banners, downed overlay.
+import { CLASSES, DASH, OXYGEN, WATER, ENEMIES } from '@shared/constants.js';
+import { h, esc } from '../ui/dom.js';
+import { state, playerColorHex, playerName, myStats, classDef, stateAge } from '../state.js';
 import { fishIcon } from '../scene/icons.js';
-import { TYPE_TO_KEY } from '../models.js';
+import { CLASS_KEYS } from '../models.js';
 import { isMuted } from '../audio.js';
 import { Minimap } from './minimap.js';
-import { KillFeed } from './killfeed.js';
+import { Feed } from './feed.js';
 import { Banners } from './banners.js';
+
+export const ABILITY_ICON = { barrage: '🫧', puff: '🐡', lance: '🗡️', nova: '⚡', scrub: '🧽' };
+const stop = (e) => e.stopPropagation();
+
+function bar(cls, icon, label) {
+  const fill = h('i');
+  const txt = h('span.bar-txt');
+  const el = h('div.bar.' + cls, {}, h('span.bar-ic', {}, icon), h('div.bar-track', {}, fill, txt), label ? h('span.bar-lbl', {}, label) : null);
+  return { el, fill, txt };
+}
 
 export class Hud {
   constructor(root, actions) {
     this.root = root;
     this.actions = actions;
     root.innerHTML = '';
-    // top-left stats
-    this.avatar = h('img.hud-ava', { alt: '' });
-    this.nameEl = h('div.hud-name');
-    this.foodEl = h('b', {}, '0');
-    this.scoreEl = h('b', {}, '0');
-    this.rankEl = h('b', {}, '-');
-    this.pingEl = h('div.hud-ping');
-    this.stats = h(
-      'div.hud-stats.bubble',
-      {},
-      h('div.hud-who', {}, this.avatar, this.nameEl),
-      h('div.hud-stat', { title: 'Food (spend it on your army)' }, h('span.ic', {}, '🍤'), this.foodEl),
-      h('div.hud-stat', { title: 'Tank Points' }, h('span.ic', {}, '⭐'), this.scoreEl),
-      h('div.hud-stat', { title: 'Rank' }, h('span.ic', {}, '🏆'), this.rankEl),
-      this.pingEl,
-    );
-    // timer
-    this.timerEl = h('div.hud-timer.bubble', {}, '0:00');
-    this.frenzyEl = h('div.hud-frenzy.hidden', {}, '🔥 FINAL FRENZY · zones ×2');
-    this.top = h('div.hud-top', {}, this.timerEl, this.frenzyEl);
-    // buy bar
-    this.cards = [];
-    const cardsWrap = h('div.buy-cards');
-    for (const type of [1, 2, 3, 4]) {
-      const u = UNITS[type];
-      const img = h('img.card-ico', { alt: '' });
-      const card = h(
-        'button.card',
-        { title: `${u.name} — ${u.blurb}`, onclick: () => actions.buy(type), onmousedown: (e) => e.stopPropagation() },
-        h('span.card-key', {}, u.hotkey),
-        img,
-        h('span.card-name', {}, u.name.replace('Electric ', '')),
-        h('span.card-cost', {}, '🍤 ' + u.cost),
-      );
-      cardsWrap.appendChild(card);
-      this.cards.push({ type, card, img, cost: u.cost });
-    }
-    this.armyEl = h('div.army-count', {}, h('span.ic', {}, '🐟'), h('b', {}, '0'), h('span', {}, '/' + MAX_ARMY));
-    this.modeEl = h('button.mode-pill', { onclick: () => actions.follow(), onmousedown: (e) => e.stopPropagation(), title: 'Left click: attack-move · Right click / Q: follow' }, 'Follow');
-    this.dashRing = h('div.dash-ring', {}, h('span', {}, '💨'));
-    this.dashEl = h('div.dash', { title: 'Dash (Space)' }, this.dashRing, h('span.dash-key', {}, 'SPACE'));
-    this.buybar = h('div.buybar.bubble', {}, h('div.army-col', {}, this.armyEl, this.modeEl), cardsWrap, this.dashEl);
-    // buttons
-    this.muteBtn = h('button.round-btn', { title: 'Mute (M)', onclick: () => actions.mute(), onmousedown: (e) => e.stopPropagation() }, '🔊');
-    this.sbBtn = h('button.round-btn', { title: 'Scoreboard & alliances (Tab)', onclick: () => actions.scoreboard(), onmousedown: (e) => e.stopPropagation() }, '🏆');
-    this.helpBtn = h('button.round-btn', { title: 'Controls', onclick: () => this.toggleHelp(), onmousedown: (e) => e.stopPropagation() }, '❓');
-    this.buttons = h('div.hud-buttons', {}, this.helpBtn, this.sbBtn, this.muteBtn);
-    this.help = h('div.help-card.bubble.hidden', { html: controlsHtml(), onmousedown: (e) => e.stopPropagation() });
 
-    this.respawn = h('div.respawn.hidden', {}, h('div.respawn-title', {}, 'Gobbled! 🫧'), h('div.respawn-sub'), h('div.respawn-count'));
+    // ---- top center: wave / water quality / credits
+    this.waveNum = h('div.wave-num');
+    this.waveSub = h('div.wave-sub');
+    this.wavePill = h('div.wave-pill.bubble', { title: 'Current wave' }, this.waveNum, this.waveSub);
+    this.wq = bar('wq', '💧', null);
+    this.wqLabel = h('div.wq-label', {}, 'Water Quality');
+    this.wqBox = h('div.wq-box.bubble', { title: 'Water Quality: if it reaches 0, the tank falls! Clean grime to keep it up.' }, this.wqLabel, this.wq.el);
+    this.credEl = h('b', {}, '0');
+    this.credPill = h('div.cred-pill.bubble', { title: 'Team credits — spent together between waves' }, h('span.ic', {}, '🪙'), this.credEl, h('small', {}, 'team'));
+    this.bossName = h('div.boss-name');
+    this.bossFill = h('i');
+    this.boss = h('div.boss-bar.hidden', {}, this.bossName, h('div.boss-track', {}, this.bossFill));
+    this.top = h('div.hud-top', {}, h('div.hud-top-row', {}, this.wavePill, this.wqBox, this.credPill), this.boss);
+
+    // ---- bottom center: me
+    this.meIcon = h('img.me-ico', { alt: '' });
+    this.hp = bar('hp', '❤️', null);
+    this.o2 = bar('o2', '🫧', null);
+    this.o2Hint = h('div.o2-hint.hidden', {}, '🫧 Low oxygen! Swim to the surface or a Bubbler!');
+    this.abIcon = h('span.ab-ic');
+    this.abName = h('span.ab-name');
+    this.abCost = h('span.ab-cost');
+    this.abCd = h('span.ab-cd');
+    this.abBtn = h('button.ab-btn', { onmousedown: stop, onclick: () => actions.ability(), title: 'Special ability — Left click or E (aims at your mouse)' },
+      h('div.ab-ring', {}, this.abIcon, this.abCd), h('div.ab-meta', {}, this.abName, h('span.ab-keys', {}, h('kbd', {}, '🖱️ Left'), ' / ', h('kbd', {}, 'E')), this.abCost));
+    this.dashRing = h('div.dash-ring', {}, h('span', {}, '💨'));
+    this.dashEl = h('div.dash', { title: 'Dash — Space (or right click)' }, this.dashRing, h('kbd', {}, 'Space'));
+    this.meBar = h('div.me-bar.bubble', {},
+      this.meIcon,
+      h('div.me-bars', {}, this.hp.el, this.o2.el),
+      this.abBtn,
+      this.dashEl,
+    );
+    this.bottom = h('div.hud-bottom', {}, this.o2Hint, this.meBar);
+
+    // ---- left: team
+    this.teamList = h('div.team-list');
+    this.team = h('div.team.bubble', {}, h('div.team-title', {}, '🐟 Team'), this.teamList);
+    this.tl = h('div.hud-tl', {}, this.team);
+    this.teamRows = new Map();
+    this.teamKey = '';
+
+    // ---- buttons
+    this.helpBtn = h('button.round-btn', { title: 'How to play (H)', onclick: () => actions.help(), onmousedown: stop }, '❓');
+    this.coachBtn = h('button.round-btn', { title: 'Coach tips on/off', onclick: () => actions.coach(), onmousedown: stop }, '🎓');
+    this.muteBtn = h('button.round-btn', { title: 'Mute (M)', onclick: () => actions.mute(), onmousedown: stop }, '🔊');
+    this.buttons = h('div.hud-buttons', {}, this.helpBtn, this.coachBtn, this.muteBtn);
+
+    // ---- downed / countdown overlays
+    this.downTitle = h('div.down-title', {}, "You're knocked out! 🆘");
+    this.downSub = h('div.down-sub');
+    this.downRing = h('div.down-ring');
+    this.down = h('div.downed.hidden', {}, this.downRing, h('div', {}, this.downTitle, this.downSub));
     this.countdown = h('div.countdown.hidden');
 
     this.bl = h('div.hud-bl');
-    this.minimap = new Minimap(this.bl, {
-      colorOf: playerColorHex,
-      you: () => state.you,
-      onClick: (p, button) => (button === 2 ? actions.follow() : actions.attack(p)),
-    });
-    this.tl = h('div.hud-tl', {}, this.stats);
+    this.minimap = new Minimap(this.bl, { colorOf: playerColorHex, you: () => state.you });
     this.tr = h('div.hud-tr');
-    root.append(this.tl, this.top, this.tr, this.bl, this.buybar, this.buttons, this.help, this.respawn, this.countdown);
-    this.killfeed = new KillFeed(this.tr);
+    this.intro = h('div.intro-wrap');
+    root.append(this.tl, this.top, this.tr, this.bl, this.bottom, this.buttons, this.down, this.countdown, this.intro);
+    this.feed = new Feed(this.tr);
     this.banners = new Banners(root);
+    this.abilityReadyAt = 0;
     this.dashReadyAt = 0;
-    this.respawnAt = 0;
-    this.lastKey = '';
-    this.iconColor = '';
+    this.iconKey = '';
+    this.lastCls = -1;
+    this.highlightKey = null;
   }
 
-  toggleHelp(force) {
-    const show = force ?? this.help.classList.contains('hidden');
-    this.help.classList.toggle('hidden', !show);
+  /** Coach highlight of a HUD element: 'ability'|'o2'|'wq'|'hp'|null */
+  highlight(key) {
+    if (key === this.highlightKey) return;
+    this.highlightKey = key;
+    this.abBtn.classList.toggle('hl', key === 'ability');
+    this.o2.el.classList.toggle('hl', key === 'o2');
+    this.wqBox.classList.toggle('hl', key === 'wq');
+    this.credPill.classList.toggle('hl', key === 'credits');
   }
 
-  localDash() {
+  /** Called when the local player uses an ability; returns true if it's (probably) ready. */
+  tryAbility() {
     const now = performance.now();
-    if (now >= this.dashReadyAt) {
-      this.dashReadyAt = now + LEADER.dashCooldown * 1000;
-      return true;
-    }
-    return false;
+    if (now < this.abilityReadyAt - 150) return false;
+    const ab = classDef(state.players.get(state.you)?.cls ?? 0).ability;
+    const me = myStats();
+    if (me && me.o2 < ab.o2 && state.serverPhase !== 'intermission') return 'o2';
+    this.abilityReadyAt = now + ab.cooldown * 1000;
+    this.localUseAt = now;
+    this.abBtn.classList.remove('fire');
+    void this.abBtn.offsetWidth;
+    this.abBtn.classList.add('fire');
+    return true;
   }
 
-  onScores() {
-    const me = myScore();
+  tryDash() {
+    const now = performance.now();
+    if (now < this.dashReadyAt - 150) return false;
+    this.dashReadyAt = now + DASH.cooldown * 1000;
+    this.localDashAt = now;
+    return true;
+  }
+
+  onState() {
+    const me = myStats();
     if (!me) return;
-    // reconcile dash cooldown
-    const serverReady = performance.now() + (me.dashCooldown || 0) * 1000;
-    if (Math.abs(serverReady - this.dashReadyAt) > 400) this.dashReadyAt = serverReady;
-    if (!me.alive) this.respawnAt = performance.now() + (me.respawnIn || 0) * 1000;
+    const now = performance.now();
+    // trust the server, except right after a local (predicted) use that it hasn't seen yet
+    const fresh = now - (this.localUseAt || 0) < 900;
+    const ar = now + (me.abilityCd || 0) * 1000;
+    if (ar > this.abilityReadyAt + 450 || (ar < this.abilityReadyAt - 450 && !fresh)) this.abilityReadyAt = ar;
+    const freshD = now - (this.localDashAt || 0) < 900;
+    const dr = now + (me.dashCd || 0) * 1000;
+    if (dr > this.dashReadyAt + 450 || (dr < this.dashReadyAt - 450 && !freshD)) this.dashReadyAt = dr;
   }
 
   refreshIcons() {
-    const color = playerColorHex(state.you);
     const p = state.players.get(state.you);
-    const key = color + '|' + (p?.hat || 'none');
-    if (key === this.iconColor) return;
-    this.iconColor = key;
-    this.avatar.src = fishIcon('goldfish', color, p?.hat || 'none') || '';
-    for (const c of this.cards) c.img.src = fishIcon(TYPE_TO_KEY[c.type], color, 'none') || '';
+    const cls = p?.cls ?? 0;
+    const key = playerColorHex(state.you) + '|' + (p?.hat || 'none') + '|' + cls;
+    if (key === this.iconKey) return;
+    this.iconKey = key;
+    this.meIcon.src = fishIcon(CLASS_KEYS[cls], playerColorHex(state.you), p?.hat || 'none') || '';
+    const ab = CLASSES[cls].ability;
+    this.abIcon.textContent = ABILITY_ICON[ab.key] || '✨';
+    this.abName.textContent = ab.name;
+    this.abCostText = `costs ${ab.o2} 🫧`;
+    this.abCost.textContent = this.abCostText;
+    this.abBtn.title = `${ab.name}: ${ab.desc}\nLeft click or E (aims at your mouse)`;
   }
 
-  update(dt, t) {
-    this.refreshIcons();
-    const me = myScore();
-    const left = liveTimeLeft();
-    this.timerEl.textContent = fmtTime(left);
-    const frenzy = state.frenzy || (state.phase === 'playing' && state.scores && left <= FRENZY_TIME);
-    this.timerEl.classList.toggle('frenzy', !!frenzy);
-    this.frenzyEl.classList.toggle('hidden', !frenzy);
-    this.nameEl.textContent = playerName(state.you);
-    this.nameEl.style.setProperty('--c', playerColorHex(state.you));
-    this.muteBtn.textContent = isMuted() ? '🔇' : '🔊';
-    this.pingEl.textContent = state.mock ? 'mock' : state.ping ? state.ping + ' ms' : '';
-    if (me) {
-      this.foodEl.textContent = me.food;
-      this.scoreEl.textContent = me.score;
-      const sorted = [...state.scoreBySlot.values()].sort((a, b) => b.score - a.score);
-      const rank = sorted.findIndex((s) => s.slot === state.you) + 1;
-      this.rankEl.textContent = `#${rank}/${sorted.length}`;
-      this.armyEl.querySelector('b').textContent = me.army;
-      const full = me.army >= MAX_ARMY;
-      for (const c of this.cards) {
-        const dis = full || me.food < c.cost;
-        c.card.classList.toggle('disabled', dis);
-        c.card.classList.toggle('full', full);
-      }
-      const atk = me.mode === 'attack';
-      this.modeEl.textContent = atk ? '⚔️ Attack' : '🐟 Follow';
-      this.modeEl.classList.toggle('attack', atk);
-      // respawn
-      const dead = !me.alive && state.phase === 'playing';
-      this.respawn.classList.toggle('hidden', !dead);
-      if (dead) {
-        const sec = Math.max(0, (this.respawnAt - performance.now()) / 1000);
-        this.respawn.querySelector('.respawn-count').textContent = sec > 0.05 ? Math.ceil(sec) : '…';
-        this.respawn.querySelector('.respawn-sub').textContent = me.army > 0 ? `Your army of ${me.army} fights on without you!` : 'Respawning near the surface';
-      }
+  buildTeam() {
+    const players = [...state.players.values()].sort((a, b) => (a.slot === state.you ? -1 : b.slot === state.you ? 1 : a.slot - b.slot));
+    const key = players.map((p) => `${p.slot}:${p.cls}:${p.color}:${p.hat}:${p.name}:${p.connected}`).join('|');
+    if (key === this.teamKey) return;
+    this.teamKey = key;
+    this.teamList.innerHTML = '';
+    this.teamRows.clear();
+    for (const p of players) {
+      const color = playerColorHex(p.slot);
+      const hpFill = h('i');
+      const status = h('span.tm-status');
+      const name = h('span.tm-name', { style: { '--c': color } });
+      name.textContent = (p.slot === state.you ? 'You' : p.name);
+      const row = h('div.tm' + (p.slot === state.you ? '.me' : '') + (p.connected ? '' : '.dc'), { style: { '--c': color }, title: `${p.name} — ${classDef(p.cls).name}`, onmousedown: stop, onclick: () => this.actions.spectate(p.slot) },
+        h('img.tm-ico', { src: fishIcon(CLASS_KEYS[p.cls] || 'goldfish', color, p.hat) || '', alt: '' }),
+        h('div.tm-main', {}, h('div.tm-top', {}, name, p.bot ? h('span.tm-bot', { title: 'Buddy bot' }, '🤖') : null, status), h('div.tm-hp', {}, hpFill)),
+      );
+      this.teamList.appendChild(row);
+      this.teamRows.set(p.slot, { row, hpFill, status, last: '' });
     }
-    // dash ring
+  }
+
+  /**
+   * @param {{myRec:any, fishRecs:Map, frame:any, view:any, cat:any, t:number}} ctx
+   */
+  update(dt, ctx) {
+    this.refreshIcons();
+    this.buildTeam();
+    const g = state.game;
+    const phase = state.serverPhase;
     const now = performance.now();
-    const rem = Math.max(0, this.dashReadyAt - now) / 1000;
-    const frac = 1 - rem / LEADER.dashCooldown;
-    this.dashRing.style.setProperty('--p', Math.max(0, Math.min(1, frac)).toFixed(3));
-    this.dashEl.classList.toggle('ready', rem <= 0);
+    this.muteBtn.textContent = isMuted() ? '🔇' : '🔊';
+    this.coachBtn.classList.toggle('off', !ctx.coachOn);
+
+    // wave pill
+    const wave = g?.wave ?? state.wave ?? 0;
+    if (phase === 'intermission') {
+      this.waveNum.textContent = `WAVE ${wave} ✓`;
+      this.waveSub.textContent = 'Break time · shop';
+    } else if (phase === 'countdown') {
+      this.waveNum.textContent = 'GET READY';
+      this.waveSub.textContent = 'Defend the tank!';
+    } else {
+      this.waveNum.textContent = `WAVE ${Math.max(1, wave)}`;
+      const left = g?.enemiesLeft ?? 0;
+      this.waveSub.textContent = `👾 ${left} enem${left === 1 ? 'y' : 'ies'} left`;
+    }
+
+    // water quality
+    const wq = g?.waterQuality ?? 100;
+    const k = Math.max(0, Math.min(100, wq)) / 100;
+    this.wq.fill.style.width = (k * 100).toFixed(1) + '%';
+    this.wq.fill.style.background = `linear-gradient(180deg, hsl(${k * 125}, 85%, 62%), hsl(${k * 125}, 85%, 44%))`;
+    this.wq.txt.textContent = Math.round(wq) + '%';
+    this.wqBox.classList.toggle('warn', wq < WATER.poisonThreshold);
+    this.wqLabel.textContent = wq < WATER.poisonThreshold ? '☠️ Water is poisonous! Clean grime!' : wq < WATER.lowO2Threshold ? '⚠️ Dirty water — clean grime!' : 'Water Quality';
+    this.credEl.textContent = g?.credits ?? 0;
+
+    // boss bar
+    const boss = ctx.boss;
+    const bossHp = g?.bossHp;
+    const showBoss = !!boss || (bossHp != null && bossHp > 0 && phase === 'wave');
+    this.boss.classList.toggle('hidden', !showBoss);
+    if (showBoss) {
+      const def = boss ? boss.def : ENEMIES[state.bossType] || null;
+      this.bossName.textContent = '💀 ' + (def ? def.name : 'BOSS');
+      const hp = boss ? boss.hpPct / 100 : bossHp;
+      this.bossFill.style.width = (Math.max(0, Math.min(1, hp)) * 100).toFixed(1) + '%';
+    }
+
+    // me
+    const me = myStats();
+    const rec = ctx.myRec;
+    const hpPct = rec ? rec.hpPct : me ? (me.hp / Math.max(1, me.maxHp)) * 100 : 100;
+    const o2Pct = rec ? rec.o2Pct : me ? me.o2 : 100;
+    this.hp.fill.style.width = hpPct + '%';
+    this.hp.txt.textContent = me ? `${Math.ceil(me.hp)} / ${Math.round(me.maxHp)}` : '';
+    this.hp.el.classList.toggle('low', hpPct < 30);
+    this.o2.fill.style.width = o2Pct + '%';
+    this.o2.txt.textContent = Math.round(o2Pct) + '%';
+    const downed = !!(rec ? rec.downed : me?.downed);
+    const lowO2 = o2Pct < 25 && !downed && phase !== 'intermission';
+    this.o2.el.classList.toggle('low', lowO2);
+    this.o2Hint.classList.toggle('hidden', !lowO2);
+
+    const cls = state.players.get(state.you)?.cls ?? 0;
+    const ab = CLASSES[cls].ability;
+    const rem = Math.max(0, this.abilityReadyAt - now) / 1000;
+    const noO2 = o2Pct < ab.o2 && phase !== 'intermission';
+    this.abBtn.style.setProperty('--p', (1 - rem / ab.cooldown).toFixed(3));
+    this.abCd.textContent = rem > 0.05 ? Math.ceil(rem) : '';
+    this.abBtn.classList.toggle('ready', rem <= 0 && !noO2 && !downed);
+    this.abBtn.classList.toggle('noo2', noO2 && rem <= 0);
+    const costTxt = phase === 'intermission' ? 'free during break!' : this.abCostText;
+    if (this.abCost.textContent !== costTxt) this.abCost.textContent = costTxt;
+    const drem = Math.max(0, this.dashReadyAt - now) / 1000;
+    this.dashRing.style.setProperty('--p', Math.max(0, Math.min(1, 1 - drem / DASH.cooldown)).toFixed(3));
+    this.dashEl.classList.toggle('ready', drem <= 0);
+
+    // downed overlay
+    this.down.classList.toggle('hidden', !downed || phase === 'gameover');
+    if (downed) {
+      const rp = rec ? rec.revivePct : 0;
+      const respawn = me ? Math.max(0, me.respawnIn - stateAge()) : 0;
+      this.downRing.style.setProperty('--p', (rp / 100).toFixed(3));
+      this.downRing.textContent = rp > 0 ? Math.round(rp) + '%' : '🆘';
+      this.downTitle.textContent = rp > 0 ? 'A teammate is reviving you! 💪' : "You're knocked out! 🆘";
+      this.downSub.textContent = (rp > 0 ? 'Hang in there…' : 'A teammate can swim to you to revive you.') + (respawn > 0.2 ? ` Respawn at the castle in ${Math.ceil(respawn)}s.` : '') + ' (Q = watch a teammate)';
+    }
+
+    // team rows
+    for (const [slot, r] of this.teamRows) {
+      const s = state.stats.get(slot);
+      const fr = ctx.fishRecs.get(slot);
+      const hp = fr ? fr.hpPct : s ? (s.hp / Math.max(1, s.maxHp)) * 100 : 100;
+      const isDown = fr ? fr.downed : !!s?.downed;
+      r.hpFill.style.width = hp + '%';
+      r.hpFill.style.background = `hsl(${hp * 1.2}, 80%, 52%)`;
+      let st = '';
+      if (isDown) st = fr && fr.revivePct > 0 ? `💪 ${Math.round(fr.revivePct)}%` : '🆘';
+      else if (fr && fr.o2Pct < 20) st = '🫧!';
+      if (st !== r.last) {
+        r.last = st;
+        r.status.textContent = st;
+      }
+      r.row.classList.toggle('down', isDown);
+    }
   }
 
   showCountdown(n) {
     const c = this.countdown;
     c.classList.remove('hidden');
     c.innerHTML = '';
-    const el = h('div.count-num' + (n === 'GO!' ? '.go' : ''), {}, String(n));
-    c.appendChild(el);
-    if (n === 'GO!') setTimeout(() => c.classList.add('hidden'), 900);
+    c.appendChild(h('div.count-num' + (typeof n === 'string' ? '.go' : ''), {}, String(n)));
+    if (typeof n === 'string') setTimeout(() => c.classList.add('hidden'), 1100);
   }
 
   hideCountdown() {
@@ -181,18 +304,16 @@ export class Hud {
 
 export function controlsHtml() {
   return `
-  <div class="ctl-title">How to play</div>
+  <div class="ctl-title">Controls</div>
   <ul class="ctl">
-    <li><kbd>🖱️ Mouse</kbd> swim toward cursor <span>or</span> <kbd>WASD</kbd></li>
-    <li><kbd>Space</kbd> dash</li>
-    <li><kbd>Left click</kbd> send army to attack there</li>
-    <li><kbd>Right click</kbd> / <kbd>Q</kbd> army follows you</li>
-    <li><kbd>1</kbd>–<kbd>4</kbd> hatch Guppy · Puffer · Swordfish · Eel</li>
-    <li><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> emotes</li>
-    <li><kbd>Tab</kbd> scoreboard &amp; alliances · <kbd>B</kbd> betray</li>
-    <li><kbd>M</kbd> mute</li>
-  </ul>
-  <div class="ctl-tip">Eat food 🍤 → hatch an army → hold decorations for ⭐ Tank Points!</div>`;
+    <li><kbd>🖱️ Mouse</kbd> your fish swims toward the cursor <span>(or</span> <kbd>WASD</kbd><span>)</span></li>
+    <li><b>Attacking is automatic</b> — just swim near enemies</li>
+    <li><kbd>Left click</kbd> or <kbd>E</kbd> special ability (aimed at the mouse)</li>
+    <li><kbd>Space</kbd> or <kbd>Right click</kbd> quick dash</li>
+    <li><kbd>1</kbd>–<kbd>5</kbd> vote in the shop between waves</li>
+    <li><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> emotes &nbsp; <kbd>H</kbd> help &nbsp; <kbd>M</kbd> mute</li>
+    <li><kbd>Q</kbd> spectate someone else while knocked out</li>
+  </ul>`;
 }
 
-export { esc, FISH_TYPE };
+export { esc, playerName, OXYGEN };

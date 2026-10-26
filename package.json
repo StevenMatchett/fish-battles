@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Tank Supremacy: a casual multiplayer fish battle party game (three.js + websockets)",
+  "description": "Tank Defenders: a casual co-op fish tank wave-defense party game (three.js + websockets)",
   "scripts": {
     "dev": "concurrently -k -n server,client -c cyan,magenta \"node --watch server/index.js\" \"vite\"",
     "build": "vite build",
     "start": "node server/index.js",
     "models": "bash blender/build_all.sh",
-    "bots": "node server/bots.js"
+    "bots": "node server/bots.js",
+    "sim": "node server/sim-test.js"
   },
   "engines": {
     "node": ">=20"

@@ -1,100 +1,125 @@
-# Fish Battles — Tank Supremacy
+# Fish Battles — Tank Defenders (co-op)
 
-A super-casual, browser-based party game for up to 12 players. You start as a little
-goldfish, gobble fish food, spend it to hatch an army, and fight for control of the
-fish tank. Whoever has the most **Tank Points** when the timer runs out is crowned
-**Tank Supreme**.
+A super-casual **co-op** wave-defense party game for 1–12 players (built for a remote
+team-building game day). Everyone is a fish in the same tank. Invaders pour in, wave
+after wave; grime builds up and poisons the water. Work together to **fight, clean,
+and revive each other**. Between waves the team **votes** on how to spend its shared
+credits on tank items (Bubbler, Spooky Skull, Seaweed Forest…) that help in the fight.
+Waves get harder forever. When the tank falls, the game is over — how far can your team
+get?
 
-## Tech
-- **Server**: Node (ESM) + `ws`. One process, one port. Serves the built client from
-  `dist/` over HTTP and accepts WebSockets on `/ws`. Authoritative simulation at 20 Hz,
-  binary snapshots at 10 Hz, JSON for everything else. No database; all in memory.
-- **Client**: Vite + three.js, plain JS (ES modules). Interpolates snapshots.
-- **Shared**: `shared/constants.js` (tuning) and `shared/protocol.js` (message types +
-  binary snapshot encode/decode). Both server and client import these. **This is the
-  contract; do not change it without updating both sides.**
-- **Art**: Blender (headless, `blender -b -P`) python scripts in `blender/` generate
-  low-poly `.glb` models into `client/public/models/`. The client must fall back to
-  procedural three.js geometry if a model is missing.
+> The previous PvP version lives on the `pvp-version` branch.
+
+## Tech (unchanged)
+- **Server**: Node (ESM) + `ws`, one process/port, serves `dist/` and `/ws`.
+  Authoritative sim at `TICK_RATE`, binary snapshots at `SNAPSHOT_RATE`, JSON otherwise.
+  Highscores persisted to `data/highscores.json` (dir configurable via `DATA_DIR`).
+- **Client**: Vite + three.js, plain JS. Interpolates snapshots.
+- **Shared**: `shared/constants.js` (all tuning) + `shared/protocol.js` (the contract).
+- **Art**: Blender scripts in `blender/` → `client/public/models/*.glb` (+ manifest);
+  client falls back to procedural geometry for any missing model.
 
 ## World
-- The tank is a **side view** aquarium (like looking through the front glass).
-  Gameplay is 2D on the X/Y plane. X ∈ [-TANK.W/2, TANK.W/2], Y ∈ [0, TANK.H]
-  (Y=0 is the gravel floor, Y=TANK.H is the water surface). Z is visual only
-  (decorations/plants have depth; fish swim at z≈0 with slight visual bobbing).
-- Camera follows your leader fish, zoomed so ~1/3 of the tank width is visible.
-  Minimap shows the whole tank.
+Side-view aquarium, gameplay on the X/Y plane (X ∈ ±TANK.W/2, Y ∈ [0, TANK.H], Y=0 is
+gravel, Y=TANK.H is the water surface). Camera follows your fish; minimap shows all.
+- **The Castle** sits at the center of the floor: home base. Fish (re)spawn there.
+- Fixed **item slots** (`ITEM_SLOTS`) along the floor hold purchased tank items.
+- Enemy **spawn points** (`SPAWNS`): left & right glass edges, the surface (things get
+  dropped in), the filter intake (top-left), and the Sunken Ship (right side).
 
-## Players
-- Join with a name, pick a color (one of 12, unique per room) and a silly hat.
-- Rooms identified by a 4-letter code (`?room=ABCD`). First player in is host. Host
-  picks round length and presses Start. Players can join mid-round (they spawn fresh).
-- Each player controls a **leader goldfish** (mouse: swim toward cursor; or WASD).
-  `Space` = dash (cooldown). The leader eats food by touching it.
-- Leader grows as it eats (lifetime food): radius and max HP scale up to a cap.
-- If your leader dies: respawn after `RESPAWN_TIME` at a random spawn point near the
-  surface, you drop half your banked food as pellets, the killer gets kill points.
-  Your army survives and keeps fighting where it is, then regroups when you respawn.
+## Phases
+`lobby` → `countdown` → (`wave` → `intermission`)× … → `gameover`.
+- **Lobby**: pick name, color, hat and **fish class**. Host can add/remove **buddy bots**
+  (AI teammates) and starts the game.
+- **Wave N**: enemies spawn over time per the wave plan. The wave is cleared when every
+  enemy has spawned and died. Clear bonus credits are awarded.
+- **Intermission** (shop): oxygen refills, downed fish revive, Water Quality regenerates a
+  bit. The team votes on what to buy (see Shop). Then the next wave starts.
+- **Game over** when **Water Quality hits 0** or **every fish is downed at once**.
+  Shows waves survived, team stats, awards, and the highscore table.
 
-## Food (currency)
-- Pellets drop in from the surface at random X and slowly sink; they rest on the
-  gravel and expire after a while. Kinds: normal pellet (value 1), shrimp (value 3),
-  golden flake (value 10, rare).
-- Food is banked on pickup. Spend it to hatch army fish (keys 1–4 or buttons).
+## Fish classes (players)
+Everyone **auto-attacks** the nearest enemy in range — no aiming needed. You steer
+(mouse = swim toward cursor; WASD also works), **Space** dashes, **Left click / E** fires
+your class **ability** toward the cursor (cooldown + oxygen cost).
 
-## Army
-| Unit       | Key | Role                                  |
-|------------|-----|---------------------------------------|
-| Guppy      | 1   | Cheap, fast swarm                     |
-| Pufferfish | 2   | Tank: lots of HP, slow                |
-| Swordfish  | 3   | Glass cannon, high damage, fast       |
-| Eel        | 4   | Area zap: damages all enemies nearby  |
+| Class | Role | Ability |
+|---|---|---|
+| Goldfish | All-rounder, ranged bubble shots | **Bubble Barrage**: fan of 5 bubbles toward cursor |
+| Pufferfish | Tank, short melee | **Puff Up**: AoE knockback + damage, 50% damage reduction for 3 s, taunts enemies |
+| Swordfish | Melee damage | **Lance Charge**: dash toward cursor damaging everything along the line |
+| Electric Eel | Crowd control | **Shock Nova**: AoE damage + stun around you |
+| Pleco | Cleaner / support | **Scrub Storm**: instantly cleans grime in a radius and heals nearby fish |
 
-Stats live in `shared/constants.js` (`UNITS`). Max `MAX_ARMY` per player.
-- **Follow** (default): army swarms around the leader (boids-ish), auto-engaging
-  enemies within `AGGRO_RANGE`.
-- **Attack-move**: left click anywhere — army swims to that point, fighting on the way,
-  and holds there (great for capturing zones). `Q`/right-click recalls to Follow.
-- Units target the nearest enemy (enemy leaders preferred when in range).
+Stats in `CLASSES`. Duplicates allowed. Class can be changed in lobby and intermission.
 
-## Tank Control (scoring)
-Decorations on the gravel are **capture zones** (`ZONES`): Castle (center, worth
-double), Treasure Chest, Pineapple House, Diver Helmet, Sunken Ship.
-- Each zone has `owner` and `progress` 0–100. Each tick, count living fish (leader
-  counts as `LEADER_CAPTURE_WEIGHT`) of each *team* inside the zone radius
-  (a team = a player plus their allies).
-  - Only one team present → that team pushes progress toward itself at
-    `CAPTURE_RATE * sqrt(count)` per second (first decaying the current owner's
-    progress to 0, then claiming it for the player in that team with the most fish).
-  - Multiple teams present → contested, nothing changes.
-- Owner earns `zone.points` Tank Points per second.
-- Kills: `KILL_POINTS_LEADER` for a leader kill, `KILL_POINTS_UNIT` per unit.
-- **Final Frenzy**: during the last `FRENZY_TIME` seconds, zone points are doubled.
+## Health, oxygen, downed & revive
+- **HP**: at 0 you're **downed**: belly-up, can't act, slowly sinks. A teammate touching you
+  (within `REVIVE.radius`) for `REVIVE.time` seconds revives you at `REVIVE.hpFrac`
+  (multiple helpers revive faster). If nobody does, you respawn at the Castle after
+  `RESPAWN_TIME` (+`RESPAWN_PER_WAVE`·wave) seconds. Spawn protection after (re)spawn.
+- **Oxygen** (per fish, 0–100): drains slowly; dash and abilities cost oxygen. Refills fast
+  near the surface (top `OXYGEN.surfaceBand` units) and near a **Bubbler**; fully refilled
+  each intermission. At 0 oxygen: half speed, half damage, lose HP over time.
+- **Team wipe**: all non-disconnected player fish downed at the same moment → game over.
 
-## Alliances (diplomacy, light-weight)
-- From the scoreboard (Tab) click 🤝 on someone to propose. They get a toast to
-  accept/decline. Max alliance size `MAX_ALLIANCE`.
-- Allies can't hurt each other and don't contest zones together. Scores remain
-  individual — only one fish can be Tank Supreme.
-- Anyone can leave (`B` key or button). That's a **BETRAYAL** — announced to everyone,
-  and the betrayer can't ally again for `BETRAYAL_COOLDOWN`.
-- At `EVERY_FISH_FOR_ITSELF` seconds before the end, all alliances dissolve.
+## Cleaning & Water Quality
+- **Grime** patches (algae/gunk) appear on the floor and in the water: periodically during
+  waves, from **Algae Blobs** and **Gunk Gulpers**, and where some enemies die.
+  Each patch has an `amount` (0–100) that grows slowly (`GRIME.growth`) up to 100.
+- Fish inside a patch with **no enemy in their attack range** automatically scrub it
+  (`clean` rate per class; Pleco ×3). Clearing grime earns credits.
+- **Water Quality** (team, 0–100) drains by total grime and by living enemies' pollution;
+  regenerates slowly when the tank is clean and during intermission. Low water quality
+  hurts: below 50 oxygen drains faster, below 25 fish take poison damage. **0 = game over.**
 
-## Tank Events (every ~`EVENT_INTERVAL` s, random)
-- **Feeding Time** — a giant hand sprinkles a ton of food.
-- **The Cat!** — a red warning shadow appears over an area for 2.5 s, then a paw
-  swipes down damaging everything in that column.
-- **Shark Visit** — an NPC shark swims across the tank biting anything in its path.
-- **Bubble Rush** — bubbler turns on: everyone gets +50% speed for 10 s.
-- **Golden Flake** — one huge flake (value 25) sinks from the center top.
+## Enemies
+Enemies target the nearest fish (taunt overrides), crabs walk on the floor, jellyfish
+drift, anglers shoot from range, polluters head for the middle and spew grime.
+Types and stats in `ENEMIES`. Each wave has a spending budget that grows with the wave
+number and the player count, buying enemies from the types unlocked so far
+(`unlockWave`). HP/damage scale per wave (`WAVES`). Every `WAVES.bossEvery` waves a
+**boss** arrives (Shark, then Giant Octopus, alternating, ever beefier) with escorts.
+From `WAVES.catFrom` the **Cat** sometimes swipes into the tank (warning column, then a
+paw strike that hits fish AND enemies). Each new enemy type gets a "NEW ENEMY" intro
+card on the client.
 
-## Fun bits
-- Emotes (Z/X/C/V): "Blub!", "😂", "😡", "🤝" bubbles above your fish.
-- Kill feed + big center banners for events and betrayals.
-- End screen: podium (top 3), and awards: Most Food Eaten, Most Kills,
-  Biggest Traitor, Zone Hog.
-- Hats: none, crown, top hat, party hat, pirate hat, propeller cap.
+## Credits & the Shop (voting)
+- One **shared team pool** of credits: enemy kills (`credits` per type), grime cleaned,
+  wave-clear bonus.
+- At intermission the server offers `SHOP.offers` random **items** (weighted, excluding
+  maxed ones) plus a **Save credits** option. Every connected human and bot gets one vote
+  (changeable). The round ends when everyone has voted or the timer runs out. Plurality
+  wins; ties break randomly; zero votes = Save. Unaffordable offers can't be voted for.
+- If the team still can afford something after a purchase, a quicker second vote round
+  runs with the remaining offers (max `SHOP.maxRounds` purchases per intermission).
+- Buying an item the tank already has **levels it up** (max level 3). New items are placed
+  into the next free `ITEM_SLOTS` slot; global items still appear as a decoration.
 
-## Deploy
-`npm ci && npm run build && npm start` (PORT env, default 3000). Dockerfile included.
-Memory footprint is tiny; fits a 512 MB VPS.
+### Tank items (`ITEMS`)
+| Item | Effect |
+|---|---|
+| Bubbler | Oxygen + HP regen aura; bigger/stronger per level |
+| Spooky Skull | Turret: shoots ghost bubbles at nearby enemies |
+| Seaweed Forest | Slows enemies inside; heals fish inside |
+| Snail Crew | Snails auto-clean grime tank-wide |
+| Power Filter | Water Quality regen; reduces enemy pollution |
+| Treasure Chest | Bonus credits each wave (+% earned) |
+| Aquarium Heater | Team damage up |
+| Fire Coral | Damages enemies near it |
+| Auto Feeder | Drops healing/oxygen food pellets periodically |
+| Diver's Helmet | Big splash bubble cannon, long range |
+| Pineapple House | Team max HP up; faster respawn |
+
+## Social / fun
+- Emotes (Z/X/C/V), revive callouts ("Bob revived Alice!"), downed fish call for help
+  (a 🆘 marker on the minimap and screen edge).
+- End screen awards: **Top Chomper** (kills), **Mr. Clean** (grime cleaned),
+  **Guardian Angel** (revives), **Damage Sponge** (damage taken), **Bubble Lover**
+  (time near bubblers / oxygen gulped). Highscore table: best waves with team names.
+
+## Onboarding (no one reads docs!)
+- **How to Play** modal (auto-shown on first visit; also from join, lobby, in-game ❓).
+- **Practice / Solo** button: creates a room, adds 3 buddy bots, starts.
+- In-game **Coach** for first-time players: step-by-step objectives with arrows
+  (move → fight → clean grime → use ability → refill oxygen → revive → vote).

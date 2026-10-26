@@ -272,3 +272,19 @@ def finish_fish(body_b, tail_b, joint):
     tail.name = tail.data.name = "Tail"
     parent(tail, body)
     return body, tail
+
+
+def assemble(root_b, children, root_name):
+    """root_b: B for the root mesh; children: [(name, B, origin_in_blender_coords)]. Returns root object."""
+    root = root_b.build()
+    root.name = root.data.name = root_name
+    for nm, cb, org in children:
+        ch = cb.build(origin=org)
+        ch.name = ch.data.name = nm
+        parent(ch, root)
+    return root
+
+
+def brow(b, m, x, y, z, length=0.3, th=0.07, tilt=28, side=1):
+    """Angry eyebrow for a side-facing creature (slopes down toward +X)."""
+    b.box(m, (x, y, z), (length, th * 1.4, th), rot=(0, tilt, 0))

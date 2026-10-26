@@ -1,626 +1,441 @@
-// Dev-only fake server (?mock=1). Speaks the same protocol as the real server, including
-// binary snapshots (encoded with encodeSnapshot and decoded through the normal path).
-// Extra params: &auto=1 skip join+lobby, &len=SECONDS round length override.
+// Dev-only minimal fake co-op server (?mock=1). Speaks the real protocol (binary snapshots
+// via encodeSnapshot) so the client paths are exercised. Rough sim — for visuals only.
+// Console helpers: __mock.shop(), __mock.gameover(), __mock.boss(), __mock.cat(), __mock.down()
 import {
-  TANK, ZONES, UNITS, FISH_TYPE, FOOD, FOOD_KIND, LEADER, NEUTRAL, COUNTDOWN, CAT, EVENT,
-  MAX_ARMY, CAPTURE_RATE, LEADER_CAPTURE_WEIGHT, RESPAWN_TIME, SHARK, FRENZY_TIME, EVERY_FISH_FOR_ITSELF,
-  SNAPSHOT_RATE, SCORES_RATE,
+  TANK, CLASSES, ENEMIES, ENEMY, ITEMS, ITEM_SLOTS, SHOP, GRIME, COUNTDOWN, BOT_NAMES, CAT, SNAPSHOT_RATE, PROJ, CASTLE,
 } from '@shared/constants.js';
-import { encodeSnapshot, decodeSnapshot, FLAG_FACING_LEFT, FLAG_HURT, FLAG_ATTACKING, FLAG_DASHING, FLAG_INVULNERABLE } from '@shared/protocol.js';
+import { encodeSnapshot, decodeSnapshot, FISH_FACING_LEFT, FISH_ATTACKING, FISH_HURT, FISH_DOWNED, FISH_CLEANING, EN_FACING_LEFT, EN_HURT, EN_CHARGING, EN_STUNNED } from '@shared/protocol.js';
 import { emit, state } from './state.js';
 
-const BOT_NAMES = ['Bubbles', 'Captain Flake', 'Gill Bates', 'Wanda', 'Sir Swims', 'Finn', 'Splashy', 'Nemo-ish', 'Blub', 'Guppy McGupface', 'Sushi'];
-const BOT_HATS = ['tophat', 'party', 'pirate', 'propeller', 'crown', 'none', 'party', 'tophat', 'pirate', 'propeller', 'crown'];
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class MockConnection {
   constructor() {
-    this.params = new URLSearchParams(location.search);
     this.open = false;
     this.players = [];
-    this.state = 'lobby';
-    this.roundLength = 300;
+    this.phase = 'lobby';
+    this.wave = 0;
+    this.credits = SHOP.startingCredits;
+    this.wq = 100;
+    this.enemies = [];
+    this.grime = [];
+    this.proj = [];
+    this.items = [];
     this.nextId = 1;
-    this.fish = [];
-    this.food = [];
-    this.zones = ZONES.map(() => ({ owner: NEUTRAL, capturer: NEUTRAL, progress: 0, contested: false }));
     this.time = 0;
-    this.timer = null;
-    this.alliances = [];
-    this.nextAllianceId = 1;
+    this.votes = {};
     state.mock = true;
+    window.__mock = this;
   }
 
   connect() {
     if (this.open) return;
     this.open = true;
-    setTimeout(() => {
-      emit('net:open');
-      if (this.params.get('auto') === '1' && !this.joined) {
-        // pretend the user joined + host started
-        this.send({ t: 'join', name: 'You', color: 0, hat: 'crown' });
-        setTimeout(() => this.send({ t: 'start', roundLength: 180 }), 300);
-      }
-    }, 50);
+    setTimeout(() => emit('net:open'), 50);
   }
 
   isOpen() {
     return this.open;
   }
 
-  out(msg) {
-    setTimeout(() => emit('net:msg', JSON.parse(JSON.stringify(msg))), 0);
+  out(m) {
+    setTimeout(() => emit('net:msg', m), 5);
   }
 
-  lobbyMsg() {
-    return {
-      t: 'lobby', room: 'MOCK', hostSlot: 0, state: this.state, settings: { roundLength: this.roundLength },
-      players: this.players.map((p) => ({ slot: p.slot, name: p.name, color: p.color, hat: p.hat, connected: true })),
-    };
+  lobby() {
+    this.out({ t: 'lobby', room: 'MOCK', hostSlot: 0, phase: this.phase, players: this.players.map((p) => ({ slot: p.slot, name: p.name, color: p.color, hat: p.hat, cls: p.cls, connected: true, bot: p.bot })) });
+  }
+
+  addPlayer(name, color, hat, cls, bot) {
+    const slot = this.players.length;
+    const used = new Set(this.players.map((p) => p.color));
+    while (used.has(color)) color = (color + 1) % 12;
+    const p = { slot, name, color, hat, cls, bot, x: rnd(-10, 10), y: CASTLE.spawnY, ax: 0, ay: 0, hp: CLASSES[cls].hp, maxHp: CLASSES[cls].hp, o2: 100, downed: false, revive: 0, respawn: 0, left: false, flags: 0, abCd: 0, kills: 0, damage: 0, cleaned: 0, revives: 0, downs: 0, atkT: 0 };
+    this.players.push(p);
+    return p;
   }
 
   send(msg) {
-    if (!msg || !msg.t) return false;
-    switch (msg.t) {
-      case 'join': {
-        if (this.joined) {
-          this.out({ t: 'welcome', you: 0, token: 'mock-token', room: 'MOCK' });
-          this.out(this.lobbyMsg());
-          return true;
+    const m = msg;
+    switch (m.t) {
+      case 'join':
+        this.me = this.addPlayer(m.name, m.color, m.hat, m.cls ?? 0, false);
+        this.out({ t: 'welcome', you: 0, token: 'mock', room: 'MOCK' });
+        this.lobby();
+        if (new URLSearchParams(location.search).get('auto') === '1') {
+          this.send({ t: 'add_bots', count: 3 });
+          this.send({ t: 'start' });
         }
-        this.joined = true;
-        this.players = [{ slot: 0, name: msg.name || 'You', color: msg.color ?? 0, hat: msg.hat || 'none', bot: false }];
-        const nBots = Math.max(0, Math.min(11, Number(this.params.get('bots')) || 6));
-        for (let i = 0; i < nBots; i++) {
-          let color = (msg.color + 1 + i * 2) % 12;
-          while (this.players.some((p) => p.color === color)) color = (color + 1) % 12;
-          this.players.push({ slot: i + 1, name: BOT_NAMES[i], color, hat: BOT_HATS[i], bot: true });
-        }
-        for (const p of this.players) Object.assign(p, { food: 0, score: 0, kills: 0, deaths: 0, foodEaten: 0, unitKills: 0, mode: 'follow', target: null, input: { ax: 0, ay: 0, dash: false }, respawnT: 0, dashCd: 0, betrayCooldown: 0, allianceId: null, betrayals: 0 });
-        this.out({ t: 'welcome', you: 0, token: 'mock-token', room: 'MOCK' });
-        this.out(this.lobbyMsg());
-        // players trickle in
-        setTimeout(() => this.out(this.lobbyMsg()), 500);
-        return true;
-      }
+        break;
+      case 'add_bots':
+        for (let i = 0; i < m.count && this.players.length < 12; i++) this.addPlayer(BOT_NAMES[this.players.length % BOT_NAMES.length], this.players.length * 3, ['tophat', 'party', 'pirate', 'propeller'][i % 4], (this.players.length + 1) % 5, true);
+        this.lobby();
+        break;
+      case 'remove_bot':
+        this.players = this.players.filter((p) => p.slot !== m.slot);
+        this.lobby();
+        break;
+      case 'set_class':
+        this.me.cls = m.cls;
+        this.lobby();
+        break;
+      case 'set_look':
+        if (m.color != null) this.me.color = m.color;
+        if (m.hat != null) this.me.hat = m.hat;
+        this.lobby();
+        break;
       case 'start':
-        if (this.state !== 'lobby') return true;
-        this.roundLength = Number(this.params.get('len')) || msg.roundLength || 300;
-        this.startCountdown();
-        return true;
+        this.startGame();
+        break;
       case 'restart':
-        this.state = 'lobby';
-        this.stop();
-        this.out(this.lobbyMsg());
-        return true;
+        this.phase = 'lobby';
+        clearInterval(this.timer);
+        this.lobby();
+        break;
       case 'input':
-        if (this.players[0]) this.players[0].input = { ax: clamp(msg.ax, -1, 1), ay: clamp(msg.ay, -1, 1), dash: !!msg.dash };
-        return true;
-      case 'buy':
-        this.buy(this.players[0], msg.unit);
-        return true;
-      case 'cmd': {
-        const p = this.players[0];
-        p.mode = msg.mode === 'attack' ? 'attack' : 'follow';
-        p.target = p.mode === 'attack' ? { x: msg.x, y: msg.y } : null;
-        return true;
+        this.me.ax = m.ax;
+        this.me.ay = m.ay;
+        if (m.dash) this.me.dash = 0.25;
+        break;
+      case 'ability': {
+        const p = this.me;
+        const ab = CLASSES[p.cls].ability;
+        p.o2 -= ab.o2;
+        let tx = m.x, ty = m.y;
+        if (ab.key === 'lance') {
+          const d = Math.hypot(m.x - p.x, m.y - p.y) || 1;
+          tx = p.x + ((m.x - p.x) / d) * ab.distance;
+          ty = clamp(p.y + ((m.y - p.y) / d) * ab.distance, 1, TANK.H - 1);
+          p.x = clamp(tx, -TANK.W / 2, TANK.W / 2);
+          p.y = ty;
+        }
+        if (ab.key === 'barrage') for (let i = -2; i <= 2; i++) this.shoot(p.x, p.y, Math.atan2(m.y - p.y, m.x - p.x) + i * 0.15, PROJ.BIG_BUBBLE, 1);
+        if (ab.radius) for (const e of this.enemies) if (Math.hypot(e.x - p.x, e.y - p.y) < ab.radius) this.hurt(e, ab.damage || 10, p);
+        if (ab.key === 'scrub') this.grime = this.grime.filter((g) => Math.hypot(g.x - p.x, g.y - p.y) > ab.radius);
+        p.puffT = ab.duration || 0.5;
+        this.out({ t: 'event', kind: 'ability', slot: 0, ability: ab.key, x: p.x, y: p.y, tx, ty });
+        break;
       }
+      case 'vote':
+        this.votes[0] = m.option;
+        this.sendVotes();
+        break;
       case 'emote':
-        this.out({ t: 'emote', slot: 0, id: msg.id });
-        return true;
-      case 'ally_request': {
-        const to = this.players[msg.to];
-        if (!to) return true;
-        setTimeout(() => {
-          if (Math.random() < 0.7) this.formAlliance(0, msg.to);
-          else this.out({ t: 'ally', kind: 'declined', a: 0, b: msg.to });
-        }, 1200);
-        return true;
-      }
-      case 'ally_respond':
-        if (msg.accept) this.formAlliance(msg.from, 0);
-        else this.out({ t: 'ally', kind: 'declined', a: msg.from, b: 0 });
-        return true;
-      case 'ally_leave':
-        this.leaveAlliance(0);
-        return true;
-      case 'ping':
-        this.out({ t: 'pong', ts: msg.ts });
-        return true;
+        this.out({ t: 'emote', slot: 0, id: m.id });
+        break;
       default:
-        return true;
+        break;
     }
+    return true;
   }
 
-  // --------------------------------------------------------- alliances
-  formAlliance(a, b) {
-    const pa = this.players[a], pb = this.players[b];
-    if (pa.allianceId == null && pb.allianceId == null) {
-      const id = this.nextAllianceId++;
-      this.alliances.push({ id, members: [a, b] });
-      pa.allianceId = pb.allianceId = id;
-    } else {
-      const al = this.alliances.find((x) => x.id === (pa.allianceId ?? pb.allianceId));
-      if (al.members.length >= 3) return;
-      const other = pa.allianceId == null ? pa : pb;
-      other.allianceId = al.id;
-      al.members.push(other.slot);
-    }
-    this.out({ t: 'ally', kind: 'formed', a, b });
-  }
-
-  leaveAlliance(slot) {
-    const p = this.players[slot];
-    if (p.allianceId == null) return;
-    const al = this.alliances.find((x) => x.id === p.allianceId);
-    al.members = al.members.filter((m) => m !== slot);
-    p.allianceId = null;
-    p.betrayCooldown = 30;
-    p.betrayals++;
-    this.out({ t: 'ally', kind: 'betrayal', a: slot });
-    if (al.members.length < 2) {
-      for (const m of al.members) this.players[m].allianceId = null;
-      this.alliances = this.alliances.filter((x) => x !== al);
-      if (al.members[0] != null) this.out({ t: 'ally', kind: 'dissolved', a: al.members[0] });
-    }
-  }
-
-  allied(a, b) {
-    if (a === b) return true;
-    if (a === NEUTRAL || b === NEUTRAL) return false;
-    const pa = this.players[a], pb = this.players[b];
-    return pa && pb && pa.allianceId != null && pa.allianceId === pb.allianceId;
-  }
-
-  team(slot) {
-    const p = this.players[slot];
-    return p && p.allianceId != null ? 'a' + p.allianceId : 's' + slot;
-  }
-
-  // --------------------------------------------------------- round flow
-  startCountdown() {
-    this.state = 'countdown';
-    this.time = -COUNTDOWN;
-    this.fish = [];
-    this.food = [];
-    this.zones.forEach((z) => Object.assign(z, { owner: NEUTRAL, capturer: NEUTRAL, progress: 0, contested: false }));
-    this.alliances = [];
-    for (const p of this.players) {
-      Object.assign(p, { food: !p.bot && this.params.get('rich') ? 400 : 6, score: 0, kills: 0, deaths: 0, foodEaten: 0, mode: 'follow', target: null, allianceId: null, betrayCooldown: 0, betrayals: 0, leader: null });
-      this.spawnLeader(p);
-      const armyN = Number(this.params.get('army')) || 3 + Math.floor(Math.random() * 6);
-      if (p.bot) for (let i = 0; i < Math.min(MAX_ARMY, armyN); i++) this.addUnit(p, 1 + Math.floor(Math.random() * 4));
-    }
-    for (let i = 0; i < 50; i++) this.spawnFood(FOOD_KIND.PELLET, rnd(-TANK.W / 2 + 2, TANK.W / 2 - 2), rnd(0.3, TANK.H - 3));
-    this.out(this.lobbyMsg());
-    this.out({ t: 'countdown', seconds: COUNTDOWN, roundLength: this.roundLength });
-    this.timeLeft = this.roundLength;
-    this.eventT = 12;
-    this.eventIdx = 0;
-    this.lastCountSec = COUNTDOWN;
-    this.run();
-  }
-
-  run() {
-    this.stop();
-    let last = performance.now();
-    let snapAcc = 0, scoreAcc = 0;
-    this.timer = setInterval(() => {
-      const now = performance.now();
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      this.tick(dt);
-      snapAcc += dt;
-      scoreAcc += dt;
-      if (snapAcc >= 1 / SNAPSHOT_RATE) {
-        snapAcc = 0;
-        this.sendSnapshot();
-      }
-      if (scoreAcc >= 1 / SCORES_RATE && this.state === 'playing') {
-        scoreAcc = 0;
-        this.sendScores();
-      }
-    }, 50);
-  }
-
-  stop() {
+  startGame() {
+    this.phase = 'countdown';
+    this.wave = 0;
+    this.wq = 100;
+    this.credits = SHOP.startingCredits;
+    this.items = [];
+    this.enemies = [];
+    this.grime = [];
+    this.lobby();
+    this.out({ t: 'items', items: [] });
+    for (let i = COUNTDOWN; i >= 1; i--) setTimeout(() => this.out({ t: 'countdown', seconds: i }), (COUNTDOWN - i) * 1000);
+    setTimeout(() => this.startWave(), COUNTDOWN * 1000);
     clearInterval(this.timer);
-    this.timer = null;
+    this.last = performance.now();
+    this.timer = setInterval(() => this.tick(), 1000 / SNAPSHOT_RATE);
+    this.stateAcc = 0;
   }
 
-  spawnLeader(p) {
-    const f = { id: this.nextId++, owner: p.slot, type: FISH_TYPE.LEADER, x: rnd(-TANK.W / 2 + 10, TANK.W / 2 - 10), y: rnd(TANK.H - 12, TANK.H - 4), vx: 0, vy: 0, hp: LEADER.baseHp, maxHp: LEADER.baseHp, radius: LEADER.baseRadius, flags: 0, hurtT: 0, atkT: 0, invuln: 2, wander: { x: 0, y: 20, t: 0 }, dashT: 0 };
-    p.leader = f;
-    this.fish.push(f);
-    return f;
+  startWave() {
+    this.wave++;
+    this.phase = 'wave';
+    const types = [ENEMY.PIRANHA, ENEMY.ALGAE];
+    if (this.wave >= 2) types.push(ENEMY.CRAB);
+    if (this.wave >= 3) types.push(ENEMY.JELLY, ENEMY.ANGLER);
+    if (this.wave >= 4) types.push(ENEMY.GULPER);
+    const newE = this.wave === 1 ? [0, 1] : this.wave === 2 ? [2] : this.wave === 3 ? [3, 4] : this.wave === 4 ? [5] : [];
+    const boss = this.wave % 5 === 0 ? (this.wave / 5) % 2 ? ENEMY.SHARK_BOSS : ENEMY.OCTOPUS_BOSS : undefined;
+    this.toSpawn = [];
+    for (let i = 0; i < 6 + this.wave * 3; i++) this.toSpawn.push(types[Math.floor(Math.random() * types.length)]);
+    if (boss != null) {
+      this.spawnEnemy(boss);
+      setTimeout(() => this.out({ t: 'event', kind: 'boss', type: boss }), 500);
+    }
+    this.out({ t: 'wave_start', wave: this.wave, boss, newEnemies: boss != null ? [...newE, boss] : newE });
+    this.lobby();
   }
 
-  addUnit(p, type) {
-    const u = UNITS[type];
-    if (!u) return;
-    const l = p.leader;
-    const f = { id: this.nextId++, owner: p.slot, type, x: (l ? l.x : 0) + rnd(-3, 3), y: (l ? l.y : 20) + rnd(-3, 3), vx: 0, vy: 0, hp: u.hp, maxHp: u.hp, radius: u.radius, flags: 0, hurtT: 0, atkT: rnd(0, 1), off: { x: rnd(-5, 5), y: rnd(-4, 4) } };
-    this.fish.push(f);
+  spawnEnemy(type) {
+    const left = Math.random() < 0.5;
+    const def = ENEMIES[type];
+    this.enemies.push({ id: this.nextId++, type, x: left ? -TANK.W / 2 - 2 : TANK.W / 2 + 2, y: def.movement === 'floor' ? def.radius : rnd(8, 40), hp: def.hp, def, flags: 0, cd: 0, charge: 0 });
   }
 
-  buy(p, type) {
-    const u = UNITS[type];
-    if (!u || this.state !== 'playing') return;
-    const army = this.fish.filter((f) => f.owner === p.slot && f.type !== FISH_TYPE.LEADER).length;
-    if (army >= MAX_ARMY) return p.bot ? null : this.out({ t: 'toast', message: 'Your army is full!' });
-    if (p.food < u.cost) return p.bot ? null : this.out({ t: 'toast', message: `Not enough food for a ${u.name}` });
-    p.food -= u.cost;
-    this.addUnit(p, type);
+  shoot(x, y, a, kind, owner) {
+    const sp = 28;
+    this.proj.push({ id: this.nextId++, kind, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, owner });
   }
 
-  spawnFood(kind, x, y) {
-    if (this.food.length > 170) return;
-    this.food.push({ id: this.nextId++, kind, x, y, life: 35 });
+  hurt(e, dmg, p) {
+    e.hp -= dmg;
+    e.flags |= EN_HURT;
+    if (p) p.damage += dmg;
+    if (e.hp <= 0 && p) p.kills++;
   }
 
-  tick(dt) {
+  sendVotes() {
+    this.out({ t: 'votes', timeLeft: Math.max(0, this.shopEnd - this.time), votes: { ...this.votes } });
+  }
+
+  shop(round = 1) {
+    this.phase = 'intermission';
+    this.enemies = [];
+    this.toSpawn = [];
+    this.round = round;
+    const keys = Object.keys(ITEMS).sort(() => Math.random() - 0.5).slice(0, SHOP.offers);
+    this.options = keys.map((k) => {
+      const have = this.items.find((i) => i.key === k);
+      const level = have ? have.level + 1 : 1;
+      const cost = Math.round(ITEMS[k].cost * (1 + 0.75 * (level - 1)));
+      return { kind: 'item', key: k, level, cost, affordable: cost <= this.credits };
+    });
+    this.options.push({ kind: 'save' });
+    this.votes = {};
+    const t = round > 1 ? SHOP.secondRoundTime : SHOP.roundTime;
+    this.shopEnd = this.time + t;
+    this.out({ t: 'shop', round, timeLeft: t, credits: this.credits, options: this.options });
+    this.lobby();
+    // bots vote over time
+    this.players.filter((p) => p.bot).forEach((p, i) => setTimeout(() => {
+      const ok = this.options.map((o, k) => (o.kind === 'save' || o.affordable ? k : -1)).filter((k) => k >= 0);
+      this.votes[p.slot] = ok[Math.floor(Math.random() * ok.length)];
+      this.sendVotes();
+    }, 1500 + i * 1200));
+  }
+
+  resolveShop() {
+    const tally = this.options.map(() => 0);
+    for (const v of Object.values(this.votes)) tally[v]++;
+    let best = tally.length - 1;
+    for (let i = 0; i < tally.length; i++) if (tally[i] > tally[best]) best = i;
+    const opt = this.options[best];
+    this.shopEnd = Infinity;
+    if (opt.kind === 'item' && opt.affordable) {
+      this.credits -= opt.cost;
+      const have = this.items.find((i) => i.key === opt.key);
+      if (have) have.level++;
+      else this.items.push({ id: this.nextId++, key: opt.key, level: 1, x: ITEM_SLOTS[this.items.length] });
+      this.out({ t: 'shop_result', option: best, key: opt.key, level: opt.level, cost: opt.cost, credits: this.credits, tally });
+      this.out({ t: 'items', items: this.items.map((i) => ({ ...i })) });
+    } else this.out({ t: 'shop_result', option: best, credits: this.credits, tally });
+    setTimeout(() => this.startWave(), SHOP.postVoteDelay * 1000 + 1500);
+  }
+
+  boss() {
+    this.spawnEnemy(ENEMY.SHARK_BOSS);
+    this.out({ t: 'event', kind: 'boss', type: ENEMY.SHARK_BOSS });
+  }
+
+  cat() {
+    const x = this.me.x;
+    this.out({ t: 'event', kind: 'cat', x, width: CAT.width, warn: CAT.warnTime });
+    setTimeout(() => this.out({ t: 'event', kind: 'cat_strike', x, width: CAT.width }), CAT.warnTime * 1000);
+  }
+
+  down(slot = 1) {
+    const p = this.players[slot];
+    if (p) {
+      p.hp = 0;
+      p.downed = true;
+      p.respawn = 10;
+      p.downs++;
+      this.out({ t: 'feed', kind: 'downed', slot });
+    }
+  }
+
+  gameover() {
+    clearInterval(this.timer);
+    this.phase = 'gameover';
+    this.lobby();
+    const stats = this.players.map((p) => ({ slot: p.slot, name: p.name, color: p.color, cls: p.cls, bot: p.bot, kills: p.kills, damage: Math.round(p.damage), cleaned: Math.round(p.cleaned), revives: p.revives, downs: p.downs }));
+    this.out({
+      t: 'gameover', wave: this.wave, reason: this.wq <= 0 ? 'water' : 'wipe', stats,
+      awards: [
+        { title: 'Top Chomper', emoji: '🦷', slot: 0, value: '12 kills' },
+        { title: 'Mr. Clean', emoji: '🧽', slot: 1, value: '340 grime' },
+        { title: 'Guardian Angel', emoji: '😇', slot: 2, value: '3 revives' },
+        { title: 'Damage Sponge', emoji: '🧽', slot: 3 % this.players.length, value: '420 dmg taken' },
+      ],
+      highscores: [{ wave: 12, team: ['Alice', 'Bob', 'Cara'], date: new Date().toISOString() }, { wave: this.wave, team: this.players.map((p) => p.name), date: new Date().toISOString() }, { wave: 3, team: ['Solo Sam'], date: new Date().toISOString() }],
+      rank: 2,
+    });
+  }
+
+  tick() {
+    const now = performance.now();
+    const dt = Math.min(0.2, (now - this.last) / 1000);
+    this.last = now;
     this.time += dt;
-    if (this.state === 'countdown') {
-      const sec = Math.ceil(-this.time);
-      if (sec < this.lastCountSec && sec > 0) {
-        this.lastCountSec = sec;
-        this.out({ t: 'countdown', seconds: sec, roundLength: this.roundLength });
-      }
-      if (this.time >= 0) {
-        this.state = 'playing';
-        this.out({ t: 'go' });
-        this.out(this.lobbyMsg());
-      }
-      return;
+    if (this.phase === 'gameover' || this.phase === 'lobby') return;
+    // spawn
+    if (this.phase === 'wave' && this.toSpawn.length && Math.random() < dt * 1.2) this.spawnEnemy(this.toSpawn.pop());
+    if (this.phase === 'wave' && !this.toSpawn.length && !this.enemies.length) {
+      const bonus = 20 + this.wave * 6;
+      this.credits += bonus;
+      this.wq = Math.min(100, this.wq + 15);
+      this.out({ t: 'wave_clear', wave: this.wave, bonus, interest: 0 });
+      this.shop(1);
     }
-    if (this.state !== 'playing') return;
-    this.timeLeft -= dt;
-    if (!this.frenzySent && this.timeLeft <= FRENZY_TIME) {
-      this.frenzySent = true;
-      this.out({ t: 'event', kind: 'frenzy' });
-    }
-    if (!this.fffSent && this.timeLeft <= EVERY_FISH_FOR_ITSELF) {
-      this.fffSent = true;
-      for (const p of this.players) p.allianceId = null;
-      this.alliances = [];
-      this.out({ t: 'event', kind: 'fish_for_itself' });
-    }
-    if (this.timeLeft <= 0) return this.endRound();
-
-    // food
-    if (Math.random() < dt * 5) this.spawnFood(Math.random() < 0.8 ? 0 : Math.random() < 0.85 ? 1 : 2, rnd(-TANK.W / 2 + 2, TANK.W / 2 - 2), TANK.H - 0.5);
-    for (const f of this.food) {
-      f.life -= dt;
-      if (f.y > FOOD[f.kind].radius) f.y = Math.max(FOOD[f.kind].radius, f.y - 2.2 * dt);
-    }
-    this.food = this.food.filter((f) => f.life > 0);
-
+    if (this.phase === 'intermission' && this.time > this.shopEnd) this.resolveShop();
+    if (this.phase === 'wave' && Math.random() < dt / 4 && this.grime.length < GRIME.maxPatches) this.grime.push({ id: this.nextId++, amount: GRIME.startAmount, x: rnd(-60, 60), y: Math.random() < 0.6 ? 0 : rnd(5, 40) });
+    for (const g of this.grime) g.amount = Math.min(100, g.amount + GRIME.growth * dt);
     // players
     for (const p of this.players) {
-      p.betrayCooldown = Math.max(0, p.betrayCooldown - dt);
-      p.dashCd = Math.max(0, p.dashCd - dt);
-      if (!p.leader) {
-        p.respawnT -= dt;
-        if (p.respawnT <= 0) this.spawnLeader(p);
+      p.flags = p.left ? FISH_FACING_LEFT : 0;
+      const def = CLASSES[p.cls];
+      if (p.downed) {
+        p.flags |= FISH_DOWNED;
+        p.y = Math.max(1, p.y - dt * 1.5);
+        p.respawn -= dt;
+        const helper = this.players.find((q) => q !== p && !q.downed && Math.hypot(q.x - p.x, q.y - p.y) < 3.5);
+        if (helper) p.revive += dt / 3;
+        if (p.revive >= 1 || p.respawn <= 0) {
+          p.downed = false;
+          p.hp = p.maxHp * 0.5;
+          p.revive = 0;
+          if (p.respawn <= 0) {
+            p.x = 0;
+            p.y = CASTLE.spawnY;
+            this.out({ t: 'feed', kind: 'respawned', slot: p.slot });
+          } else {
+            helper.revives++;
+            this.out({ t: 'feed', kind: 'revived', slot: p.slot, by: helper.slot });
+          }
+        }
         continue;
       }
-      if (p.bot) this.botThink(p, dt);
-    }
-    // fish movement
-    for (const f of this.fish) {
-      f.flags &= FLAG_HURT | FLAG_ATTACKING; // sticky until the next snapshot
-      f.hurtT = Math.max(0, f.hurtT - dt);
-      f.atkT = Math.max(0, f.atkT - dt);
-      if (f.invuln) f.invuln = Math.max(0, f.invuln - dt);
-      let tx = 0, ty = 0, speed;
-      const p = this.players[f.owner];
-      if (f.type === FISH_TYPE.SHARK) {
-        speed = SHARK.speed;
-        tx = f.dir;
-        ty = Math.sin(this.time + f.id) * 0.2;
-      } else if (f.type === FISH_TYPE.LEADER) {
-        speed = LEADER.speed * (this.time < this.rushUntil ? 1.5 : 1);
-        tx = p.input.ax;
-        ty = p.input.ay;
-        if (p.input.dash && p.dashCd <= 0) {
-          p.dashCd = LEADER.dashCooldown;
-          f.dashT = LEADER.dashTime;
-        }
-        if (f.dashT > 0) {
-          f.dashT -= dt;
-          speed = LEADER.dashSpeed;
-          f.flags |= FLAG_DASHING;
-          const l = Math.hypot(tx, ty) || 1;
-          tx /= l;
-          ty /= l;
-          if (!tx && !ty) tx = f.vx >= 0 ? 1 : -1;
-        }
-      } else {
-        const u = UNITS[f.type];
-        speed = u.speed * 0.6;
-        let gx, gy;
-        const enemy = this.nearestEnemy(f, 10);
-        if (enemy) {
-          gx = enemy.x;
-          gy = enemy.y;
-        } else if (p.mode === 'attack' && p.target) {
-          gx = p.target.x + f.off.x * 0.6;
-          gy = p.target.y + f.off.y * 0.6;
-        } else if (p.leader) {
-          gx = p.leader.x + f.off.x - (p.leader.vx >= 0 ? 3 : -3);
-          gy = p.leader.y + f.off.y;
-        } else {
-          gx = f.x;
-          gy = f.y;
-        }
-        const dx = gx - f.x, dy = gy - f.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 0.8) {
-          tx = dx / d * Math.min(1, d / 4);
-          ty = dy / d * Math.min(1, d / 4);
+      if (p.bot) {
+        const tgt = this.nearest(this.enemies, p) || this.nearest(this.grime, p) || { x: Math.sin(this.time * 0.3 + p.slot) * 30, y: 20 };
+        const dx = tgt.x - p.x, dy = tgt.y - p.y, d = Math.hypot(dx, dy) || 1;
+        p.ax = d > 2 ? dx / d : 0;
+        p.ay = d > 2 ? dy / d : 0;
+        if (p.o2 < 30) p.ay = 1;
+      }
+      const sp = def.speed * (p.dash > 0 ? 2.2 : 1);
+      p.dash = Math.max(0, (p.dash || 0) - dt);
+      p.x = clamp(p.x + p.ax * sp * dt, -TANK.W / 2 + 1, TANK.W / 2 - 1);
+      p.y = clamp(p.y + p.ay * sp * dt, 1, TANK.H - 0.5);
+      if (Math.abs(p.ax) > 0.05) p.left = p.ax < 0;
+      p.o2 = clamp(p.o2 - dt * 1.2 + (p.y > TANK.H - 4 ? 25 * dt : 0), 0, 100);
+      if (this.phase === 'intermission') p.o2 = 100;
+      if (p.puffT > 0) {
+        p.puffT -= dt;
+        p.flags |= 128;
+      }
+      // attack
+      p.atkT -= dt;
+      const e = this.nearest(this.enemies, p);
+      if (e && Math.hypot(e.x - p.x, e.y - p.y) < def.attack.range + e.def.radius + def.radius && p.atkT <= 0) {
+        p.atkT = def.attack.cooldown;
+        p.flags |= FISH_ATTACKING;
+        if (def.attack.ranged) this.shoot(p.x, p.y, Math.atan2(e.y - p.y, e.x - p.x), PROJ.BUBBLE, p);
+        else this.hurt(e, def.attack.damage, p);
+      }
+      // clean
+      for (const g of this.grime) {
+        if (Math.hypot(g.x - p.x, g.y - p.y) < 3 && !(e && Math.hypot(e.x - p.x, e.y - p.y) < 8)) {
+          g.amount -= def.clean * dt;
+          p.cleaned += def.clean * dt;
+          p.flags |= FISH_CLEANING;
         }
       }
-      const k = Math.min(1, dt * 4);
-      f.vx += (tx * speed - f.vx) * k;
-      f.vy += (ty * speed - f.vy) * k;
-      f.x += f.vx * dt;
-      f.y += f.vy * dt;
-      if (f.type !== FISH_TYPE.SHARK) f.x = clamp(f.x, -TANK.W / 2 + f.radius, TANK.W / 2 - f.radius);
-      f.y = clamp(f.y, f.radius * 0.6, TANK.H - f.radius * 0.6);
-      if (f.vx < -0.3) f.left = true;
-      else if (f.vx > 0.3) f.left = false;
-      if (f.left) f.flags |= FLAG_FACING_LEFT;
-      if (f.invuln > 0) f.flags |= FLAG_INVULNERABLE;
     }
-    // eating
-    for (const p of this.players) {
-      const l = p.leader;
-      if (!l) continue;
-      this.food = this.food.filter((fd) => {
-        const r = FOOD[fd.kind].radius + l.radius;
-        if ((fd.x - l.x) ** 2 + (fd.y - l.y) ** 2 < r * r) {
-          p.food += FOOD[fd.kind].value;
-          p.foodEaten += FOOD[fd.kind].value;
-          l.radius = Math.min(LEADER.maxRadius, LEADER.baseRadius + p.foodEaten * LEADER.growthPerFood);
-          l.maxHp = Math.min(LEADER.maxHp, LEADER.baseHp + p.foodEaten * LEADER.hpPerFood);
-          return false;
+    this.grime = this.grime.filter((g) => g.amount > 0);
+    // enemies
+    for (const e of this.enemies) {
+      e.flags &= ~EN_HURT;
+      const tgt = this.nearest(this.players.filter((p) => !p.downed), e);
+      if (tgt) {
+        const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
+        const sp = e.def.speed * (e.def.movement === 'drift' ? 0.6 : 1) * (e.charge > 0 ? 3 : 1);
+        if (d > e.def.radius + 1) {
+          e.x += (dx / d) * sp * dt;
+          if (e.def.movement !== 'floor') e.y += (dy / d) * sp * dt;
         }
-        return true;
+        e.flags = dx < 0 ? EN_FACING_LEFT : 0;
+        e.cd -= dt;
+        if (d < e.def.radius + 2 && e.cd <= 0) {
+          e.cd = e.def.cooldown;
+          tgt.hp -= e.def.damage * 0.5;
+          tgt.flags |= FISH_HURT;
+          if (tgt.hp <= 0 && !tgt.downed) {
+            tgt.downed = true;
+            tgt.respawn = 10;
+            tgt.downs++;
+            this.out({ t: 'feed', kind: 'downed', slot: tgt.slot });
+          }
+        }
+      }
+      if (e.def.boss) {
+        e.charge -= dt;
+        if (e.charge < -5) e.charge = 1.5;
+        if (e.charge > 0) e.flags |= EN_CHARGING;
+      }
+      if (e.stun > 0) {
+        e.stun -= dt;
+        e.flags |= EN_STUNNED;
+      }
+    }
+    // projectiles
+    for (const pr of this.proj) {
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.life -= dt;
+      for (const e of this.enemies) {
+        if (pr.life > 0 && Math.hypot(e.x - pr.x, e.y - pr.y) < e.def.radius + 0.5) {
+          this.hurt(e, 8, pr.owner);
+          pr.life = 0;
+        }
+      }
+    }
+    this.proj = this.proj.filter((p) => p.life > 0);
+    const dead = this.enemies.filter((e) => e.hp <= 0);
+    for (const e of dead) {
+      this.credits += e.def.credits;
+      if (e.def.grimeOnDeath) this.grime.push({ id: this.nextId++, amount: e.def.grimeOnDeath, x: e.x, y: e.y });
+    }
+    this.enemies = this.enemies.filter((e) => e.hp > 0);
+    this.wq = clamp(this.wq - this.grime.reduce((a, g) => a + g.amount, 0) * 0.0012 * dt - this.enemies.length * 0.02 * dt, 0, 100);
+    if (this.wq <= 0) return this.gameover();
+    // snapshot
+    const fish = this.players.map((p) => ({ slot: p.slot, cls: p.cls, x: p.x, y: p.y, hpPct: (p.hp / p.maxHp) * 100, o2Pct: p.o2, flags: p.flags, revivePct: p.revive * 100 }));
+    const enemies = this.enemies.map((e) => ({ id: e.id, type: e.type, x: e.x, y: e.y, hpPct: (e.hp / e.def.hp) * 100, flags: e.flags }));
+    const buf = encodeSnapshot(this.time, fish, enemies, this.proj, this.grime, []);
+    emit('net:snapshot', decodeSnapshot(buf));
+    this.stateAcc += dt;
+    if (this.stateAcc > 0.5) {
+      this.stateAcc = 0;
+      const boss = this.enemies.find((e) => e.def.boss);
+      this.out({
+        t: 'state', phase: this.phase, wave: this.wave, waterQuality: this.wq, credits: this.credits, enemiesLeft: this.enemies.length + (this.toSpawn?.length || 0),
+        bossHp: boss ? boss.hp / boss.def.hp : undefined,
+        players: this.players.map((p) => ({ slot: p.slot, downed: p.downed, respawnIn: p.respawn, hp: p.hp, maxHp: p.maxHp, o2: p.o2, abilityCd: 0, dashCd: 0, kills: p.kills, damage: p.damage, cleaned: p.cleaned, revives: p.revives })),
+        buffs: { damageMult: 1, hpMult: 1, creditMult: 1 },
       });
     }
-    // combat
-    for (const f of this.fish) {
-      if (f.atkT > 0) continue;
-      const isLeader = f.type === FISH_TYPE.LEADER;
-      const st = f.type === FISH_TYPE.SHARK ? SHARK : isLeader ? { damage: LEADER.damage, attackCooldown: LEADER.attackCooldown, range: LEADER.attackRange } : UNITS[f.type];
-      const targets = st.aoe ? this.fish.filter((o) => this.isEnemy(f, o) && Math.hypot(o.x - f.x, o.y - f.y) < st.range + o.radius) : [this.nearestEnemy(f, f.radius + st.range + 1.2)].filter(Boolean);
-      if (!targets.length) continue;
-      f.atkT = st.attackCooldown;
-      f.flags |= FLAG_ATTACKING;
-      for (const o of targets) this.damage(o, st.damage, f);
-    }
-    this.fish = this.fish.filter((f) => {
-      if (f.type === FISH_TYPE.SHARK && Math.abs(f.x) > TANK.W / 2 + 8) return false;
-      return f.hp > 0;
-    });
-    // zones
-    ZONES.forEach((zd, i) => {
-      const z = this.zones[i];
-      const teams = new Map();
-      for (const f of this.fish) {
-        if (f.owner === NEUTRAL) continue;
-        if ((f.x - zd.x) ** 2 + (f.y - zd.y) ** 2 > zd.radius * zd.radius) continue;
-        const tk = this.team(f.owner);
-        if (!teams.has(tk)) teams.set(tk, new Map());
-        const m = teams.get(tk);
-        m.set(f.owner, (m.get(f.owner) || 0) + (f.type === FISH_TYPE.LEADER ? LEADER_CAPTURE_WEIGHT : 1));
+  }
+
+  nearest(list, p) {
+    let best = null, bd = Infinity;
+    for (const e of list) {
+      const d = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = e;
       }
-      z.contested = teams.size > 1;
-      if (teams.size === 1) {
-        const [, members] = [...teams][0];
-        let best = -1, bc = 0, total = 0;
-        for (const [s, c] of members) {
-          total += c;
-          if (c > bc) { bc = c; best = s; }
-        }
-        const rate = CAPTURE_RATE * Math.sqrt(total) * dt;
-        const ownerInTeam = z.owner !== NEUTRAL && members.has(z.owner);
-        if (z.owner !== NEUTRAL && !ownerInTeam && !this.allied(z.owner, best)) {
-          z.progress -= rate;
-          if (z.progress <= 0) {
-            const prev = z.owner;
-            z.owner = NEUTRAL;
-            z.capturer = best;
-            z.progress = 0;
-            this.out({ t: 'zone', zone: i, owner: NEUTRAL, prev });
-          }
-        } else if (z.owner === NEUTRAL) {
-          if (z.capturer !== best && z.capturer !== NEUTRAL && !this.allied(z.capturer, best)) {
-            z.progress -= rate;
-            if (z.progress <= 0) { z.capturer = best; z.progress = 0; }
-          } else {
-            z.capturer = best;
-            z.progress += rate;
-            if (z.progress >= 100) {
-              z.progress = 100;
-              z.owner = best;
-              this.out({ t: 'zone', zone: i, owner: best, prev: NEUTRAL });
-            }
-          }
-        } else z.progress = Math.min(100, z.progress + rate);
-      }
-      if (z.owner !== NEUTRAL) this.players[z.owner].score += zd.points * dt * (this.timeLeft <= FRENZY_TIME ? 2 : 1);
-    });
-    // events
-    this.eventT -= dt;
-    if (this.eventT <= 0) {
-      this.eventT = 16;
-      this.fireEvent();
-    }
-    if (this.cat && this.time >= this.cat.at) {
-      const { x, width } = this.cat;
-      this.cat = null;
-      this.out({ t: 'event', kind: 'cat_strike', x, width });
-      for (const f of this.fish) if (Math.abs(f.x - x) < width / 2 && f.type !== FISH_TYPE.SHARK) this.damage(f, CAT.damage, null, 'cat');
-    }
-    if (this.feeding && this.time < this.feeding.until) {
-      if (Math.random() < dt * 25) this.spawnFood(Math.random() < 0.85 ? 0 : 1, this.feeding.x + rnd(-6, 6), TANK.H - 0.5);
-    }
-    // bot chatter
-    if (Math.random() < dt * 0.25) {
-      const b = this.players[1 + Math.floor(Math.random() * (this.players.length - 1))];
-      this.out({ t: 'emote', slot: b.slot, id: Math.floor(Math.random() * 4) });
-    }
-    if (!this.askedAlly && this.roundLength - this.timeLeft > 20) {
-      this.askedAlly = true;
-      this.out({ t: 'ally_request', from: 2 });
-    }
-    if (!this.botAlly && this.roundLength - this.timeLeft > 8) {
-      this.botAlly = true;
-      this.formAlliance(3, 4);
-      setTimeout(() => this.state === 'playing' && this.leaveAlliance(3), 30000);
-    }
-  }
-
-  fireEvent() {
-    const kinds = [EVENT.CAT, EVENT.FEEDING_TIME, EVENT.SHARK, EVENT.BUBBLE_RUSH, EVENT.GOLDEN_FLAKE];
-    const kind = this.params.get('event') || kinds[this.eventIdx++ % kinds.length];
-    const me = this.players[0].leader;
-    if (kind === EVENT.CAT) {
-      const x = clamp((me ? me.x : 0) + rnd(-10, 10), -TANK.W / 2 + 8, TANK.W / 2 - 8);
-      this.cat = { x, width: CAT.width, at: this.time + CAT.warnTime };
-      this.out({ t: 'event', kind, x, width: CAT.width, warn: CAT.warnTime });
-    } else if (kind === EVENT.FEEDING_TIME) {
-      const x = me ? clamp(me.x + rnd(-15, 15), -60, 60) : 0;
-      this.feeding = { x, until: this.time + 8 };
-      this.out({ t: 'event', kind, duration: 8, x });
-    } else if (kind === EVENT.SHARK) {
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const y = rnd(10, TANK.H - 10);
-      const s = { id: this.nextId++, owner: NEUTRAL, type: FISH_TYPE.SHARK, x: -dir * (TANK.W / 2 + 4), y, vx: 0, vy: 0, hp: SHARK.hp, maxHp: SHARK.hp, radius: SHARK.radius, flags: 0, hurtT: 0, atkT: 0, dir };
-      this.fish.push(s);
-      this.out({ t: 'event', kind, dir, y, id: s.id });
-    } else if (kind === EVENT.BUBBLE_RUSH) {
-      this.rushUntil = this.time + 10;
-      this.out({ t: 'event', kind, duration: 10 });
-    } else if (kind === EVENT.GOLDEN_FLAKE) {
-      const x = rnd(-20, 20);
-      this.food.push({ id: this.nextId++, kind: FOOD_KIND.MEGA, x, y: TANK.H - 1, life: 60 });
-      this.out({ t: 'event', kind, x });
-    }
-  }
-
-  isEnemy(f, o) {
-    if (o === f || o.hp <= 0) return false;
-    if (o.invuln > 0) return false;
-    if (f.owner === NEUTRAL) return o.owner !== NEUTRAL;
-    if (o.owner === NEUTRAL) return false;
-    return !this.allied(f.owner, o.owner);
-  }
-
-  nearestEnemy(f, range) {
-    let best = null, bd = range * range;
-    for (const o of this.fish) {
-      if (!this.isEnemy(f, o)) continue;
-      const d = (o.x - f.x) ** 2 + (o.y - f.y) ** 2;
-      if (d < bd) { bd = d; best = o; }
     }
     return best;
-  }
-
-  damage(o, dmg, src, cause) {
-    if (o.hp <= 0 || o.invuln > 0) return;
-    o.hp -= dmg;
-    o.flags |= FLAG_HURT;
-    if (o.hp > 0) return;
-    const killer = src ? src.owner : NEUTRAL;
-    if (o.type === FISH_TYPE.LEADER) {
-      const p = this.players[o.owner];
-      p.leader = null;
-      p.deaths++;
-      p.respawnT = RESPAWN_TIME;
-      const drop = Math.floor(p.food / 2);
-      p.food -= drop;
-      for (let i = 0; i < Math.min(12, drop); i++) this.spawnFood(0, o.x + rnd(-2, 2), o.y + rnd(-2, 2));
-      if (killer !== NEUTRAL) {
-        this.players[killer].kills++;
-        this.players[killer].score += 15;
-      }
-      this.out({ t: 'feed', killer, victim: o.owner, victimType: 0, cause: cause || (src && src.type === FISH_TYPE.SHARK ? 'shark' : undefined) });
-    } else if (killer !== NEUTRAL && this.players[killer]) {
-      this.players[killer].score += 1;
-      this.players[killer].unitKills++;
-    }
-  }
-
-  botThink(p, dt) {
-    const l = p.leader;
-    l.wander.t -= dt;
-    if (l.wander.t <= 0) {
-      l.wander.t = rnd(3, 7);
-      if (Math.random() < 0.6) {
-        const z = ZONES[Math.floor(Math.random() * ZONES.length)];
-        l.wander.x = z.x + rnd(-4, 4);
-        l.wander.y = z.y + rnd(-2, 4);
-        p.mode = 'attack';
-        p.target = { x: z.x, y: z.y };
-      } else {
-        l.wander.x = rnd(-TANK.W / 2 + 5, TANK.W / 2 - 5);
-        l.wander.y = rnd(3, TANK.H - 4);
-        p.mode = 'follow';
-      }
-    }
-    // go for close food
-    let gx = l.wander.x, gy = l.wander.y;
-    let bd = 100;
-    for (const f of this.food) {
-      const d = (f.x - l.x) ** 2 + (f.y - l.y) ** 2;
-      if (d < bd) { bd = d; gx = f.x; gy = f.y; }
-    }
-    const dx = gx - l.x, dy = gy - l.y, d = Math.hypot(dx, dy) || 1;
-    p.input = { ax: dx / d * Math.min(1, d / 3), ay: dy / d * Math.min(1, d / 3), dash: Math.random() < dt * 0.15 };
-    if (p.food >= 8 && Math.random() < dt) this.buy(p, 1 + Math.floor(Math.random() * 4));
-  }
-
-  sendSnapshot() {
-    const fish = this.fish.map((f) => ({
-      id: f.id, ownerIdx: f.owner, type: f.type, x: f.x, y: f.y,
-      hpPct: (f.hp / f.maxHp) * 100, flags: f.flags, radius: f.radius,
-    }));
-    const food = this.food.map((f) => ({ id: f.id, kind: f.kind, x: f.x, y: f.y }));
-    for (const f of this.fish) f.flags &= ~(FLAG_HURT | FLAG_ATTACKING);
-    const buf = encodeSnapshot(this.time, fish, food, this.zones);
-    emit('net:snapshot', decodeSnapshot(buf));
-  }
-
-  sendScores() {
-    this.out({
-      t: 'scores', timeLeft: Math.max(0, this.timeLeft), frenzy: this.timeLeft <= FRENZY_TIME,
-      players: this.players.map((p) => ({
-        slot: p.slot, food: Math.floor(p.food), score: Math.floor(p.score), kills: p.kills, deaths: p.deaths,
-        alive: !!p.leader, respawnIn: p.leader ? 0 : Math.max(0, p.respawnT),
-        army: this.fish.filter((f) => f.owner === p.slot && f.type !== FISH_TYPE.LEADER).length,
-        foodEaten: p.foodEaten, allianceId: p.allianceId, betrayCooldown: p.betrayCooldown,
-        dashCooldown: p.dashCd, mode: p.mode, connected: true, unitKills: p.unitKills,
-      })),
-      alliances: this.alliances.map((a) => ({ id: a.id, members: [...a.members] })),
-    });
-  }
-
-  endRound() {
-    this.state = 'ended';
-    this.stop();
-    const list = [...this.players].sort((a, b) => b.score - a.score);
-    const ranking = list.map((p) => ({ slot: p.slot, name: p.name, color: p.color, score: Math.floor(p.score), kills: p.kills, foodEaten: p.foodEaten }));
-    const best = (fn) => list.reduce((a, b) => (fn(b) > fn(a) ? b : a));
-    const awards = [
-      { title: 'Most Food Eaten', slot: best((p) => p.foodEaten).slot, value: best((p) => p.foodEaten).foodEaten },
-      { title: 'Most Kills', slot: best((p) => p.kills).slot, value: best((p) => p.kills).kills },
-      { title: 'Biggest Traitor', slot: best((p) => p.betrayals).slot, value: best((p) => p.betrayals).betrayals },
-      { title: 'Zone Hog', slot: list[0].slot, value: '42s' },
-    ];
-    this.out({ t: 'end', ranking, awards });
-    this.out(this.lobbyMsg());
   }
 }

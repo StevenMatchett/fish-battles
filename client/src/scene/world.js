@@ -1,22 +1,24 @@
 // Renderer, camera and the composition of all scene modules.
 import * as THREE from 'three';
-import { TANK, FISH_TYPE, COLORS, HATS, NEUTRAL } from '@shared/constants.js';
+import { TANK, COLORS, HATS, CLASS } from '@shared/constants.js';
 import { Tank } from './tank.js';
-import { Zones } from './zones.js';
-import { FishRenderer } from './fish.js';
-import { FoodRenderer } from './food.js';
+import { PlayerRenderer } from './players.js';
+import { EnemyRenderer } from './enemies.js';
+import { ProjectileRenderer, PickupRenderer } from './projectiles.js';
+import { GrimeRenderer } from './grime.js';
+import { ItemRenderer } from './items.js';
 import { Effects } from './effects.js';
 import { Labels } from './labels.js';
 import { globalUniforms } from './shaders.js';
 
 const FOV = 40;
-const VIEW_W = TANK.W / 3;
+const VIEW_W = TANK.W / 2.9;
 
 export class World {
   /**
    * @param {HTMLCanvasElement} canvas
    * @param {HTMLElement} labelsEl
-   * @param {{colorOf, hatOf, nameOf, isAlly, you, onDeath, onSpawn, onAttack}} hooks
+   * @param {object} hooks see main.js
    */
   constructor(canvas, labelsEl, hooks) {
     this.canvas = canvas;
@@ -31,37 +33,43 @@ export class World {
     this.camPos = new THREE.Vector2(0, TANK.H / 2);
     this.mode = 'attract';
     this.ambient = makeAmbient();
-    this.overrideScene = null; // podium
+    const game = () => this.mode === 'game';
+    const h = (name) => (...a) => game() && hooks[name] && hooks[name](...a);
 
     this.tank = new Tank(this.scene);
-    const colorOf = (slot) => (this.mode === 'attract' ? COLORS[slot % COLORS.length] : hooks.colorOf(slot));
-    const hatOf = (slot) => (this.mode === 'attract' ? HATS[(slot * 5 + 1) % HATS.length] : hooks.hatOf(slot));
-    this.zones = new Zones(this.scene, colorOf);
-    this.fish = new FishRenderer(this.scene, {
-      colorOf,
-      hatOf,
-      onDeath: (rec) => this.mode !== 'attract' && hooks.onDeath && hooks.onDeath(rec),
-      onSpawn: (rec) => {
-        this.effects.spawnPuff(rec.x, rec.y);
-        if (this.mode !== 'attract' && hooks.onSpawn) hooks.onSpawn(rec);
-      },
-      onTrail: (rec) => this.effects.trail(rec.renderX ?? rec.x, rec.renderY ?? rec.y, Math.cos(rec.yaw) >= 0 ? 1 : -1),
-      onAttack: (rec) => {
-        if (rec.type === FISH_TYPE.EEL) this.effects.zap(rec.renderX ?? rec.x, rec.renderY ?? rec.y, 4.5);
-        if (hooks.onAttack) hooks.onAttack(rec);
-      },
-    });
-    this.food = new FoodRenderer(this.scene);
-    this.labels = new Labels(labelsEl, (x, y, z) => this.project(x, y, z), {
-      nameOf: (s) => (this.mode === 'attract' ? '' : hooks.nameOf(s)),
-      colorOf,
-      isAlly: (s) => (this.mode === 'attract' ? false : hooks.isAlly(s)),
-      you: () => (this.mode === 'attract' ? -1 : hooks.you()),
-    });
+    const colorOf = (slot) => (game() ? hooks.colorOf(slot) : COLORS[slot % COLORS.length]);
+    const hatOf = (slot) => (game() ? hooks.hatOf(slot) : HATS[(slot * 5 + 1) % HATS.length]);
     this.effects = new Effects(this.scene, {
-      bubblers: this.tank.bubblerPositions,
       labelsEl,
       project: (x, y, z) => this.project(x, y, z),
+      viewX: () => this.camPos.x,
+    });
+    this.items = new ItemRenderer(this.scene, { effects: this.effects, onPlaced: h('onItemPlaced') });
+    this.grime = new GrimeRenderer(this.scene, { effects: this.effects, onCleared: h('onGrimeCleared') });
+    this.fish = new PlayerRenderer(this.scene, {
+      colorOf,
+      hatOf,
+      effects: this.effects,
+      onSpawn: (rec) => {
+        this.effects.spawnPuff(rec.x, rec.y);
+        if (game() && hooks.onFishSpawn) hooks.onFishSpawn(rec);
+      },
+      onDowned: h('onFishDowned'),
+      onRevived: h('onFishRevived'),
+      onHurt: h('onFishHurt'),
+      onAttack: (rec) => {
+        if (rec.cls === CLASS.EEL) this.effects.zap(rec.renderX ?? rec.x, rec.renderY ?? rec.y, 5);
+        if (game() && hooks.onFishAttack) hooks.onFishAttack(rec);
+      },
+    });
+    this.enemies = new EnemyRenderer(this.scene, { effects: this.effects, onDeath: h('onEnemyDeath'), onAttack: h('onEnemyAttack') });
+    this.projectiles = new ProjectileRenderer(this.scene, { effects: this.effects, onPop: h('onProjPop') });
+    this.pickups = new PickupRenderer(this.scene);
+    this.labels = new Labels(labelsEl, (x, y, z) => this.project(x, y, z), {
+      nameOf: (s) => (game() ? hooks.nameOf(s) : ''),
+      colorOf,
+      isBot: (s) => (game() ? hooks.isBot(s) : false),
+      you: () => (game() ? hooks.you() : -1),
     });
     this.labels.setVisible(false);
     this._v = new THREE.Vector3();
@@ -75,30 +83,39 @@ export class World {
     if (mode === this.mode) return;
     this.mode = mode;
     this.fish.reset();
-    this.food.reset();
+    this.enemies.reset();
+    this.projectiles.reset();
+    this.pickups.reset();
+    this.grime.reset();
     this.labels.clear();
     this.effects.clearEvents();
-    this.zones.reset();
+    if (mode !== 'game') {
+      this.items.reset();
+      this.tank.setWaterQuality(100);
+    }
     this.labels.setVisible(mode === 'game');
+  }
+
+  setItems(items) {
+    this.items.setItems(items || []);
   }
 
   resize() {
     const w = window.innerWidth;
-    const h = window.innerHeight;
+    const hh = window.innerHeight;
     this.width = w;
-    this.height = h;
+    this.height = hh;
     this.renderer.setPixelRatio(this.dpr);
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    this.renderer.setSize(w, hh, false);
+    this.camera.aspect = w / hh;
     this.camera.updateProjectionMatrix();
-    this.effects.setPointScale(h * this.dpr, FOV);
+    this.effects.setPointScale(hh * this.dpr, FOV);
     const tanH = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const dW = VIEW_W / 2 / (tanH * this.camera.aspect);
     const dH = (TANK.H + 8) / 2 / tanH;
     this.camDist = Math.min(dW, dH);
     this.halfH = this.camDist * tanH;
     this.halfW = this.halfH * this.camera.aspect;
-    if (this.onResize) this.onResize(w, h);
   }
 
   clampCam(x, y) {
@@ -125,36 +142,32 @@ export class World {
   }
 
   /**
-   * @param {number} dt
-   * @param {number} t seconds
-   * @param {{fish, food, zones}|null} frame interpolated world (game mode)
-   * @param {{x:number,y:number}|null} follow camera target
+   * @param {object|null} frame interpolated world (game mode)
+   * @param {{x:number,y:number,snap?:boolean}|null} follow camera target
    */
-  update(dt, t, frame, follow, onFoodGone) {
+  update(dt, t, frame, follow) {
     globalUniforms.uTime.value = t;
-    let fishList, foodList;
+    let fish, enemies = [], projectiles = [], grime = [], pickups = [];
     if (this.mode === 'attract') {
       this.ambient.update(dt, t);
-      fishList = this.ambient.fish;
-      foodList = this.ambient.food;
-      const cx = Math.sin(t * 0.05) * (TANK.W / 2 - this.halfW);
-      follow = { x: cx, y: TANK.H * 0.42 };
+      fish = this.ambient.fish;
+      follow = { x: Math.sin(t * 0.05) * (TANK.W / 2 - this.halfW), y: TANK.H * 0.42 };
     } else if (frame) {
-      fishList = frame.fish;
-      foodList = frame.food;
-      this.zones.setState(frame.zones);
-    } else {
-      fishList = [];
-      foodList = [];
-    }
-    this.fish.update(fishList, dt, t);
-    this.food.update(foodList, dt, t, onFoodGone, (f, r) => this.effects.sparkle(f.x + (Math.random() - 0.5) * r * 3, f.y + (Math.random() - 0.5) * r * 3, '#fff3a0', 1));
-    this.zones.update(dt);
+      ({ fish, enemies, projectiles, grime, pickups } = frame);
+    } else fish = [];
+    this.tank.update(dt);
+    this.effects.murk = Math.max(0, (60 - this.tank.shownWq) / 60);
+    this.fish.update(fish, dt, t);
+    this.enemies.update(enemies, dt, t);
+    this.projectiles.update(projectiles, dt, t);
+    this.pickups.update(pickups, dt, t, this.mode === 'game' ? this.hooks.onPickupGone : null);
+    this.grime.update(grime, dt, t);
+    this.items.update(dt, t);
     this.effects.update(dt, t);
 
     if (follow) {
       const [tx, ty] = this.clampCam(follow.x, follow.y);
-      const k = 1 - Math.exp(-dt * (this.mode === 'attract' ? 1 : 4.5));
+      const k = 1 - Math.exp(-dt * (this.mode === 'attract' ? 1 : follow.slow ? 2 : 4.5));
       if (follow.snap) this.camPos.set(tx, ty);
       else {
         this.camPos.x += (tx - this.camPos.x) * k;
@@ -163,18 +176,15 @@ export class World {
     }
     const [cx, cy] = this.clampCam(this.camPos.x, this.camPos.y);
     this.camPos.set(cx, cy);
-    this.camera.position.set(cx + this.effects.shakeOffset.x, cy + this.effects.shakeOffset.y, this.camDist);
-    this.camera.lookAt(cx + this.effects.shakeOffset.x, cy + this.effects.shakeOffset.y, 0);
+    const so = this.effects.shakeOffset;
+    this.camera.position.set(cx + so.x, cy + so.y, this.camDist);
+    this.camera.lookAt(cx + so.x, cy + so.y, 0);
     this.camera.updateMatrixWorld();
-    if (this.mode === 'game') this.labels.update(dt, this.fish.leaders, frame ? frame.zones : null);
+    if (this.mode === 'game') this.labels.update(dt, this.fish.recs, this.items.list(), t);
   }
 
   render(dt) {
-    if (this.overrideScene) {
-      this.overrideScene.render(this.renderer, dt);
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    this.renderer.render(this.scene, this.camera);
     this.adaptQuality(dt);
   }
 
@@ -201,47 +211,30 @@ export class World {
   }
 }
 
-// ---------------------------------------------------------------- ambient attract-mode fish
+// ---------------------------------------------------------------- attract-mode fish
 function makeAmbient() {
   const fish = [];
-  const food = [];
-  const n = 26;
   const actors = [];
-  for (let i = 0; i < n; i++) {
-    const type = i < 8 ? FISH_TYPE.LEADER : 1 + (i % 4);
+  for (let i = 0; i < 14; i++) {
     actors.push({
-      id: 60000 + i,
-      ownerIdx: i % 12,
-      type,
+      slot: 100 + i,
+      cls: i % 5,
       x0: -TANK.W / 2 + Math.random() * TANK.W,
-      y0: 6 + Math.random() * (TANK.H - 14),
+      y0: 8 + Math.random() * (TANK.H - 16),
       sp: (3 + Math.random() * 4) * (Math.random() < 0.5 ? 1 : -1),
       ph: Math.random() * 6,
-      radius: type === 0 ? 1.4 + Math.random() * 0.6 : [0, 0.55, 1.0, 0.8, 0.7][type],
     });
   }
-  for (let i = 0; i < 24; i++) food.push({ id: 61000 + i, kind: i % 9 === 0 ? 2 : i % 4 === 0 ? 1 : 0, x: -TANK.W / 2 + Math.random() * TANK.W, y: Math.random() * TANK.H, vy: 0 });
   return {
     fish,
-    food,
     update(dt, t) {
       fish.length = 0;
       for (const a of actors) {
         const span = TANK.W + 20;
-        let x = ((a.x0 + a.sp * t + span * 10) % span) - span / 2;
+        const x = ((a.x0 + a.sp * t + span * 10) % span) - span / 2;
         const y = a.y0 + Math.sin(t * 0.5 + a.ph) * 4;
-        const vy = Math.cos(t * 0.5 + a.ph) * 2;
-        fish.push({ id: a.id, ownerIdx: a.ownerIdx, type: a.type, x, y, vx: a.sp, vy, hpPct: 100, flags: a.sp < 0 ? 1 : 0, radius: a.radius });
-      }
-      for (const f of food) {
-        f.y -= dt * 1.5;
-        if (f.y < 0.3) {
-          f.y = TANK.H;
-          f.x = -TANK.W / 2 + Math.random() * TANK.W;
-        }
+        fish.push({ slot: a.slot, cls: a.cls, x, y, vx: a.sp, vy: Math.cos(t * 0.5 + a.ph) * 2, hpPct: 100, o2Pct: 100, flags: a.sp < 0 ? 1 : 0, revivePct: 0 });
       }
     },
   };
 }
-
-export { NEUTRAL };

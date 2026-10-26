@@ -1,18 +1,22 @@
-// Fish Battles — Tank Supremacy: client entry point.
-import { FISH_TYPE, NEUTRAL, UNITS, MAX_ARMY, ZONES, EMOTE_COOLDOWN, ALLY_REQUEST_TIMEOUT, FOOD_KIND, TANK } from '@shared/constants.js';
-import { state, on, emit, prefs, playerColorHex, playerName, myScore, allianceOf, areAllies, isHost } from './state.js';
+// Fish Battles — Tank Defenders (co-op): client entry point.
+import { TANK, CLASSES, ENEMIES, ITEMS, EMOTE_COOLDOWN, WATER, CASTLE, COUNTDOWN } from '@shared/constants.js';
+import { state, on, prefs, playerColorHex, playerName, isHost, myStats, classDef } from './state.js';
 import { createConnection, send, getConnection } from './net.js';
 import { loadModels } from './models.js';
 import { World } from './scene/world.js';
-import { Podium } from './scene/podium.js';
+import { ENEMY_COLORS } from './scene/enemies.js';
 import { SnapshotBuffer } from './interp.js';
 import { Input } from './input.js';
 import { Hud } from './hud/hud.js';
 import { Toasts } from './hud/banners.js';
-import { Scoreboard, confirmDialog } from './hud/scoreboard.js';
+import { Shop } from './hud/shop.js';
+import { Coach } from './hud/coach.js';
+import { IntroCards } from './hud/intro.js';
+import { WorldPointer } from './hud/pointer.js';
 import { JoinScreen } from './ui/join.js';
 import { LobbyScreen } from './ui/lobby.js';
 import { EndScreen } from './ui/end.js';
+import { openHowTo, isHowToOpen, closeHowTo } from './ui/howto.js';
 import { sfx, toggleMute } from './audio.js';
 import { h, esc } from './ui/dom.js';
 
@@ -25,23 +29,33 @@ const screensEl = $('screens');
 const overlaysEl = $('overlays');
 const toasts = new Toasts($('toasts'));
 const buffer = new SnapshotBuffer();
-const perf = { cpu: 0, dt: 16 }; // smoothed ms (debug)
+const perf = { cpu: 0, dt: 16 };
 
-let world, podium, hud, input, scoreboard, joinScreen, lobbyScreen, endScreen;
+let world, hud, shop, coach, intro, input, joinScreen, lobbyScreen, endScreen;
 let reconnectEl;
 let joinPending = false;
 let autoRejoin = false;
 let joinedOnce = false;
+let pendingSolo = false;
 let lastEmote = 0;
 let frameData = null;
-let myLeader = null; // interpolated frame entry for my leader
-let lastMyHurt = 0;
-const allyRequests = new Map(); // from -> toast handle
-let prevAlliances = [];
+let myRec = null;
+let downedAt = 0;
+let spectateSlot = -1;
+let lastPos = null;
+let wqArmed = { low: true, crit: true };
+let lastO2Beep = 0;
+let lastDenied = 0;
+const offscreen = new Map(); // key -> WorldPointer
 
 function nameHtml(slot) {
   const me = slot === state.you;
   return `<b class="pname" style="--c:${playerColorHex(slot)}">${esc(me ? 'You' : playerName(slot))}</b>`;
+}
+
+function onScreen(x, y, pad = 4) {
+  const v = world.viewRect;
+  return Math.abs(x - v.x) < v.hw + pad && Math.abs(y - v.y) < v.hh + pad;
 }
 
 // ------------------------------------------------------------------ boot
@@ -52,64 +66,85 @@ async function boot() {
     colorOf: playerColorHex,
     hatOf: (slot) => state.players.get(slot)?.hat || 'none',
     nameOf: playerName,
-    isAlly: (slot) => areAllies(state.you, slot),
+    isBot: (slot) => !!state.players.get(slot)?.bot,
     you: () => state.you,
-    onDeath: onFishDeath,
-    onSpawn: onFishSpawn,
-    onAttack: onFishAttack,
+    onFishDowned,
+    onFishRevived,
+    onFishHurt,
+    onFishAttack,
+    onEnemyDeath,
+    onProjPop,
+    onPickupGone,
+    onGrimeCleared,
+    onItemPlaced,
   });
-  podium = new Podium();
-  podium.resize(window.innerWidth, window.innerHeight);
-  world.onResize = (w, hh) => podium.resize(w, hh);
 
   hud = new Hud($('hud'), {
-    buy,
-    follow: cmdFollow,
-    attack: cmdAttack,
+    ability: () => doAbility(world.screenToWorld(input.mouse.x, input.mouse.y)),
     mute: () => toggleMute(),
-    scoreboard: () => scoreboard.togglePinned(),
-  });
-  scoreboard = new Scoreboard(overlaysEl, {
-    onPropose: (slot) => {
-      send({ t: 'ally_request', to: slot });
-      toasts.show(`🤝 Alliance proposed to ${nameHtml(slot)}`, { duration: 2500 });
-      sfx('click');
+    help: () => openHowTo(overlaysEl),
+    coach: () => {
+      const on = coach.toggle();
+      toasts.show(on ? '🎓 Coach is ON — follow the tips!' : '🎓 Coach is off. Turn it back on with 🎓.', { duration: 2200, key: 'coach' });
     },
-    onLeave: leaveAlliance,
+    spectate: (slot) => {
+      spectateSlot = slot;
+    },
   });
+  shop = new Shop($('hud'), { onVote: (i) => send({ t: 'vote', option: i }) });
+  coach = new Coach($('hud'), { project: (x, y, z) => world.project(x, y, z), highlight: (k) => hud.highlight(k) });
+  intro = new IntroCards(hud.intro);
+
   joinScreen = new JoinScreen(screensEl, {
-    onCreate: (v) => doJoin({ ...v, room: '' }),
-    onJoin: (v) => doJoin(v),
+    onSolo: (v) => {
+      pendingSolo = true;
+      state.practice = true;
+      doJoin({ ...v, room: '' });
+    },
+    onCreate: (v) => {
+      state.practice = false;
+      doJoin({ ...v, room: '' });
+    },
+    onJoin: (v) => {
+      state.practice = false;
+      doJoin(v);
+    },
+    onHelp: () => openHowTo(overlaysEl),
   });
   lobbyScreen = new LobbyScreen(screensEl, {
-    onStart: (len) => send({ t: 'start', roundLength: len }),
+    onStart: () => send({ t: 'start' }),
     onLeave: leaveRoom,
+    onAddBots: (n) => send({ t: 'add_bots', count: n }),
+    onRemoveBot: (slot) => send({ t: 'remove_bot', slot }),
+    onSetClass: (cls) => {
+      prefs.set('cls', cls);
+      send({ t: 'set_class', cls });
+    },
+    onSetLook: (o) => {
+      if (o.color != null) prefs.set('color', o.color);
+      if (o.hat != null) prefs.set('hat', o.hat);
+      send({ t: 'set_look', ...o });
+    },
+    onHelp: () => openHowTo(overlaysEl),
     toast: (m) => toasts.show(esc(m), { duration: 2500 }),
   });
-  endScreen = new EndScreen(screensEl, {
-    onBack: () => send({ t: 'restart' }),
-  });
+  endScreen = new EndScreen(screensEl, { onAgain: () => send({ t: 'restart' }), onLeave: leaveRoom });
   reconnectEl = h('div.reconnect.hidden', {}, h('div.reconnect-card', {}, h('div.spinner'), h('div', {}, 'Reconnecting…')));
   overlaysEl.appendChild(reconnectEl);
 
   input = new Input(canvas, {
-    active: () => state.phase === 'playing' || state.phase === 'countdown',
-    send: (m) => {
-      if (state.phase === 'playing') send(m);
-    },
+    active: () => state.phase === 'game' && !isHowToOpen(),
+    canMove: () => state.serverPhase !== 'countdown',
+    send: (m) => send(m),
     screenToWorld: (x, y) => world.screenToWorld(x, y),
-    leaderPos: () => {
-      const rec = world.fish.leaders.get(state.you);
-      return rec ? { x: rec.x, y: rec.y, radius: rec.radius } : null;
-    },
+    myPos: () => (myRec ? { x: myRec.x, y: myRec.y, radius: classDef(myRec.cls).radius } : null),
     onAction,
   });
 
   wireNet();
-  setPhase('join');
+  setScreen('join');
   $('boot').classList.add('hidden');
 
-  // auto-rejoin
   const session = prefs.get('session', null);
   const urlRoom = (params.get('room') || '').toUpperCase();
   conn.connect();
@@ -117,7 +152,9 @@ async function boot() {
     autoRejoin = true;
     joinScreen.show(false);
     showReconnect(true, 'Rejoining your tank…');
-    doJoin({ name: prefs.get('name', 'Fish'), color: prefs.get('color', 0), hat: prefs.get('hat', 'none'), room: session.room, token: session.token });
+    doJoin({ name: prefs.get('name', 'Fish'), color: prefs.get('color', 0), hat: prefs.get('hat', 'none'), cls: prefs.get('cls', 0), room: session.room, token: session.token });
+  } else if (!prefs.get('seenHowTo', false) && !params.has('nohelp')) {
+    setTimeout(() => openHowTo(overlaysEl), 400);
   }
 
   let last = performance.now();
@@ -132,12 +169,12 @@ async function boot() {
     perf.dt = perf.dt * 0.95 + dt * 1000 * 0.05;
   };
   requestAnimationFrame(loop);
-  window.__fish = { state, world, buffer, conn, perf }; // debugging aid
+  window.__fish = { state, world, buffer, conn, perf, coach, shop, hud };
 }
 
 function doJoin(v) {
   joinPending = true;
-  const msg = { t: 'join', name: v.name, color: v.color, hat: v.hat };
+  const msg = { t: 'join', name: v.name, color: v.color, hat: v.hat, cls: v.cls ?? 0 };
   if (v.room) msg.room = v.room;
   const session = prefs.get('session', null);
   const token = v.token || (session && v.room && session.room === v.room ? session.token : undefined);
@@ -159,11 +196,9 @@ function leaveRoom() {
 function wireNet() {
   on('net:open', () => {
     if (joinedOnce && state.pendingJoin) {
-      // reconnect with our token
-      const msg = { ...state.pendingJoin, room: state.room, token: state.token };
       joinPending = true;
-      autoRejoin = true; // if the room is gone, fall back to the join screen
-      send(msg);
+      autoRejoin = true;
+      send({ ...state.pendingJoin, room: state.room, token: state.token });
     }
   });
   on('net:close', () => {
@@ -175,8 +210,7 @@ function wireNet() {
 
 function showReconnect(v, text) {
   reconnectEl.classList.toggle('hidden', !v);
-  if (text) reconnectEl.querySelector('.reconnect-card div:last-child').textContent = text;
-  else reconnectEl.querySelector('.reconnect-card div:last-child').textContent = 'Reconnecting…';
+  reconnectEl.querySelector('.reconnect-card div:last-child').textContent = text || 'Reconnecting…';
 }
 
 function handleMsg(msg) {
@@ -193,42 +227,76 @@ function handleMsg(msg) {
       const u = new URL(location.href);
       u.searchParams.set('room', msg.room);
       history.replaceState(null, '', u.toString());
+      if (pendingSolo) {
+        pendingSolo = false;
+        send({ t: 'add_bots', count: 3 });
+        send({ t: 'start' });
+      }
       break;
     }
     case 'error': {
       const m = msg.message || 'Something went wrong';
       if (joinPending || autoRejoin) {
         joinPending = false;
+        pendingSolo = false;
         showReconnect(false);
-        if (autoRejoin || /not found/i.test(m)) prefs.del('session');
+        if (autoRejoin || /not found|full|over/i.test(m)) prefs.del('session');
         autoRejoin = false;
-        setPhase('join');
+        setScreen('join');
         joinScreen.error(m);
-      } else {
-        toasts.show('⚠️ ' + esc(m), { kind: 'error' });
-      }
+      } else toasts.show('⚠️ ' + esc(m), { kind: 'error' });
       break;
     }
     case 'lobby':
       onLobby(msg);
       break;
     case 'countdown':
-      if (state.phase !== 'countdown' && state.phase !== 'playing') enterGame('countdown');
-      state.phase = 'countdown';
-      state.timeLeft = msg.roundLength;
-      state.timeLeftAt = performance.now();
-      state.settings.roundLength = msg.roundLength;
+      if (state.phase !== 'game') enterGame();
+      state.serverPhase = 'countdown';
       hud.showCountdown(msg.seconds);
       sfx('beep');
       break;
-    case 'go':
-      if (state.phase !== 'playing') enterGame('playing');
-      state.phase = 'playing';
-      hud.showCountdown('GO!');
-      sfx('go');
+    case 'state':
+      onState(msg);
       break;
-    case 'scores':
-      onScores(msg);
+    case 'wave_start':
+      onWaveStart(msg);
+      break;
+    case 'wave_clear': {
+      const extra = msg.interest ? ` · +${msg.interest} 🪙 chest interest` : '';
+      hud.banners.show(`WAVE ${msg.wave} CLEARED!`, { icon: '🎉', sub: `+${msg.bonus} 🪙 team bonus${extra}`, kind: 'gold', duration: 2600 });
+      sfx('fanfare');
+      break;
+    }
+    case 'shop':
+      state.shop = { ...msg, at: performance.now() };
+      state.votes = {};
+      state.votesAt = 0;
+      if (state.phase === 'game') {
+        shop.show(msg);
+        intro.clear();
+      }
+      coach.notify('shop');
+      break;
+    case 'votes':
+      state.votes = msg.votes || {};
+      state.votesTimeLeft = msg.timeLeft;
+      state.votesAt = performance.now();
+      shop.renderVotes();
+      break;
+    case 'shop_result': {
+      state.shopResult = msg;
+      shop.showResult(msg);
+      if (msg.key) {
+        const def = ITEMS[msg.key];
+        hud.feed.add(`🛒 Team bought <b>${esc(def?.name || msg.key)}</b>${msg.level > 1 ? ' (lvl ' + msg.level + ')' : ''}`, 'gold');
+      } else hud.feed.add('💰 Team saved its credits', 'info');
+      break;
+    }
+    case 'items':
+      state.items = msg.items || [];
+      world.setItems(state.items);
+      shop.renderOwned();
       break;
     case 'event':
       onEvent(msg);
@@ -236,27 +304,19 @@ function handleMsg(msg) {
     case 'feed':
       onFeed(msg);
       break;
-    case 'zone':
-      onZone(msg);
-      break;
-    case 'ally_request':
-      onAllyRequest(msg);
-      break;
-    case 'ally':
-      onAlly(msg);
-      break;
     case 'emote':
       if (world.mode === 'game') world.labels.emote(msg.slot, msg.id);
       if (msg.slot !== state.you) sfx('emote');
       break;
     case 'toast':
+      if (/oxygen/i.test(msg.message || '') && performance.now() - lastDenied < 1500) break;
       toasts.show(esc(msg.message), { duration: 3000 });
       break;
-    case 'end':
-      state.end = msg;
-      state.phase = 'ended';
-      setPhase('ended');
-      sfx('fanfare');
+    case 'gameover':
+      state.gameover = msg;
+      state.serverPhase = 'gameover';
+      setScreen('gameover');
+      sfx('gameover');
       break;
     default:
       break;
@@ -266,223 +326,321 @@ function handleMsg(msg) {
 function onLobby(msg) {
   state.room = msg.room;
   state.hostSlot = msg.hostSlot;
-  state.serverState = msg.state;
-  state.settings = msg.settings || state.settings;
+  state.serverPhase = msg.phase;
   state.players = new Map((msg.players || []).map((p) => [p.slot, p]));
-  if (msg.state === 'lobby') {
+  if (msg.phase === 'lobby') {
     if (state.phase !== 'lobby') {
-      state.end = null;
-      setPhase('lobby');
-    } else lobbyScreen.render();
-  } else if (msg.state === 'countdown' || msg.state === 'playing') {
-    if (state.phase !== 'countdown' && state.phase !== 'playing') enterGame(msg.state);
-  } else if (msg.state === 'ended') {
-    if (state.end) {
-      if (state.phase !== 'ended') setPhase('ended');
-      else endScreen.updateHost();
-    } else if (state.phase === 'join' || state.phase === 'boot') {
-      setPhase('lobby');
+      state.gameover = null;
+      setScreen('lobby');
     }
-  }
-  if (state.phase === 'lobby') lobbyScreen.render();
+    lobbyScreen.render();
+  } else if (msg.phase === 'gameover') {
+    if (state.gameover) {
+      if (state.phase !== 'gameover') setScreen('gameover');
+      else endScreen.updateHost();
+    } else if (state.phase !== 'lobby') setScreen('lobby');
+    else lobbyScreen.render();
+  } else if (state.phase !== 'game') enterGame();
 }
 
-function enterGame(phase) {
-  state.phase = phase;
-  if (phase === 'countdown') {
-    state.scores = null;
-    state.scoreBySlot = new Map();
-    state.alliances = [];
-    state.frenzy = false;
-  }
-  setPhase(phase);
+function enterGame() {
+  // a new game (or joining one in progress)
+  buffer.clear();
+  state.game = null;
+  state.stats = new Map();
+  state.shop = null;
+  state.votes = {};
+  state.gameover = null;
+  state.bossType = null;
+  wqArmed = { low: true, crit: true };
+  spectateSlot = -1;
+  setScreen('game');
+  hud.feed.clear();
+  hud.banners.clear();
+  intro.clear();
+  shop.close();
+  input.reset();
+  world.setItems(state.items);
+  coach.start({ practice: state.practice });
 }
 
-function setPhase(phase) {
-  state.phase = phase;
-  const game = phase === 'countdown' || phase === 'playing';
-  joinScreen.show(phase === 'join');
-  lobbyScreen.show(phase === 'lobby');
-  endScreen.show(phase === 'ended');
+function setScreen(screen) {
+  state.phase = screen;
+  const game = screen === 'game';
+  joinScreen.show(screen === 'join');
+  lobbyScreen.show(screen === 'lobby');
+  endScreen.show(screen === 'gameover');
+  if (screen === 'gameover' && state.gameover) endScreen.render(state.gameover);
   hud.setVisible(game);
   document.body.classList.toggle('in-game', game);
+  document.body.classList.toggle('game-over', screen === 'gameover');
   if (game) {
-    if (world.mode !== 'game') {
-      world.setMode('game');
-      hud.killfeed.clear();
-      hud.banners.clear();
-      input.reset();
-    }
-    world.overrideScene = null;
+    if (world.mode !== 'game') world.setMode('game');
     world.labels.setVisible(true);
-  } else if (phase === 'ended') {
-    world.overrideScene = podium;
+  } else if (screen === 'gameover') {
     world.labels.setVisible(false);
     world.effects.clearEvents();
-    if (state.end) podium.setWinners(endScreen.render(state.end));
-    scoreboard.close();
+    shop.close();
+    coach.hideAll();
     hud.hideCountdown();
+    for (const p of offscreen.values()) p.set(null);
   } else {
-    world.overrideScene = null;
     world.setMode('attract');
-    scoreboard.close();
+    state.items = [];
+    shop.close();
+    coach.stop();
     hud.hideCountdown();
+    for (const p of offscreen.values()) p.set(null);
   }
-  if (!game) for (const t of allyRequests.values()) t.close();
 }
 
-function onScores(msg) {
-  prevAlliances = state.alliances || [];
-  state.scores = msg;
-  state.timeLeft = msg.timeLeft;
-  state.timeLeftAt = performance.now();
-  state.frenzy = !!msg.frenzy;
-  state.alliances = msg.alliances || [];
+function onState(msg) {
+  const prevPhase = state.serverPhase;
+  state.game = msg;
+  state.stateAt = performance.now();
+  state.serverPhase = msg.phase;
+  state.wave = msg.wave;
   const m = new Map();
   for (const p of msg.players || []) m.set(p.slot, p);
-  state.scoreBySlot = m;
-  if (state.phase === 'countdown' && msg.timeLeft > 0) {
-    /* server may send scores slightly before 'go' */
-  }
-  hud.onScores();
-  scoreboard.render();
+  state.stats = m;
+  hud.onState();
+  world.tank.setWaterQuality(msg.waterQuality);
+  if (msg.phase !== 'countdown') hud.hideCountdown();
+  if (prevPhase === 'intermission' && msg.phase === 'wave') shop.close();
+  if (state.phase !== 'game' && (msg.phase === 'wave' || msg.phase === 'intermission' || msg.phase === 'countdown')) enterGame();
+  // water quality warnings
+  const wq = msg.waterQuality;
+  if (wq < WATER.poisonThreshold && wqArmed.crit) {
+    wqArmed.crit = false;
+    hud.banners.show('WATER QUALITY CRITICAL!', { icon: '☠️', sub: 'Everyone is being poisoned — scrub the grime!', kind: 'danger', duration: 2800 });
+    sfx('alarm');
+    coach.notify('wqCrit');
+  } else if (wq > WATER.poisonThreshold + 10) wqArmed.crit = true;
+  if (wq < WATER.lowO2Threshold && wqArmed.low) {
+    wqArmed.low = false;
+    hud.feed.add('💧 The water is getting dirty — clean grime!', 'bad');
+    coach.notify('wqLow');
+  } else if (wq > WATER.lowO2Threshold + 10) wqArmed.low = true;
 }
 
-const EVENT_BANNERS = {
-  feeding_time: { title: 'Feeding Time!', icon: '🤚', sub: 'Food incoming — gobble it up!', kind: 'gold', sfx: 'bubbles' },
-  cat: { title: 'THE CAT!', icon: '🐱', sub: 'Get out of the red zone!', kind: 'danger', sfx: 'alarm' },
-  shark: { title: 'Shark!', icon: '🦈', sub: 'Swim for your lives', kind: 'danger', sfx: 'shark' },
-  bubble_rush: { title: 'Bubble Rush!', icon: '🫧', sub: '+50% speed for everyone', kind: 'event', sfx: 'bubbles' },
-  golden_flake: { title: 'Golden Flake!', icon: '✨', sub: 'A huge flake is sinking from the top', kind: 'gold', sfx: 'chime' },
-  frenzy: { title: 'FINAL FRENZY', icon: '🔥', sub: 'Zone points are doubled!', kind: 'frenzy', sfx: 'alarm' },
-  fish_for_itself: { title: 'EVERY FISH FOR ITSELF', icon: '💔', sub: 'All alliances dissolved!', kind: 'danger', sfx: 'betrayal' },
-};
+function onWaveStart(msg) {
+  state.wave = msg.wave;
+  state.serverPhase = 'wave';
+  state.bossType = msg.boss ?? null;
+  state.shop = null;
+  state.votes = {};
+  shop.close();
+  hud.hideCountdown();
+  const boss = msg.boss != null ? ENEMIES[msg.boss] : null;
+  hud.banners.show(`WAVE ${msg.wave}`, { icon: boss ? '💀' : '🌊', sub: boss ? `BOSS WAVE: ${boss.name}!` : msg.wave === 1 ? 'Here they come — defend the tank!' : 'Here comes the next wave!', kind: boss ? 'danger' : 'event', duration: 2400 });
+  sfx('horn');
+  const types = (msg.newEnemies || []).filter((t) => ENEMIES[t]);
+  if (types.length) setTimeout(() => intro.show(types), 900);
+}
 
 function onEvent(msg) {
-  const b = EVENT_BANNERS[msg.kind];
-  if (b) {
-    hud.banners.show(b.title, { icon: b.icon, sub: b.sub, kind: b.kind });
-    sfx(b.sfx);
-  }
+  const fx = world.effects;
   switch (msg.kind) {
-    case 'feeding_time':
-      world.effects.feedingTime(msg.duration, msg.x);
-      break;
     case 'cat':
-      world.effects.catWarn(msg.x, msg.width, msg.warn);
+      fx.catWarn(msg.x, msg.width, msg.warn);
+      hud.banners.show('THE CAT!', { icon: '🐱', sub: 'Get out of the red column!', kind: 'danger', duration: 1800 });
+      sfx('alarm');
       setTimeout(() => sfx('meow'), 400);
+      coach.notify('cat', msg);
       break;
     case 'cat_strike':
-      world.effects.catStrike(msg.x, msg.width);
+      fx.catStrike(msg.x, msg.width);
       setTimeout(() => sfx('thump'), 120);
       break;
-    case 'bubble_rush':
-      world.effects.bubbleRush(msg.duration);
+    case 'boss': {
+      const def = ENEMIES[msg.type];
+      state.bossType = msg.type;
+      hud.banners.show(`BOSS: ${def ? def.name : 'Boss'}!`, { icon: msg.type === 7 ? '🐙' : '🦈', sub: def ? def.blurb.replace(/^BOSS\.\s*/, '') : '', kind: 'danger', duration: 3000 });
+      sfx('roar');
+      fx.shake(1.2);
+      coach.notify('boss');
       break;
-    case 'frenzy':
-      state.frenzy = true;
+    }
+    case 'ink':
+      fx.ink(msg.x, msg.y, msg.radius, msg.duration);
+      if (onScreen(msg.x, msg.y, msg.radius)) sfx('splat', true);
       break;
+    case 'slam':
+      fx.slam(msg.x, msg.y, msg.radius);
+      if (onScreen(msg.x, msg.y, msg.radius)) sfx('thump');
+      break;
+    case 'ability': {
+      const p = state.players.get(msg.slot);
+      const cls = p?.cls ?? 0;
+      const def = CLASSES[cls]?.ability;
+      fx.ability(msg.ability, { x: msg.x, y: msg.y, tx: msg.tx, ty: msg.ty, def, color: playerColorHex(msg.slot) });
+      if (msg.slot === state.you || onScreen(msg.x, msg.y)) sfx(msg.ability);
+      if (msg.ability === 'scrub' && def) {
+        for (const r of world.fish.recs.values()) {
+          if (Math.hypot(r.x - msg.x, r.y - msg.y) < def.radius) fx.heal(r.x, r.y, 4);
+        }
+      }
+      break;
+    }
     default:
       break;
   }
 }
 
 function onFeed(msg) {
-  hud.killfeed.add(msg);
-  if (msg.victim === state.you) {
+  const s = msg.slot;
+  switch (msg.kind) {
+    case 'downed':
+      hud.feed.add(`${nameHtml(s)} ${s === state.you ? 'are' : 'is'} down! 🆘`, 'bad', s === state.you);
+      break;
+    case 'revived':
+      hud.feed.add(msg.by != null ? `💖 ${nameHtml(msg.by)} revived ${nameHtml(s)}!` : `💖 ${nameHtml(s)} got back up!`, 'good', s === state.you || msg.by === state.you);
+      if (msg.by === state.you) hud.banners.show('Nice save!', { icon: '💖', sub: `You revived ${esc(playerName(s))}`, kind: 'ally', duration: 1600 });
+      break;
+    case 'respawned':
+      hud.feed.add(`🏰 ${nameHtml(s)} ${s === state.you ? 'are' : 'is'} back in the fight`, 'info', s === state.you);
+      break;
+    case 'boss_killed': {
+      const by = msg.by ?? msg.slot;
+      const who = by != null && by !== 255 && state.players.has(by);
+      const bname = ENEMIES[msg.type]?.name || 'Boss';
+      hud.banners.show(`${esc(bname).toUpperCase()} DEFEATED!`, { icon: '🏆', sub: who ? `Final blow by ${nameHtml(by)}` : 'Great teamwork!', kind: 'gold', duration: 3000 });
+      hud.feed.add(`🏆 ${esc(bname)} defeated${who ? ' by ' + nameHtml(by) : ''}!`, 'gold');
+      sfx('fanfare');
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+// ------------------------------------------------------------------ world hooks
+function onFishDowned(rec) {
+  world.effects.poof(rec.renderX ?? rec.x, rec.renderY ?? rec.y, playerColorHex(rec.slot), true);
+  if (rec.slot === state.you) {
+    downedAt = performance.now();
+    spectateSlot = -1;
     world.effects.shake(1.0);
-    hud.banners.show('Gobbled!', { icon: '😵', sub: msg.cause === 'cat' ? 'The cat got you' : msg.killer === NEUTRAL ? 'Shark snack…' : `by ${nameHtml(msg.killer)}`, kind: 'danger', duration: 1500 });
-  } else if (msg.killer === state.you) {
-    sfx('chime');
-    hud.banners.note(`🍴 You gobbled ${nameHtml(msg.victim)}! +15`, playerColorHex(state.you));
+    sfx('downed');
+    coach.notify('meDown');
+  } else {
+    if (onScreen(rec.x, rec.y)) sfx('downed');
+    coach.notify('teammateDown', { slot: rec.slot });
   }
 }
 
-function onZone(msg) {
-  const z = ZONES[msg.zone];
-  if (!z) return;
-  if (msg.owner !== NEUTRAL) {
-    hud.banners.note(`🏰 ${nameHtml(msg.owner)} captured <b>${esc(z.name)}</b>`, playerColorHex(msg.owner));
-    if (msg.owner === state.you) sfx('chime');
-  } else if (msg.prev !== NEUTRAL) {
-    hud.banners.note(`💨 ${nameHtml(msg.prev)} lost <b>${esc(z.name)}</b>`, playerColorHex(msg.prev));
-    if (msg.prev === state.you) sfx('zoneLost');
+function onFishRevived(rec) {
+  world.effects.heal(rec.x, rec.y, 8);
+  world.effects.addRing(rec.x, rec.y, '#7dffb0', 4, 0.6, 0.15);
+  if (rec.slot === state.you || onScreen(rec.x, rec.y)) sfx('revive');
+}
+
+function onFishHurt(rec) {
+  world.effects.hit(rec.renderX ?? rec.x, rec.renderY ?? rec.y, '#ff8080');
+  if (rec.slot === state.you) {
+    sfx('hurt');
+    world.effects.shake(0.3);
   }
 }
 
-function onAllyRequest(msg) {
-  const from = msg.from;
-  sfx('ally');
-  const t = toasts.show(`🤝 ${nameHtml(from)} wants to be allies! <span class="hint">(Y / N)</span>`, {
-    kind: 'ally',
-    duration: ALLY_REQUEST_TIMEOUT * 1000,
-    key: 'ally-' + from,
-    actions: [
-      { label: 'Accept (Y)', kind: 'primary', onClick: () => respondAlly(from, true) },
-      { label: 'Decline (N)', kind: 'ghost', onClick: () => respondAlly(from, false) },
-    ],
-  });
-  allyRequests.set(from, { ...t, at: performance.now() });
-  setTimeout(() => allyRequests.delete(from), ALLY_REQUEST_TIMEOUT * 1000);
+function onFishAttack(rec) {
+  if (rec.slot !== state.you) return;
+  if (rec.cls === 3) sfx('zap');
+  else sfx('hit');
 }
 
-function respondAlly(from, accept) {
-  send({ t: 'ally_respond', from, accept });
-  const t = allyRequests.get(from);
-  if (t) t.close();
-  allyRequests.delete(from);
-  sfx('click');
-}
-
-function onAlly(msg) {
-  const { kind, a, b } = msg;
-  const involved = a === state.you || b === state.you;
-  if (kind === 'formed') {
-    hud.banners.note(`🤝 ${nameHtml(a)} &amp; ${nameHtml(b)} are now allies`, '#3ddc97');
-    if (involved) {
-      sfx('ally');
-      hud.banners.show('Alliance formed!', { icon: '🤝', sub: `${nameHtml(a === state.you ? b : a)} won't hurt you (for now…)`, kind: 'ally', duration: 1800 });
+function onEnemyDeath(rec) {
+  const inside = Math.abs(rec.x) < TANK.W / 2 + 1 && rec.y < TANK.H + 1;
+  if (!inside) return;
+  const def = rec.def;
+  const x = rec.renderX ?? rec.x, y = rec.renderY ?? rec.y;
+  world.effects.splat(x, y, ENEMY_COLORS[rec.type] || '#9aa7b0', def.boss ? 4 : Math.max(0.8, def.radius * 0.8));
+  if (def.boss) world.effects.shake(1.6);
+  if (onScreen(x, y)) {
+    sfx('splat', !!def.boss);
+    if (def.credits) {
+      world.labels.float(x, y + def.radius, `+${def.credits}🪙`, 'coin');
+      sfx('coin');
     }
-  } else if (kind === 'betrayal') {
-    let victims = [];
-    if (typeof b === 'number') victims = [b];
-    else {
-      const al = [...(state.alliances || []), ...prevAlliances].find((x) => x.members.includes(a));
-      if (al) victims = al.members.filter((m) => m !== a);
-    }
-    const vt = victims.length ? victims.map(nameHtml).join(' &amp; ') : 'their allies';
-    hud.banners.show(`${nameHtml(a)} BETRAYED ${vt}!`, { icon: '🐍', kind: 'danger', sub: 'Never trust a fish' });
-    sfx('betrayal');
-  } else if (kind === 'declined') {
-    if (a === state.you) toasts.show(`🙅 ${nameHtml(b)} declined your alliance`, { duration: 2500 });
-  } else if (kind === 'expired') {
-    if (a === state.you) toasts.show(`⌛ ${nameHtml(b)} didn't answer your alliance request`, { duration: 2500 });
-  } else if (kind === 'dissolved') {
-    if (a === state.you) toasts.show('💔 Your alliance has dissolved — you are on your own', { duration: 3000 });
   }
-  scoreboard.render(true);
+}
+
+function onProjPop(p) {
+  const fx = world.effects;
+  if (!onScreen(p.x, p.y)) return;
+  switch (p.kind) {
+    case 3:
+      fx.addRing(p.x, p.y, '#9be8ff', 4, 0.4, 0.15);
+      fx.particles.burst(p.x, p.y, 10, { color: '#d8f6ff', speed: 6, size: 0.5, life: 0.4 });
+      break;
+    case 4:
+      fx.sparkle(p.x, p.y, '#e0ff60', 6);
+      break;
+    case 2:
+      fx.sparkle(p.x, p.y, '#c8ffe0', 5);
+      break;
+    case 5:
+      break;
+    default:
+      fx.sparkle(p.x, p.y, '#ffffff', 3);
+  }
+}
+
+function onPickupGone(f) {
+  if (myRec && Math.hypot(f.x - myRec.x, f.y - myRec.y) < 3) {
+    sfx('eatBig');
+    world.effects.heal(f.x, f.y, 3);
+  } else world.effects.sparkle(f.x, f.y, '#ffb0c0', 3);
+}
+
+function onGrimeCleared(g) {
+  const fx = world.effects;
+  fx.sparkle(g.x, g.y, '#ffffff', 14);
+  for (let i = 0; i < 5; i++) fx.glint(g.x + (Math.random() - 0.5) * 3, g.y + Math.random() * 2);
+  if (myRec && Math.hypot(g.x - myRec.x, g.y - myRec.y) < 6) {
+    sfx('sparkleClean');
+    world.labels.float(g.x, g.y + 1, '✨ Clean!', 'clean');
+  }
+}
+
+function onItemPlaced(rec, isNew) {
+  const fx = world.effects;
+  fx.spawnPuff(rec.x, rec.height * 0.5);
+  for (let i = 0; i < 16; i++) fx.glint(rec.x + (Math.random() - 0.5) * 6, Math.random() * rec.height * 1.2);
+  fx.addRing(rec.x, rec.height * 0.5, '#ffe066', 6, 0.7, 0.12);
+  sfx('newItem');
+  const def = ITEMS[rec.key];
+  if (def) coach.notify('newItem', { key: rec.key + rec.level, x: rec.x, h: rec.top, text: `${def.emoji} ${def.name}${isNew ? ' placed' : ` upgraded to level ${rec.level}`}! ${def.desc}`, label: def.name });
 }
 
 // ------------------------------------------------------------------ actions
+function doAbility(p) {
+  if (state.phase !== 'game' || state.serverPhase === 'countdown') return;
+  if (!myRec || myRec.downed) return;
+  const r = hud.tryAbility();
+  if (r === true) {
+    send({ t: 'ability', x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
+    coach.notify('ability');
+  } else if (performance.now() - lastDenied > 600) {
+    lastDenied = performance.now();
+    sfx('denied');
+    if (r === 'o2') toasts.show('Not enough oxygen 🫧 — swim up to the surface!', { duration: 1800, key: 'ab' });
+  }
+}
+
 function onAction(name, arg) {
   switch (name) {
     case 'mute':
       toggleMute();
       break;
-    case 'scoreboard':
-      scoreboard.setHeld(arg);
-      break;
-    case 'buy':
-      buy(arg);
-      break;
-    case 'attack':
-      cmdAttack(arg);
-      break;
-    case 'follow':
-      cmdFollow();
+    case 'ability':
+      doAbility(arg);
       break;
     case 'dash':
-      if (hud.localDash()) sfx('dash');
+      if (myRec && !myRec.downed && hud.tryDash()) sfx('dash');
+      break;
+    case 'vote':
+      if (shop.isVoting()) shop.vote(arg);
       break;
     case 'emote': {
       const now = performance.now();
@@ -492,145 +650,110 @@ function onAction(name, arg) {
       sfx('emote');
       break;
     }
-    case 'leaveAlliance':
-      leaveAlliance();
+    case 'help':
+      if (isHowToOpen()) closeHowTo();
+      else openHowTo(overlaysEl);
       break;
-    case 'allyRespond': {
-      let latest = null;
-      for (const [from, t] of allyRequests) if (!latest || t.at > latest.at) latest = { from, at: t.at };
-      if (latest) respondAlly(latest.from, arg);
+    case 'shopToggle':
+      shop.toggle();
+      break;
+    case 'spectate': {
+      const alive = [...world.fish.recs.values()].filter((r) => !r.downed && r.slot !== state.you).map((r) => r.slot);
+      if (!alive.length) spectateSlot = -1;
+      else spectateSlot = alive[(alive.indexOf(spectateSlot) + 1) % alive.length];
       break;
     }
     case 'escape':
-      scoreboard.close();
-      hud.toggleHelp(false);
+      if (isHowToOpen()) closeHowTo();
+      else if (shop.open && !shop.collapsed) shop.setCollapsed(true);
       break;
     default:
       break;
   }
 }
 
-function buy(type) {
-  if (state.phase !== 'playing') return;
-  const u = UNITS[type];
-  const me = myScore();
-  if (me && me.army >= MAX_ARMY) {
-    sfx('denied');
-    toasts.show(`Your army is full (${MAX_ARMY})`, { duration: 1500, key: 'buy' });
-    return;
-  }
-  if (me && me.food < u.cost) {
-    sfx('denied');
-    toasts.show(`Need ${u.cost - me.food} more 🍤 for a ${esc(u.name)}`, { duration: 1500, key: 'buy' });
-    return;
-  }
-  send({ t: 'buy', unit: type });
-}
-
-function cmdAttack(p) {
-  if (state.phase !== 'playing') return;
-  send({ t: 'cmd', mode: 'attack', x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
-  world.effects.ping(p.x, p.y, playerColorHex(state.you));
-  sfx('click');
-}
-
-function cmdFollow() {
-  if (state.phase !== 'playing') return;
-  send({ t: 'cmd', mode: 'follow' });
-  const rec = world.fish.leaders.get(state.you);
-  if (rec) world.effects.ping(rec.x, rec.y, '#ffffff');
-  sfx('click');
-}
-
-function leaveAlliance() {
-  if (!allianceOf(state.you)) {
-    toasts.show("You're not in an alliance", { duration: 1500, key: 'leave' });
-    return;
-  }
-  confirmDialog(overlaysEl, '<div class="modal-title">🐍 Betray your allies?</div><p>Everyone will see it, and you can\'t ally again for a while.</p>', 'Betray!', () => send({ t: 'ally_leave' }));
-}
-
-// ------------------------------------------------------------------ world hooks
-function onFishDeath(rec) {
-  const big = rec.type === FISH_TYPE.LEADER || rec.type === FISH_TYPE.SHARK;
-  world.effects.poof(rec.renderX ?? rec.x, rec.renderY ?? rec.y, rec.owner === NEUTRAL ? '#9aa7b0' : playerColorHex(rec.owner), big);
-  const v = world.viewRect;
-  const onScreen = Math.abs(rec.x - v.x) < v.hw + 4 && Math.abs(rec.y - v.y) < v.hh + 4;
-  if (onScreen || rec.owner === state.you) sfx('pop', big);
-  if (rec.type === FISH_TYPE.LEADER && rec.owner === state.you) world.effects.shake(0.8);
-}
-
-function onFishSpawn(rec) {
-  if (rec.owner === state.you && rec.type !== FISH_TYPE.LEADER && state.phase === 'playing') sfx('buy');
-}
-
-function onFishAttack(rec) {
-  if (rec.type === FISH_TYPE.EEL) {
-    const v = world.viewRect;
-    if (Math.abs(rec.x - v.x) < v.hw && Math.abs(rec.y - v.y) < v.hh) sfx('zap');
-  }
-}
-
-function onFoodGone(f) {
-  const rec = world.fish.leaders.get(state.you);
-  if (rec) {
-    const d = Math.hypot(f.x - rec.x, f.y - rec.y);
-    if (d < rec.radius + 2.2) {
-      if (f.kind >= FOOD_KIND.GOLDEN) {
-        sfx('eatBig');
-        world.effects.sparkle(f.x, f.y, '#ffe066', 22);
-      } else {
-        sfx('eat');
-        world.effects.sparkle(f.x, f.y, '#fff3a0', 5);
-      }
-      return;
-    }
-  }
-  world.effects.sparkle(f.x, f.y, '#fff3a0', 2);
-}
-
 // ------------------------------------------------------------------ per frame
+function cameraTarget() {
+  if (myRec && !myRec.downed) {
+    const f = { x: myRec.x, y: myRec.y };
+    if (input.mouse.has && !input.vec.keys) {
+      const w = world.screenToWorld(input.mouse.x, input.mouse.y);
+      f.x += Math.max(-6, Math.min(6, (w.x - myRec.x) * 0.15));
+      f.y += Math.max(-3, Math.min(3, (w.y - myRec.y) * 0.15));
+    }
+    return f;
+  }
+  if (myRec && myRec.downed) {
+    // stay on our fish (people come to revive us) unless spectating someone
+    const target = spectateSlot >= 0 ? world.fish.recs.get(spectateSlot) : null;
+    if (target && !target.downed) return { x: target.x, y: target.y, slow: true };
+    if (performance.now() - downedAt > 4000 && myRec.revivePct === 0 && spectateSlot === -2) return { x: CASTLE.x, y: CASTLE.spawnY, slow: true };
+    return { x: myRec.x, y: myRec.y + 3, slow: true };
+  }
+  if (lastPos) return lastPos;
+  return { x: CASTLE.x, y: CASTLE.spawnY };
+}
+
+function updateOffscreen(t) {
+  const want = new Map();
+  for (const r of world.fish.recs.values()) {
+    if (r.downed && r.slot !== state.you) want.set('d' + r.slot, { x: r.x, y: r.y, offset: 1.5, label: `🆘 ${playerName(r.slot)}`, color: '#ff4d6d' });
+  }
+  const boss = world.enemies.boss;
+  if (boss) want.set('boss', { x: boss.x, y: boss.y, offset: boss.def.radius, label: `💀 ${boss.def.name}`, color: '#ff2a4a' });
+  for (const [k, ptr] of offscreen) {
+    if (!want.has(k)) ptr.set(null);
+  }
+  for (const [k, tg] of want) {
+    let ptr = offscreen.get(k);
+    if (!ptr) {
+      ptr = new WorldPointer($('hud'), (x, y, z) => world.project(x, y, z), { offscreenOnly: true, cls: k === 'boss' ? 'boss' : 'sos' });
+      offscreen.set(k, ptr);
+    }
+    ptr.set(tg);
+    ptr.update(t);
+  }
+}
+
 function frame(dt, t) {
   let follow = null;
   if (world.mode === 'game') {
     frameData = buffer.sample(performance.now() / 1000);
-    myLeader = null;
-    if (frameData) {
-      for (const f of frameData.fish) {
-        if (f.ownerIdx === state.you && f.type === FISH_TYPE.LEADER) {
-          myLeader = f;
-          break;
-        }
+    myRec = world.fish.recs.get(state.you) || null;
+    follow = cameraTarget();
+    if (myRec && !myRec.downed) lastPos = { x: myRec.x, y: myRec.y };
+  }
+  world.update(dt, t, frameData, follow);
+  if (world.mode === 'game' && state.phase === 'game') {
+    myRec = world.fish.recs.get(state.you) || null;
+    input.update(dt);
+    const boss = world.enemies.boss;
+    hud.update(dt, { myRec, fishRecs: world.fish.recs, boss, coachOn: coach.isOn() });
+    hud.minimap.draw(dt, { frame: frameData, view: world.viewRect, cat: world.effects.cat, items: world.items.list(), wq: state.game?.waterQuality, t });
+    shop.update();
+    world.grime.hints = coach.isOn() || (state.wave || 0) <= 2;
+    const enemies = [...world.enemies.recs.values()];
+    coach.update(dt, t, {
+      me: myStats(),
+      pos: myRec && !myRec.downed ? { x: myRec.x, y: myRec.y } : null,
+      enemies,
+      grime: frameData ? frameData.grime : [],
+      fishRecs: world.fish.recs,
+      moved: input.moved,
+      cleaning: !!(myRec && myRec.flags & 64),
+      boss,
+    });
+    updateOffscreen(t);
+    // low oxygen alarm
+    if (myRec && !myRec.downed && myRec.o2Pct < 25 && state.serverPhase === 'wave') {
+      coach.notify('lowO2');
+      if (performance.now() - lastO2Beep > 2200) {
+        lastO2Beep = performance.now();
+        sfx('o2beep');
       }
     }
-    if (myLeader) {
-      follow = { x: myLeader.x, y: myLeader.y };
-      // slight look-ahead toward the cursor
-      if (input.mouse.has && !input.vec.keys) {
-        const w = world.screenToWorld(input.mouse.x, input.mouse.y);
-        follow.x += Math.max(-6, Math.min(6, (w.x - myLeader.x) * 0.15));
-        follow.y += Math.max(-3, Math.min(3, (w.y - myLeader.y) * 0.15));
-      }
-      if (myLeader.flags & 16 && performance.now() - lastMyHurt > 250) {
-        lastMyHurt = performance.now();
-        sfx('hurt');
-        world.effects.shake(0.35);
-      }
-      state.lastLeaderPos = { x: myLeader.x, y: myLeader.y };
-    } else if (state.lastLeaderPos) {
-      follow = state.lastLeaderPos;
-    } else {
-      follow = { x: 0, y: TANK.H / 2 };
-    }
+    document.body.classList.toggle('wq-crit', (state.game?.waterQuality ?? 100) < WATER.poisonThreshold);
   }
-  if (!world.overrideScene) world.update(dt, t, frameData, follow, onFoodGone);
-  if (world.mode === 'game') {
-    input.update();
-    hud.update(dt, t);
-    hud.minimap.draw(dt, frameData, world.viewRect, world.effects.cat, t);
-    if (scoreboard.open) scoreboard.render();
-  }
-  if (world.overrideScene === podium) endScreen.positionLabels(podium.labelPositions());
   world.render(dt);
 }
 
@@ -642,4 +765,4 @@ boot().catch((err) => {
   b.querySelector('.boot-err').textContent = String(err && err.message ? err.message : err);
 });
 
-export { emit, isHost };
+export { isHost, COUNTDOWN };

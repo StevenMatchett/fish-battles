@@ -1,7 +1,7 @@
 // The aquarium environment: back wall, gravel with caustics, light rays, water surface,
 // glass edges and swaying scenery.
 import * as THREE from 'three';
-import { TANK, ZONES } from '@shared/constants.js';
+import { TANK, ITEM_SLOTS, CASTLE, SPAWNS } from '@shared/constants.js';
 import { getProp } from '../models.js';
 import { addCaustics, addSway, globalUniforms } from './shaders.js';
 import { staticBatch } from './batch.js';
@@ -10,6 +10,31 @@ const W = TANK.W;
 const H = TANK.H;
 const D = TANK.DEPTH;
 export const WATER_FOG = '#17648c';
+const MURK_FOG = new THREE.Color('#4a5a22');
+const CLEAR_FOG = new THREE.Color(WATER_FOG);
+
+function murkMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    uniforms: { uTime: globalUniforms.uTime, uMurk: { value: 0 } },
+    vertexShader: 'varying vec2 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xy; gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: /* glsl */ `
+      uniform float uTime; uniform float uMurk; varying vec2 vW;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+      void main(){
+        vec2 p = vW * 0.08 + vec2(uTime * 0.02, uTime * 0.01);
+        float n = noise(p) * 0.6 + noise(p * 2.7 - uTime * 0.03) * 0.4;
+        float low = smoothstep(${TANK.H.toFixed(1)}, 0.0, vW.y) * 0.35 + 0.65;
+        float a = uMurk * (0.32 + 0.38 * n) * low;
+        vec3 col = mix(vec3(0.30, 0.38, 0.10), vec3(0.42, 0.32, 0.12), n);
+        gl_FragColor = vec4(col, a);
+      }`,
+  });
+}
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -168,15 +193,90 @@ export class Tank {
     this.buildSurface();
     this.buildRays();
     this.buildScenery();
-    this.bubblerPositions = [
-      new THREE.Vector3(-41, 0.2, -5),
-      new THREE.Vector3(41, 0.2, -5),
-      new THREE.Vector3(-70, 0.2, -8),
-    ];
+    this.buildLandmarks();
+    this.buildMurk();
+    this.bubblerPositions = [];
+    this.wq = 100;
+    this.shownWq = 100;
+  }
+
+  buildLandmarks() {
+    const causticify = (obj, k = 0.45) => {
+      const cache = new Map();
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!cache.has(m.uuid)) {
+          const mm = m.clone();
+          addCaustics(mm, k, 'top');
+          cache.set(m.uuid, mm);
+        }
+        o.material = cache.get(m.uuid);
+      });
+      return obj;
+    };
+    // The Castle: home base at the center
+    const castle = causticify(getProp('castle', 18));
+    let cb = new THREE.Box3().setFromObject(castle);
+    const cw = cb.max.x - cb.min.x;
+    castle.scale.setScalar(17 / Math.max(0.01, cw));
+    cb = new THREE.Box3().setFromObject(castle);
+    castle.position.set(CASTLE.x, 0, -cb.max.z - 6);
+    this.group.add(castle);
+    this.castle = castle;
+    // Sunken ship on the right (an enemy spawn)
+    const shipSpawn = SPAWNS.find((s) => s.key === 'ship');
+    const ship = causticify(getProp('ship', 16));
+    const sb = new THREE.Box3().setFromObject(ship);
+    ship.position.set(shipSpawn ? shipSpawn.x : 58, 0, -sb.max.z - 4);
+    ship.rotation.y = -0.25;
+    this.group.add(ship);
+    // Filter intake pipe (top left, an enemy spawn)
+    const fs = SPAWNS.find((s) => s.key === 'filter') || { x: -60, y: 46 };
+    const pipeMat = new THREE.MeshStandardMaterial({ color: '#46525e', roughness: 0.4, metalness: 0.4 });
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, TANK.H - fs.y + 10, 16), pipeMat);
+    pipe.position.set(fs.x, (fs.y + TANK.H + 10) / 2, -3);
+    this.group.add(pipe);
+    const grate = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 2.2, 16), new THREE.MeshStandardMaterial({ color: '#2a3138', roughness: 0.6 }));
+    grate.position.set(fs.x, fs.y - 0.5, -3);
+    this.group.add(grate);
+    for (let i = 0; i < 4; i++) {
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.1), new THREE.MeshBasicMaterial({ color: '#0b0f14' }));
+      slot.position.set(fs.x, fs.y - 1.2 + i * 0.45, -0.85);
+      this.group.add(slot);
+    }
+  }
+
+  buildMurk() {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(TANK.W, TANK.H + 2), murkMaterial());
+    m.position.set(0, TANK.H / 2 - 1, 7);
+    m.renderOrder = 30;
+    m.visible = false;
+    this.group.add(m);
+    this.murk = m;
+  }
+
+  /** 0..100 water quality (100 = crystal clear). */
+  setWaterQuality(wq) {
+    this.wq = Math.max(0, Math.min(100, wq));
+  }
+
+  update(dt) {
+    this.shownWq += (this.wq - this.shownWq) * Math.min(1, dt * 1.5);
+    const murk = Math.max(0, Math.min(1, (100 - this.shownWq) / 85));
+    const k = murk * murk * 0.7 + murk * 0.3;
+    this.scene.fog.color.copy(CLEAR_FOG).lerp(MURK_FOG, k * 0.85);
+    this.scene.fog.near = 38 - k * 22;
+    this.scene.fog.far = 125 - k * 55;
+    this.murk.visible = murk > 0.02;
+    this.murk.material.uniforms.uMurk.value = k;
+    if (this.backMat) this.backMat.color.setRGB(1 - k * 0.35, 1 - k * 0.15, 1 - k * 0.55);
+    if (this.hemi) this.hemi.intensity = 1.7 - k * 0.5;
   }
 
   buildLights() {
     const hemi = new THREE.HemisphereLight('#c8f2ff', '#2a5266', 1.7);
+    this.hemi = hemi;
     this.group.add(hemi);
     const sun = new THREE.DirectionalLight('#fff4dc', 1.9);
     sun.position.set(25, 90, 45);
@@ -190,6 +290,7 @@ export class Tank {
     const { tex, x0, x1, y0, y1 } = backWallTexture();
     const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0);
     const mat = new THREE.MeshBasicMaterial({ map: tex, fog: false });
+    this.backMat = mat;
     addCaustics(mat, 0.12, 'front');
     const m = new THREE.Mesh(geo, mat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, -D / 2 - 0.5);
@@ -302,7 +403,7 @@ export class Tank {
 
   buildScenery() {
     const r = rng(1234);
-    const nearZone = (x, pad) => ZONES.some((z) => Math.abs(z.x - x) < z.radius * 0.6 + pad);
+    const nearZone = (x, pad) => Math.abs(x - CASTLE.x) < 9 + pad || ITEM_SLOTS.some((sx) => Math.abs(sx - x) < 2.5 + pad);
     const plants = [];
     const solids = [];
     const place = (name, x, z, scale, rotY = r() * Math.PI * 2) => {
@@ -322,23 +423,23 @@ export class Tank {
     // mid row, between zones
     for (let i = 0; i < 24; i++) {
       const x = -W / 2 + 2 + r() * (W - 4);
-      if (ZONES.some((zz) => Math.abs(zz.x - x) < zz.radius + 1)) continue;
+      if (nearZone(x, 1)) continue;
       const z = -7 + r() * 4;
       plants.push(place(r() < 0.5 ? 'plant_a' : 'plant_b', x, z, 0.7 + r() * 0.5));
     }
     // front: short grass tufts low near the glass
     for (let i = 0; i < 26; i++) {
       const x = -W / 2 + 2 + r() * (W - 4);
-      const z = 5 + r() * 7;
-      plants.push(place('plant_b', x, z, 0.4 + r() * 0.35));
+      const z = 8 + r() * 5;
+      plants.push(place('plant_b', x, z, 0.25 + r() * 0.2));
     }
     // rocks & coral
     for (let i = 0; i < 26; i++) {
       const x = -W / 2 + 2 + r() * (W - 4);
       const front = r() < 0.4;
       if (front && nearZone(x, 3)) continue;
-      const z = front ? 5 + r() * 7 : -D / 2 + 2 + r() * 8;
-      const s = front ? 0.35 + r() * 0.4 : 0.6 + r() * 1.1;
+      const z = front ? 8 + r() * 5 : -D / 2 + 2 + r() * 8;
+      const s = front ? 0.18 + r() * 0.17 : 0.6 + r() * 1.1;
       solids.push(place(r() < 0.5 ? 'rock_a' : 'rock_b', x, z, s));
     }
     for (let i = 0; i < 9; i++) {
@@ -346,7 +447,6 @@ export class Tank {
       if (nearZone(x, 1)) continue;
       solids.push(place('coral_a', x, -9 - r() * 4, 0.9 + r() * 0.8));
     }
-    for (const [x, z] of [[-41, -5], [41, -5], [-70, -8]]) solids.push(place('bubbler', x, z, 1.2, 0));
 
     const swayMats = new Map();
     const plantBatch = staticBatch(plants, (m) => {
@@ -371,5 +471,4 @@ export class Tank {
     this.group.add(solidBatch);
   }
 
-  update() {}
 }

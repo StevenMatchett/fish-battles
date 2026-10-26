@@ -1,5 +1,11 @@
 {
   "models": {
+    "algae": {
+      "file": "algae.glb"
+    },
+    "angler": {
+      "file": "angler.glb"
+    },
     "bubbler": {
       "file": "bubbler.glb"
     },
@@ -9,14 +15,29 @@
     "chest": {
       "file": "chest.glb"
     },
+    "coral": {
+      "file": "coral.glb"
+    },
     "coral_a": {
       "file": "coral_a.glb"
+    },
+    "crab": {
+      "file": "crab.glb"
     },
     "eel": {
       "file": "eel.glb"
     },
+    "feeder": {
+      "file": "feeder.glb"
+    },
+    "filter": {
+      "file": "filter.glb"
+    },
     "goldfish": {
       "file": "goldfish.glb"
+    },
+    "gulper": {
+      "file": "gulper.glb"
     },
     "guppy": {
       "file": "guppy.glb"
@@ -24,14 +45,26 @@
     "hand": {
       "file": "hand.glb"
     },
+    "heater": {
+      "file": "heater.glb"
+    },
     "helmet": {
       "file": "helmet.glb"
+    },
+    "jelly": {
+      "file": "jelly.glb"
+    },
+    "octopus": {
+      "file": "octopus.glb"
     },
     "paw": {
       "file": "paw.glb"
     },
     "pineapple": {
       "file": "pineapple.glb"
+    },
+    "piranha": {
+      "file": "piranha.glb"
     },
     "plant_a": {
       "file": "plant_a.glb"
@@ -42,6 +75,9 @@
     "plant_c": {
       "file": "plant_c.glb"
     },
+    "pleco": {
+      "file": "pleco.glb"
+    },
     "puffer": {
       "file": "puffer.glb"
     },
@@ -51,11 +87,20 @@
     "rock_b": {
       "file": "rock_b.glb"
     },
+    "seaweed": {
+      "file": "seaweed.glb"
+    },
     "shark": {
       "file": "shark.glb"
     },
     "ship": {
       "file": "ship.glb"
+    },
+    "skull": {
+      "file": "skull.glb"
+    },
+    "snails": {
+      "file": "snails.glb"
     },
     "swordfish": {
       "file": "swordfish.glb"

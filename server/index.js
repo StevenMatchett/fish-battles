@@ -1,4 +1,5 @@
-// Fish Battles server: static file server for ./dist + WebSocket game server on /ws.
+// Fish Battles (Tank Defenders) server: static file server for ./dist + WebSocket game server on /ws.
+// Env: PORT, STATIC_DIR, DATA_DIR (highscores), TIME_SCALE (testing only: sim runs N x faster).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,7 @@ import { makeRoomCode, ROOM_CODE_RE } from './util.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const DIST = process.env.STATIC_DIR ? path.resolve(process.env.STATIC_DIR) : path.resolve(fileURLToPath(new URL('../dist', import.meta.url)));
+const TIME_SCALE = Math.min(10, Math.max(1, Number(process.env.TIME_SCALE) || 1));
 const MAX_ROOMS = 200;
 const MAX_SOCKETS = 1000;
 const PING_INTERVAL_MS = 30_000;
@@ -218,9 +220,9 @@ let lastT = performance.now();
 let lastSweep = Date.now();
 setInterval(() => {
   const now = performance.now();
-  acc += (now - lastT) / 1000;
+  acc += ((now - lastT) / 1000) * TIME_SCALE;
   lastT = now;
-  if (acc > 0.25) acc = 0.25; // don't spiral after a stall
+  if (acc > 0.25 * TIME_SCALE) acc = 0.25 * TIME_SCALE; // don't spiral after a stall
   while (acc >= DT) {
     acc -= DT;
     for (const room of rooms.values()) {
@@ -240,7 +242,7 @@ setInterval(() => {
 
 // ------------------------------------------------------------------ start / stop
 server.listen(PORT, () => {
-  console.log(`Fish Battles server on http://localhost:${PORT} (ws path /ws, static ${DIST})`);
+  console.log(`Fish Battles server on http://localhost:${PORT} (ws path /ws, static ${DIST})${TIME_SCALE !== 1 ? ` TIME_SCALE=${TIME_SCALE}` : ''}`);
 });
 
 function shutdown(sig) {

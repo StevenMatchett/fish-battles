@@ -1,14 +1,14 @@
-// Visual effects: particles (Points), rising bubbles (InstancedMesh), ping markers,
-// eel zaps, the cat paw, the feeding hand and screen shake.
+// Visual effects: particles (Points), rising bubbles, textured sprites (heal pluses, stun
+// stars, ink clouds), rings/shockwaves, ability VFX, the cat paw and screen shake.
 import * as THREE from 'three';
-import { TANK, CAT, UNITS, FISH_TYPE } from '@shared/constants.js';
-import { getProp, hasModel } from '../models.js';
+import { TANK, CAT } from '@shared/constants.js';
+import { getProp } from '../models.js';
 import { globalUniforms } from './shaders.js';
 
 const _m = new THREE.Matrix4();
 const _c = new THREE.Color();
 
-function bubbleTexture() {
+export function bubbleTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d');
@@ -151,7 +151,7 @@ class Particles {
 }
 
 class Bubbles {
-  constructor(scene, cap = 360) {
+  constructor(scene, cap = 600) {
     this.cap = cap;
     this.list = [];
     this.mesh = new THREE.InstancedMesh(
@@ -228,10 +228,193 @@ function catColumnMaterial() {
   });
 }
 
+
+function canvasTex(draw, size = 64) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export const TEX = {
+  plus: () => canvasTex((g, s) => {
+    g.fillStyle = '#1f7a3a';
+    g.fillRect(s * 0.34, s * 0.08, s * 0.32, s * 0.84);
+    g.fillRect(s * 0.08, s * 0.34, s * 0.84, s * 0.32);
+    g.fillStyle = '#6dff8f';
+    g.fillRect(s * 0.39, s * 0.13, s * 0.22, s * 0.74);
+    g.fillRect(s * 0.13, s * 0.39, s * 0.74, s * 0.22);
+  }),
+  star: () => canvasTex((g, s) => {
+    g.translate(s / 2, s / 2);
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const r = (i % 2 ? 0.2 : 0.46) * s;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.closePath();
+    g.fillStyle = '#ffe14d';
+    g.strokeStyle = '#a86a00';
+    g.lineWidth = s * 0.06;
+    g.fill();
+    g.stroke();
+  }),
+  cloud: () => canvasTex((g, s) => {
+    for (let i = 0; i < 9; i++) {
+      const x = s * (0.3 + Math.random() * 0.4), y = s * (0.3 + Math.random() * 0.4), r = s * (0.18 + Math.random() * 0.15);
+      const rg = g.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, 'rgba(20,10,35,0.85)');
+      rg.addColorStop(1, 'rgba(20,10,35,0)');
+      g.fillStyle = rg;
+      g.fillRect(0, 0, s, s);
+    }
+  }, 128),
+  glow: () => canvasTex((g, s) => {
+    const rg = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    rg.addColorStop(0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, s, s);
+  }),
+  sparkle: () => canvasTex((g, s) => {
+    g.translate(s / 2, s / 2);
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const r = (i % 2 ? 0.08 : 0.48) * s;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.fill();
+  }),
+};
+
+/** Instanced textured billboards with simple physics. */
+class Sprites {
+  constructor(scene, tex, { cap = 200, additive = false, order = 9, depthTest = true } = {}) {
+    this.list = [];
+    this.cap = cap;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    this.alpha = new Float32Array(cap);
+    this.aAlpha = new THREE.InstancedBufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aAlpha', this.aAlpha);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: { uMap: { value: tex } },
+      vertexShader: /* glsl */ `
+        attribute float aAlpha; varying vec2 vUv; varying float vA; varying vec3 vC;
+        void main(){
+          vUv = uv; vA = aAlpha;
+          #ifdef USE_INSTANCING_COLOR
+            vC = instanceColor;
+          #else
+            vC = vec3(1.0);
+          #endif
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap; varying vec2 vUv; varying float vA; varying vec3 vC;
+        void main(){
+          vec4 t = texture2D(uMap, vUv);
+          gl_FragColor = vec4(t.rgb * vC, t.a * vA);
+        }`,
+    });
+    this.mesh = new THREE.InstancedMesh(geo, mat, cap);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < cap; i++) this.mesh.setColorAt(i, new THREE.Color(1, 1, 1));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = order;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+
+  /** o: {vx, vy, size, life, grow, spin, color, alpha, z, fadeIn, drag} */
+  spawn(x, y, o = {}) {
+    if (this.list.length >= this.cap) this.list.shift();
+    this.list.push({ x, y, z: o.z ?? 3, vx: o.vx || 0, vy: o.vy || 0, size: o.size ?? 1, grow: o.grow ?? 0, life: 0, max: o.life ?? 1, spin: o.spin || 0, rot: Math.random() * 6, color: new THREE.Color(o.color || '#ffffff'), alpha: o.alpha ?? 1, fadeIn: o.fadeIn ?? 0.08, drag: o.drag ?? 1.5 });
+  }
+
+  update(dt) {
+    let n = 0;
+    this.list = this.list.filter((p) => {
+      p.life += dt;
+      if (p.life >= p.max) return false;
+      const d = Math.exp(-p.drag * dt);
+      p.vx *= d;
+      p.vy *= d;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.spin * dt;
+      const k = p.life / p.max;
+      const a = Math.min(1, p.life / Math.max(0.001, p.fadeIn)) * (k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1) * p.alpha;
+      const s = Math.max(0.01, p.size + p.grow * p.life);
+      _m.makeRotationZ(p.rot).scale(_v3.set(s, s, 1)).setPosition(p.x, p.y, p.z);
+      this.mesh.setMatrixAt(n, _m);
+      this.mesh.setColorAt(n, p.color);
+      this.alpha[n] = a;
+      n++;
+      return true;
+    });
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.aAlpha.needsUpdate = true;
+  }
+
+  clear() {
+    this.list = [];
+  }
+}
+const _v3 = new THREE.Vector3();
+
+function streakMaterial(color) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uAlpha: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv;
+      void main(){
+        float across = 1.0 - abs(vUv.y * 2.0 - 1.0);
+        float along = smoothstep(0.0, 0.25, vUv.x) * (0.4 + 0.6 * vUv.x);
+        float a = pow(across, 1.5) * along * uAlpha;
+        gl_FragColor = vec4((uColor + across * 0.6) * a, 1.0);
+      }`,
+  });
+}
+
+function domeMaterial(color) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uColor: { value: new THREE.Color(color) }, uAlpha: { value: 1 }, uTime: globalUniforms.uTime },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uAlpha; uniform float uTime; varying vec2 vUv;
+      void main(){
+        float d = length(vUv * 2.0 - 1.0);
+        if (d > 1.0) discard;
+        float a = (smoothstep(0.55, 1.0, d) * 0.55 + 0.08) * uAlpha;
+        gl_FragColor = vec4(uColor + 0.15, a);
+      }`,
+  });
+}
+
+export { Sprites };
+
 export class Effects {
   /**
    * @param {THREE.Scene} scene
-   * @param {{bubblers: THREE.Vector3[], labelsEl: HTMLElement, project:(x:number,y:number,z:number)=>{x:number,y:number,on:boolean}}} opts
+   * @param {{labelsEl: HTMLElement, project:(x:number,y:number,z:number)=>{x:number,y:number,on:boolean}}} opts
    */
   constructor(scene, opts) {
     this.scene = scene;
@@ -240,38 +423,30 @@ export class Effects {
     scene.add(this.group);
     this.particles = new Particles(this.group);
     this.bubbles = new Bubbles(this.group);
+    this.plus = new Sprites(this.group, TEX.plus(), { cap: 120, order: 14 });
+    this.stars = new Sprites(this.group, TEX.sparkle(), { cap: 200, additive: true, order: 14 });
+    this.clouds = new Sprites(this.group, TEX.cloud(), { cap: 80, order: 25, depthTest: false });
+    this.glows = new Sprites(this.group, TEX.glow(), { cap: 80, additive: true, order: 13 });
     this.rings = [];
+    this.streaks = [];
+    this.bolts = [];
+    this.inks = [];
     this.shakeAmt = 0;
     this.shakeOffset = new THREE.Vector2();
-    this.bubbleRushUntil = 0;
     this.time = 0;
     this.bubbleAcc = 0;
+    this.murk = 0;
 
-    // cat
     this.catCol = new THREE.Mesh(new THREE.PlaneGeometry(1, TANK.H + 8), catColumnMaterial());
     this.catCol.position.set(0, (TANK.H + 8) / 2 - 2, 2.5);
     this.catCol.visible = false;
     this.catCol.renderOrder = 9;
     this.group.add(this.catCol);
     this.paw = this.makePaw();
-    this.cat = null; // {x, width, strikeAt, phase}
+    this.cat = null;
     this.catLabel = document.createElement('div');
     this.catLabel.className = 'cat-label hidden';
     opts.labelsEl.appendChild(this.catLabel);
-
-    // hand
-    this.hand = getProp('hand');
-    const hb = new THREE.Box3().setFromObject(this.hand);
-    const hs = hb.getSize(new THREE.Vector3());
-    // GLB hand: fingertips at y=0, arm up +Y, already in game units. Procedural: scale up.
-    const hScale = hasModel('hand') ? 9 / Math.max(0.01, Math.max(hs.x, hs.z, hs.y * 0.6)) : 9 / Math.max(0.01, Math.max(hs.x, hs.y));
-    this.handInner = this.hand;
-    this.hand = new THREE.Group();
-    this.handInner.scale.setScalar(hScale);
-    this.hand.add(this.handInner);
-    this.hand.visible = false;
-    this.group.add(this.hand);
-    this.feeding = null;
   }
 
   makePaw() {
@@ -322,12 +497,40 @@ export class Effects {
     for (let i = 0; i < (big ? 14 : 4); i++) this.bubbles.spawn(x + (Math.random() - 0.5) * 2, y + (Math.random() - 0.5) * 2, 1.5, big ? 0.6 : 0.35, 2);
   }
 
+  /** Enemy death: gooey splat in the enemy's colors. */
+  splat(x, y, color, size = 1) {
+    this.particles.burst(x, y, Math.round(16 * size), { color, speed: 7 * Math.sqrt(size), size: 0.7 * Math.sqrt(size), life: 0.7, drag: 3, gravity: -4 });
+    this.particles.burst(x, y, 6, { color: '#ffffff', speed: 5, size: 0.5, life: 0.4, drag: 3 });
+    this.glows.spawn(x, y, { size: 2 * size, grow: 6 * size, life: 0.3, color: '#ffffff', alpha: 0.6 });
+    for (let i = 0; i < 3 + size * 3; i++) this.bubbles.spawn(x + (Math.random() - 0.5) * 2 * size, y + (Math.random() - 0.5) * 2 * size, 1.5, 0.4, 2);
+  }
+
+  hit(x, y, color = '#ffffff') {
+    this.particles.burst(x, y, 4, { color, speed: 5, size: 0.4, life: 0.25, drag: 4 });
+  }
+
   sparkle(x, y, color = '#fff3a0', n = 6) {
     this.particles.burst(x, y, n, { color, speed: 3.5, size: 0.45, life: 0.45, drag: 3 });
   }
 
+  /** Twinkling "scrub me" glints on a grime patch. */
+  glint(x, y) {
+    this.stars.spawn(x, y, { size: 0.9, grow: -0.6, life: 0.7, spin: 3, color: '#fffbd0', z: 2.5 });
+  }
+
+  /** Cleaning: soapy bubbles and suds. */
+  scrub(x, y) {
+    if (Math.random() < 0.5) this.bubbles.spawn(x + (Math.random() - 0.5) * 1.5, y + (Math.random() - 0.5), 1.6, 0.3, 2.5);
+    this.particles.emit(x + (Math.random() - 0.5) * 1.6, y + (Math.random() - 0.5) * 1.2, 1.8, { color: Math.random() < 0.5 ? '#ffffff' : '#bff7ff', speed: 2, size: 0.45, life: 0.5, gravity: 2 });
+  }
+
+  heal(x, y, n = 3) {
+    for (let i = 0; i < n; i++) this.plus.spawn(x + (Math.random() - 0.5) * 2, y + Math.random(), { vy: 3 + Math.random() * 2, size: 0.8, life: 1.1, drag: 0.5 });
+  }
+
   spawnPuff(x, y) {
-    for (let i = 0; i < 6; i++) this.bubbles.spawn(x + (Math.random() - 0.5), y + (Math.random() - 0.5), 1.5, 0.3, 2);
+    for (let i = 0; i < 8; i++) this.bubbles.spawn(x + (Math.random() - 0.5) * 1.5, y + (Math.random() - 0.5) * 1.5, 1.5, 0.35, 2);
+    this.glows.spawn(x, y, { size: 2, grow: 10, life: 0.45, color: '#bff7ff', alpha: 0.6 });
   }
 
   trail(x, y, dirX) {
@@ -337,9 +540,9 @@ export class Effects {
 
   zap(x, y, range) {
     this.addRing(x, y, '#fff35c', range, 0.3, 0.08);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 3; i++) {
       const a = Math.random() * Math.PI * 2;
-      this.particles.emit(x + Math.cos(a) * range * 0.6, y + Math.sin(a) * range * 0.6, 1.5, { color: '#fff7a0', speed: 2, size: 0.35, life: 0.25 });
+      this.bolt(x, y, x + Math.cos(a) * range, y + Math.sin(a) * range, '#fff35c', 0.18);
     }
   }
 
@@ -348,19 +551,150 @@ export class Effects {
     this.addRing(x, y, '#ffffff', 1.4, 0.5, 0.25, 0.12);
   }
 
-  addRing(x, y, color, radius, life, width, delay = 0) {
+  addRing(x, y, color, radius, life, width, delay = 0, z = 3) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ringMaterial(color));
     m.material.uniforms.uWidth.value = width;
-    m.position.set(x, y, 3);
+    m.position.set(x, y, z);
     m.renderOrder = 12;
     m.scale.setScalar(0.01);
     this.group.add(m);
     this.rings.push({ m, radius, life, t: -delay });
   }
 
+  /** Expanding filled dome flash (puff / nova / scrub areas). */
+  addDome(x, y, color, radius, life = 0.5) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), domeMaterial(color));
+    m.position.set(x, y, 2.8);
+    m.renderOrder = 11;
+    m.scale.setScalar(0.01);
+    this.group.add(m);
+    this.rings.push({ m, radius, life, t: 0 });
+  }
+
+  /** Glowing line from a to b. */
+  streak(x0, y0, x1, y1, color, width = 2, life = 0.45) {
+    const len = Math.hypot(x1 - x0, y1 - y0) || 0.01;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.translate(0.5, 0, 0);
+    const m = new THREE.Mesh(geo, streakMaterial(color));
+    m.position.set(x0, y0, 2.5);
+    m.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+    m.scale.set(len, width, 1);
+    m.renderOrder = 12;
+    this.group.add(m);
+    this.streaks.push({ m, t: 0, life });
+  }
+
+  /** Jagged lightning bolt. */
+  bolt(x0, y0, x1, y1, color = '#fff35c', life = 0.22) {
+    const pts = [];
+    const n = 7;
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      const j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * len * 0.18;
+      pts.push(new THREE.Vector3(x0 + dx * k + nx * j, y0 + dy * k + ny * j, 2.6));
+    }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, transparent: true, depthWrite: false, fog: false }));
+    line.renderOrder = 13;
+    this.group.add(line);
+    this.bolts.push({ m: line, t: 0, life });
+  }
+
+  /** Octopus ink: a dark cloud that lingers. */
+  ink(x, y, radius, duration) {
+    const n = Math.max(6, Math.round(radius * 1.2));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * radius * 0.6;
+      this.clouds.spawn(x + Math.cos(a) * r, y + Math.sin(a) * r, { size: radius * (0.9 + Math.random() * 0.6), grow: 0.6, life: duration, fadeIn: 0.4, spin: (Math.random() - 0.5) * 0.3, z: 5 + Math.random(), drag: 0, vx: (Math.random() - 0.5), vy: (Math.random() - 0.5) * 0.5, color: '#ffffff' });
+    }
+    this.particles.burst(x, y, 20, { color: '#2a1a3a', speed: 8, size: 1.0, life: 0.8, drag: 3 });
+  }
+
+  /** Tentacle slam: shockwave ring + dust. */
+  slam(x, y, radius) {
+    this.addRing(x, y, '#ffdd99', radius, 0.6, 0.14);
+    this.addRing(x, y, '#ffffff', radius * 0.6, 0.45, 0.2, 0.08);
+    this.addDome(x, y, '#ff9966', radius, 0.4);
+    this.particles.burst(x, y, 30, { color: '#e8d8b8', speed: 12, size: 0.8, life: 0.7, drag: 3, spread: 2 });
+    this.shake(1.1);
+  }
+
+  /**
+   * Ability VFX for everyone.
+   * @param {string} kind barrage|puff|lance|nova|scrub
+   * @param {{x,y,tx,ty,color,def}} a def = CLASSES[cls].ability
+   */
+  ability(kind, a) {
+    const { x, y, tx, ty } = a;
+    const def = a.def || {};
+    const ang = Math.atan2(ty - y, tx - x);
+    switch (kind) {
+      case 'barrage': {
+        const spread = def.spread || 0.6;
+        for (let i = -2; i <= 2; i++) {
+          const aa = ang + (i / 2) * spread * 0.5;
+          this.particles.burst(x + Math.cos(aa) * 1.5, y + Math.sin(aa) * 1.5, 4, { color: '#bff7ff', speed: 9, angle: aa, size: 0.5, life: 0.35, drag: 4 });
+        }
+        this.addRing(x, y, '#9be8ff', 3, 0.35, 0.2);
+        break;
+      }
+      case 'puff': {
+        const r = def.radius || 8;
+        this.addDome(x, y, '#ffe27a', r, 0.5);
+        this.addRing(x, y, '#ffffff', r, 0.5, 0.1);
+        for (let i = 0; i < 24; i++) {
+          const aa = (i / 24) * Math.PI * 2;
+          this.particles.emit(x, y, 2, { color: '#fff2c4', speed: r * 2.2, angle: aa, size: 0.5, life: 0.4, exact: true, drag: 4 });
+        }
+        this.shake(0.4);
+        break;
+      }
+      case 'lance': {
+        this.streak(x, y, tx, ty, '#9fd8ff', 2.4, 0.5);
+        this.streak(x, y, tx, ty, '#ffffff', 0.8, 0.35);
+        const len = Math.hypot(tx - x, ty - y);
+        for (let i = 0; i < len; i += 1.5) {
+          const k = i / Math.max(1, len);
+          this.particles.emit(x + (tx - x) * k, y + (ty - y) * k, 2, { color: '#dff4ff', speed: 2, size: 0.5, life: 0.5 });
+        }
+        break;
+      }
+      case 'nova': {
+        const r = def.radius || 11;
+        this.addDome(x, y, '#fff35c', r, 0.45);
+        this.addRing(x, y, '#fff35c', r, 0.5, 0.12);
+        this.addRing(x, y, '#ffffff', r * 0.7, 0.4, 0.15, 0.06);
+        for (let i = 0; i < 8; i++) {
+          const aa = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
+          this.bolt(x, y, x + Math.cos(aa) * r, y + Math.sin(aa) * r, i % 2 ? '#ffffff' : '#fff35c', 0.3);
+        }
+        this.shake(0.5);
+        break;
+      }
+      case 'scrub': {
+        const r = def.radius || 12;
+        this.addDome(x, y, '#7dffb0', r, 0.6);
+        this.addRing(x, y, '#c8ffe0', r, 0.6, 0.1);
+        for (let i = 0; i < 40; i++) {
+          const aa = Math.random() * Math.PI * 2;
+          const rr = Math.random() * r;
+          this.stars.spawn(x + Math.cos(aa) * rr, y + Math.sin(aa) * rr, { size: 0.9 + Math.random() * 0.6, grow: -1, life: 0.6 + Math.random() * 0.4, spin: 4, color: '#e8fff0' });
+          if (i % 2) this.bubbles.spawn(x + Math.cos(aa) * rr, y + Math.sin(aa) * rr, 1.6, 0.4, 3);
+        }
+        break;
+      }
+      default:
+        this.ping(x, y, a.color || '#ffffff');
+    }
+  }
+
   // ----------------------------------------------------------- events
   catWarn(x, width, warn) {
-    this.cat = { x, width, strikeAt: this.time + warn, phase: 'warn', t: 0 };
+    this.cat = { x, width, strikeAt: this.time + warn, warn, phase: 'warn', t: 0 };
     this.catCol.visible = true;
     this.catCol.scale.x = width;
     this.catCol.position.x = x;
@@ -378,47 +712,32 @@ export class Effects {
     this.catCol.scale.x = width;
   }
 
-  feedingTime(duration, x) {
-    const dir = Math.random() < 0.5 ? 1 : -1;
-    this.feeding = { t: 0, duration: Math.max(2, duration || 8), dir, x0: -dir * (TANK.W / 2 - 10), cx: typeof x === 'number' ? x : null };
-    this.hand.visible = true;
-  }
-
-  bubbleRush(duration) {
-    this.bubbleRushUntil = this.time + (duration || 10);
-  }
-
   clearEvents() {
-    this.cat = null;
-    this.catCol.visible = false;
-    this.paw.visible = false;
+    this.clearCat();
     this.catLabel.classList.add('hidden');
-    this.feeding = null;
-    this.hand.visible = false;
-    this.bubbleRushUntil = 0;
+    this.clouds.clear();
   }
 
   // ----------------------------------------------------------- per frame
   update(dt, t) {
     this.time = t;
-    // ambient bubbles
-    const rush = this.time < this.bubbleRushUntil;
-    this.bubbleAcc += dt * (rush ? 90 : 9);
+    // ambient bubbles from the gravel (+ murky gunk motes when the water is dirty)
+    this.bubbleAcc += dt * 7;
     while (this.bubbleAcc > 1) {
       this.bubbleAcc -= 1;
-      const bs = this.opts.bubblers;
-      if (Math.random() < (rush ? 0.5 : 0.75)) {
-        const b = bs[Math.floor(Math.random() * bs.length)];
-        this.bubbles.spawn(b.x + (Math.random() - 0.5) * 0.8, b.y + 1.2, b.z + 4.5, 0.35 + Math.random() * 0.3, 3);
-      } else {
-        this.bubbles.spawn(-TANK.W / 2 + Math.random() * TANK.W, 0.5 + Math.random() * (rush ? 20 : 2), -6 + Math.random() * 10, 0.25, 2);
-      }
+      this.bubbles.spawn(-TANK.W / 2 + Math.random() * TANK.W, 0.5 + Math.random() * 2, -6 + Math.random() * 10, 0.25, 2);
+    }
+    if (this.murk > 0.05 && Math.random() < dt * 40 * this.murk) {
+      this.particles.emit(this.opts.viewX() + (Math.random() - 0.5) * 60, Math.random() * TANK.H, -2 + Math.random() * 6, { color: Math.random() < 0.5 ? '#6b7a2a' : '#5a4a22', speed: 0.3, size: 0.35 + Math.random() * 0.3, life: 3, drag: 0.2 });
     }
 
     this.particles.update(dt);
     this.bubbles.update(dt, t);
+    this.plus.update(dt);
+    this.stars.update(dt);
+    this.clouds.update(dt);
+    this.glows.update(dt);
 
-    // rings
     this.rings = this.rings.filter((r) => {
       r.t += dt;
       if (r.t < 0) return true;
@@ -434,6 +753,21 @@ export class Effects {
       r.m.material.uniforms.uAlpha.value = 1 - k;
       return true;
     });
+    const fade = (list) => list.filter((s) => {
+      s.t += dt;
+      const k = s.t / s.life;
+      if (k >= 1) {
+        this.group.remove(s.m);
+        s.m.geometry.dispose();
+        s.m.material.dispose();
+        return false;
+      }
+      if (s.m.material.uniforms) s.m.material.uniforms.uAlpha.value = 1 - k * k;
+      else s.m.material.opacity = 1 - k;
+      return true;
+    });
+    this.streaks = fade(this.streaks);
+    this.bolts = fade(this.bolts);
 
     // cat
     if (this.cat) {
@@ -442,9 +776,8 @@ export class Effects {
       if (c.phase === 'warn') {
         const left = c.strikeAt - this.time;
         mat.uAlpha.value = Math.min(1, mat.uAlpha.value + dt * 4);
-        mat.uUrgency.value = 1 - Math.max(0, Math.min(1, left / CAT.warnTime));
-        // paw looms above, lowering slowly
-        const hover = TANK.H + 14 - (1 - Math.max(0, left) / CAT.warnTime) * 13;
+        mat.uUrgency.value = 1 - Math.max(0, Math.min(1, left / (c.warn || CAT.warnTime)));
+        const hover = TANK.H + 14 - (1 - Math.max(0, left) / (c.warn || CAT.warnTime)) * 13;
         this.paw.position.set(c.x + Math.sin(t * 3) * 0.6, hover, 2);
         const p = this.opts.project(c.x, TANK.H * 0.6, 2);
         this.catLabel.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
@@ -474,26 +807,6 @@ export class Effects {
       }
     }
 
-    // feeding hand
-    if (this.feeding) {
-      const f = this.feeding;
-      f.t += dt;
-      const k = f.t / f.duration;
-      if (k >= 1.15) {
-        this.feeding = null;
-        this.hand.visible = false;
-      } else {
-        const x = f.cx != null ? f.cx + Math.sin(f.t * 1.3) * 5 : f.x0 + f.dir * k * (TANK.W - 20);
-        const appear = Math.min(1, f.t * 2, (f.duration * 1.15 - f.t) * 2);
-        this.hand.position.set(x, TANK.H + 8 - appear * 11 + Math.sin(t * 7) * 0.4, 1);
-        this.hand.rotation.set(0, f.dir > 0 ? 0 : Math.PI, Math.sin(t * 9) * 0.12 - 0.2);
-        if (Math.random() < dt * 30 && k < 1) {
-          this.particles.emit(x + f.dir * 3, TANK.H + 2, 1.5, { color: Math.random() < 0.2 ? '#ff9fb0' : '#e0883a', speed: 1, size: 0.4, life: 1.2, gravity: -6, drag: 1 });
-        }
-      }
-    }
-
-    // shake
     this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.8);
     const s = this.shakeAmt * this.shakeAmt;
     this.shakeOffset.set((Math.random() - 0.5) * s * 1.6, (Math.random() - 0.5) * s * 1.6);
@@ -504,7 +817,6 @@ export class Effects {
     this.catCol.visible = false;
     this.paw.visible = false;
     this.catCol.material.uniforms.uAlpha.value = 0;
+    this.catLabel.classList.add('hidden');
   }
 }
-
-export const EEL_RANGE = UNITS[FISH_TYPE.EEL].range;

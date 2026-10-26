@@ -1,28 +1,37 @@
-// Lobby: room code, invite link, players, host settings + start.
-import { ROUND_LENGTHS, DEFAULT_ROUND_LENGTH, MAX_PLAYERS, COLORS } from '@shared/constants.js';
+// Lobby: room code + invite link, player list (bots too), change your fish/look,
+// host controls (add/remove bot buddies, start), short how-to.
+import { MAX_PLAYERS, COLORS, HATS, CLASSES } from '@shared/constants.js';
 import { h } from './dom.js';
-import { state, isHost, playerColorHex } from '../state.js';
+import { state, isHost } from '../state.js';
 import { fishIcon } from '../scene/icons.js';
-import { controlsHtml } from '../hud/hud.js';
+import { HAT_LABELS } from '../scene/hats.js';
+import { CLASS_KEYS } from '../models.js';
+import { ClassPicker } from './join.js';
 import { sfx } from '../audio.js';
 
 export class LobbyScreen {
-  constructor(parent, { onStart, onLeave, toast }) {
-    this.onStart = onStart;
-    this.toast = toast;
-    this.roundLength = DEFAULT_ROUND_LENGTH;
+  constructor(parent, a) {
+    this.a = a;
     this.codeEl = h('div.room-code');
     this.copyBtn = h('button.btn.secondary', { onclick: () => this.copy() }, '🔗 Copy invite link');
     this.list = h('div.player-list');
     this.countEl = h('div.lobby-count');
-    this.lengths = h('div.lengths');
-    ROUND_LENGTHS.forEach((len) => {
-      this.lengths.appendChild(h('button.len-btn', { 'data-len': len, onclick: () => this.setLength(len) }, `${Math.round(len / 60)} min`));
-    });
-    this.startBtn = h('button.btn.primary.big', { onclick: () => this.start() }, '▶ Start Round');
-    this.hostBox = h('div.host-box', {}, h('label.lbl', {}, 'Round length'), this.lengths, this.startBtn);
+    this.addBtn = h('button.btn.ghost', { onclick: () => a.onAddBots(1), title: 'Bots are AI teammates that fight, clean and revive' }, '🤖 + Add bot buddy');
+    this.fillBtn = h('button.btn.ghost', { onclick: () => this.fill() }, '🤖 Fill to 4');
+    this.startBtn = h('button.btn.primary.big', { onclick: () => this.start() }, '▶ Start Game');
+    this.hostBox = h('div.host-box', {}, this.addBtn, this.fillBtn, this.startBtn);
     this.waitBox = h('div.wait-box', {}, h('div.wait-fish', {}, '🐟 🐠 🐡'), h('div', {}, 'Waiting for the host to start…'));
     this.stateNote = h('div.lobby-note.hidden');
+
+    this.picker = new ClassPicker((k) => {
+      sfx('click');
+      a.onSetClass(k);
+    }, true);
+    this.swatches = h('div.swatches.small');
+    COLORS.forEach((c, i) => this.swatches.appendChild(h('button.swatch', { style: { background: c }, title: 'Color ' + (i + 1), onclick: () => this.look({ color: i }) })));
+    this.hats = h('div.hats.small');
+    HATS.forEach((hat) => this.hats.appendChild(h('button.hat-btn', { title: HAT_LABELS[hat] || hat, onclick: () => this.look({ hat }), 'data-hat': hat }, h('img', { alt: '' }))));
+
     this.el = h(
       'div.screen.lobby.hidden',
       {},
@@ -30,26 +39,49 @@ export class LobbyScreen {
         h('div.panel.lobby-main', {},
           h('div.lobby-head', {},
             h('div', {}, h('div.lbl', {}, 'Room code'), this.codeEl),
-            h('div.lobby-head-actions', {}, this.copyBtn, h('button.btn.ghost.small', { onclick: onLeave }, 'Leave')),
+            h('div.lobby-head-actions', {}, this.copyBtn, h('button.btn.ghost.small', { onclick: a.onLeave }, 'Leave')),
           ),
-          h('div.lobby-sub', {}, this.countEl),
+          h('div.lobby-sub', {}, this.countEl, h('span.lobby-hint', {}, 'Share the link in your meeting chat — everyone joins the same team.')),
           this.list,
           this.stateNote,
           this.hostBox,
           this.waitBox,
         ),
-        h('div.panel.lobby-help', { html: controlsHtml() }),
+        h('div.lobby-side', {},
+          h('div.panel.lobby-me', {},
+            h('div.lbl', {}, 'Your fish'),
+            this.picker.el,
+            h('div.lbl', {}, 'Color'),
+            this.swatches,
+            h('div.lbl', {}, 'Hat'),
+            this.hats,
+          ),
+          h('div.panel.lobby-help', {},
+            h('div.ctl-title', {}, 'How to play (30 sec)'),
+            h('ol.lh-list', {},
+              h('li', {}, '🖱️ Your fish ', h('b', {}, 'follows your mouse'), '. Attacks are automatic.'),
+              h('li', {}, '✨ ', h('b', {}, 'Left click / E'), ' = special ability.'),
+              h('li', {}, '🧽 Swim over ', h('b', {}, 'green grime'), ' to clean the water.'),
+              h('li', {}, '🫧 Low on air? Swim to the ', h('b', {}, 'surface'), '.'),
+              h('li', {}, '🆘 Swim to knocked-out teammates to ', h('b', {}, 'revive'), ' them.'),
+              h('li', {}, '🛒 Between waves, ', h('b', {}, 'vote'), ' on upgrades.'),
+            ),
+            h('button.btn.ghost.small', { onclick: () => a.onHelp() }, '❓ Full guide'),
+          ),
+        ),
       ),
     );
     parent.appendChild(this.el);
-    this.setLength(state.settings.roundLength || DEFAULT_ROUND_LENGTH, true);
   }
 
-  setLength(len, silent) {
-    this.roundLength = len;
-    if (!silent) this.touchedLength = true;
-    [...this.lengths.children].forEach((b) => b.classList.toggle('sel', Number(b.dataset.len) === len));
-    if (!silent) sfx('click');
+  look(o) {
+    sfx('click');
+    this.a.onSetLook(o);
+  }
+
+  fill() {
+    const n = Math.max(0, 4 - state.players.size);
+    this.a.onAddBots(n || 1);
   }
 
   inviteUrl() {
@@ -64,7 +96,7 @@ export class LobbyScreen {
     const url = this.inviteUrl();
     try {
       await navigator.clipboard.writeText(url);
-      this.toast('Invite link copied! Paste it in the meeting chat 📋');
+      this.a.toast('Invite link copied! Paste it in the meeting chat 📋');
     } catch {
       window.prompt('Copy this invite link:', url);
     }
@@ -72,7 +104,7 @@ export class LobbyScreen {
   }
 
   start() {
-    this.onStart(this.roundLength);
+    this.a.onStart();
     this.startBtn.disabled = true;
     setTimeout(() => (this.startBtn.disabled = false), 2000);
   }
@@ -80,31 +112,52 @@ export class LobbyScreen {
   render() {
     this.codeEl.textContent = state.room || '----';
     const players = [...state.players.values()].sort((a, b) => a.slot - b.slot);
-    this.countEl.textContent = `${players.length} / ${MAX_PLAYERS} fish in the tank`;
+    const humans = players.filter((p) => !p.bot).length;
+    this.countEl.textContent = `${players.length} / ${MAX_PLAYERS} fish · ${humans} human${humans === 1 ? '' : 's'}, ${players.length - humans} bot${players.length - humans === 1 ? '' : 's'}`;
     this.list.innerHTML = '';
+    const host = isHost();
     for (const p of players) {
-      const color = COLORS[p.color] || playerColorHex(p.slot);
-      const icon = fishIcon('goldfish', color, p.hat);
-      const name = h('span.pl-name', {});
+      const color = COLORS[p.color] || '#ccc';
+      const c = CLASSES[p.cls] || CLASSES[0];
+      const icon = fishIcon(CLASS_KEYS[p.cls] || 'goldfish', color, p.hat);
+      const name = h('span.pl-name');
       name.textContent = p.name;
       const row = h(
-        'div.pl' + (p.slot === state.you ? '.me' : '') + (p.connected ? '' : '.dc'),
+        'div.pl' + (p.slot === state.you ? '.me' : '') + (p.connected || p.bot ? '' : '.dc'),
         { style: { '--c': color } },
         icon ? h('img.pl-ava', { src: icon, alt: '' }) : h('div.pl-ava'),
-        name,
+        h('div.pl-info', {}, name, h('span.pl-cls', {}, `${c.name} · ${c.role}`)),
+        p.bot ? h('span.pl-tag.bot', { title: 'Buddy bot (AI teammate)' }, '🤖 Bot') : null,
         p.slot === state.hostSlot ? h('span.pl-tag.host', {}, '👑 Host') : null,
         p.slot === state.you ? h('span.pl-tag', {}, 'You') : null,
-        !p.connected ? h('span.pl-tag.dc', {}, '💤 away') : null,
+        !p.connected && !p.bot ? h('span.pl-tag.dc', {}, '💤 away') : null,
+        host && p.bot ? h('button.pl-x', { title: 'Remove bot', onclick: () => this.a.onRemoveBot(p.slot) }, '✕') : null,
       );
       this.list.appendChild(row);
     }
-    const host = isHost();
-    this.hostBox.classList.toggle('hidden', !host || state.serverState !== 'lobby');
-    this.waitBox.classList.toggle('hidden', host || state.serverState !== 'lobby');
-    const notes = { countdown: 'Round starting…', playing: 'A round is in progress — you will jump in!', ended: 'Round over — waiting for the host…' };
-    this.stateNote.textContent = notes[state.serverState] || '';
-    this.stateNote.classList.toggle('hidden', !notes[state.serverState]);
-    if (!this.touchedLength && state.settings.roundLength) this.setLength(state.settings.roundLength, true);
+    const me = state.players.get(state.you);
+    if (me) {
+      this.picker.set(me.cls, COLORS[me.color]);
+      const taken = new Set(players.filter((p) => p.slot !== state.you).map((p) => p.color));
+      [...this.swatches.children].forEach((b, i) => {
+        b.classList.toggle('sel', i === me.color);
+        b.classList.toggle('taken', taken.has(i));
+        b.disabled = taken.has(i);
+      });
+      [...this.hats.children].forEach((b) => {
+        b.classList.toggle('sel', b.dataset.hat === me.hat);
+        b.querySelector('img').src = fishIcon(CLASS_KEYS[me.cls] || 'goldfish', COLORS[me.color], b.dataset.hat) || '';
+      });
+    }
+    const inLobby = state.serverPhase === 'lobby';
+    this.hostBox.classList.toggle('hidden', !host || !inLobby);
+    this.waitBox.classList.toggle('hidden', host || !inLobby);
+    this.addBtn.disabled = players.length >= MAX_PLAYERS;
+    this.fillBtn.disabled = players.length >= 4;
+    this.startBtn.textContent = players.length === 1 ? '▶ Start (just me)' : '▶ Start Game';
+    const notes = { countdown: 'Game starting…', wave: 'A game is in progress — you will jump in!', intermission: 'A game is in progress — you will jump in!', gameover: 'Game over — waiting for the host…' };
+    this.stateNote.textContent = notes[state.serverPhase] || '';
+    this.stateNote.classList.toggle('hidden', !notes[state.serverPhase]);
   }
 
   show(v) {

@@ -1,122 +1,135 @@
-// End screen: podium (3D, rendered by the main renderer), awards, ranking.
-import { COLORS } from '@shared/constants.js';
+// Game over: reason, waves survived, awards, team stats and the highscore table.
+import { COLORS, CLASSES } from '@shared/constants.js';
 import { h } from './dom.js';
-import { state, isHost, playerColorHex } from '../state.js';
+import { state, isHost } from '../state.js';
 import { fishIcon } from '../scene/icons.js';
+import { CLASS_KEYS } from '../models.js';
 import { Confetti } from './confetti.js';
 
-function awardIcon(title) {
-  const t = title.toLowerCase();
-  if (t.includes('food') && t.includes('fish')) return '🍽️';
-  if (t.includes('food') || t.includes('eat')) return '🍤';
-  if (t.includes('kill')) return '⚔️';
-  if (t.includes('traitor') || t.includes('betray')) return '🐍';
-  if (t.includes('zone') || t.includes('hog')) return '🏰';
-  if (t.includes('general') || t.includes('army')) return '🎖️';
-  return '🏅';
+const REASONS = {
+  water: { icon: '☠️💧', text: 'The water got too dirty…', tip: 'Next time: scrub more grime and buy a Power Filter or Snail Crew!' },
+  wipe: { icon: '😵🐟', text: 'Everyone got knocked out at once…', tip: 'Next time: stick together and revive each other quickly!' },
+};
+
+const UNITS = [[/chomp|kill/i, 'enemies defeated'], [/clean/i, 'grime scrubbed'], [/angel|reviv/i, 'revives'], [/sponge|damage/i, 'damage taken'], [/bubble|o2|oxygen/i, 'oxygen gulped']];
+function awardValue(a) {
+  if (typeof a.value !== 'number') return String(a.value ?? '');
+  const u = UNITS.find(([re]) => re.test(a.title));
+  return u ? `${a.value} ${u[1]}` : String(a.value);
 }
 
 export class EndScreen {
-  constructor(parent, { onBack }) {
-    this.onBack = onBack;
-    this.title = h('div.end-title', {}, '👑 Tank Supreme 👑');
-    this.winnerEl = h('div.end-winner');
-    this.podiumLabels = h('div.podium-labels');
+  constructor(parent, { onAgain, onLeave }) {
+    this.onAgain = onAgain;
+    this.title = h('div.end-title', {}, 'The tank has fallen…');
+    this.reason = h('div.end-reason');
+    this.big = h('div.end-big');
     this.awards = h('div.awards');
-    this.ranking = h('div.ranking');
-    this.backBtn = h('button.btn.primary.big', { onclick: () => this.onBack() }, '↩ Back to lobby');
-    this.waitEl = h('div.end-wait', {}, 'Waiting for the host to start the next round…');
+    this.stats = h('div.team-stats');
+    this.scores = h('div.highscores');
+    this.againBtn = h('button.btn.primary.big', { onclick: () => this.onAgain() }, '🔁 Play again');
+    this.waitEl = h('div.end-wait', {}, 'Waiting for the host to start a new game…');
     this.el = h(
       'div.screen.end.hidden',
       {},
-      h('div.end-top', {}, this.title, this.winnerEl),
-      this.podiumLabels,
-      h('div.end-bottom', {},
-        h('div.panel.end-panel', {}, h('div.end-sec', {}, 'Awards'), this.awards),
-        h('div.panel.end-panel', {}, h('div.end-sec', {}, 'Final standings'), this.ranking),
+      h('div.end-card.panel', {},
+        h('div.end-top', {}, this.title, this.reason, this.big),
+        h('div.end-sec', {}, '🏅 Awards'),
+        this.awards,
+        h('div.end-cols', {},
+          h('div.end-col', {}, h('div.end-sec', {}, '📊 Team stats'), this.stats),
+          h('div.end-col', {}, h('div.end-sec', {}, '🏆 Best teams'), this.scores),
+        ),
+        h('div.end-actions', {}, this.againBtn, this.waitEl, h('button.btn.ghost.small', { onclick: onLeave }, 'Leave room')),
       ),
-      h('div.end-actions', {}, this.backBtn, this.waitEl),
     );
     parent.appendChild(this.el);
     this.confetti = new Confetti(this.el);
-    this.labelEls = [];
   }
 
   colorOf(r) {
     const p = state.players.get(r.slot);
     if (p) return COLORS[p.color];
-    return typeof r.color === 'number' ? COLORS[r.color] : r.color || playerColorHex(r.slot);
+    return typeof r.color === 'number' ? COLORS[r.color] : r.color || '#ccc';
   }
 
-  hatOf(r) {
-    return state.players.get(r.slot)?.hat || 'none';
-  }
-
-  /** @returns top-3 [{name,color,hat}] for the podium */
   render(end) {
-    const ranking = end.ranking || [];
-    const top = ranking.slice(0, 3).map((r) => ({ name: r.name, color: this.colorOf(r), hat: this.hatOf(r), score: r.score }));
-    const w = ranking[0];
-    this.winnerEl.textContent = w ? `${w.name} rules the tank with ${w.score} points!` : 'Nobody won. The fish are confused.';
-    if (w && w.slot === state.you) this.title.textContent = '👑 You are Tank Supreme! 👑';
-    else this.title.textContent = '👑 Tank Supreme 👑';
-    this.podiumLabels.innerHTML = '';
-    this.labelEls = top.map((t, i) => {
-      const el = h('div.podium-label.p' + (i + 1), { style: { '--c': t.color } });
-      const n = h('b');
-      n.textContent = t.name;
-      el.append(n, h('span', {}, `${t.score} pts`));
-      this.podiumLabels.appendChild(el);
-      return el;
-    });
+    const survived = end.wavesCleared ?? Math.max(0, (end.wave || 1) - 1);
+    const r = REASONS[end.reason] || REASONS.wipe;
+    this.reason.innerHTML = '';
+    this.reason.append(h('span.end-ricon', {}, r.icon), h('span', {}, r.text));
+    this.big.innerHTML = '';
+    this.big.append(
+      h('div.end-waves', {}, h('small', {}, 'You survived'), h('b', {}, String(survived)), h('small', {}, survived === 1 ? 'wave' : 'waves')),
+      h('div.end-tip', {}, (end.rank ? `🎉 New entry in the highscores: #${end.rank}! ` : '') + r.tip),
+    );
     this.awards.innerHTML = '';
     for (const a of end.awards || []) {
-      const pl = ranking.find((r) => r.slot === a.slot) || state.players.get(a.slot);
-      const name = h('div.award-name', { style: { '--c': pl ? this.colorOf(pl) : '#fff' } });
-      name.textContent = pl ? pl.name : '—';
-      const val = h('div.award-val');
-      val.textContent = String(a.value ?? '');
-      this.awards.appendChild(h('div.award', {}, h('div.award-ic', {}, awardIcon(a.title || '')), h('div.award-title', {}, a.title), name, val));
+      const st = (end.stats || []).find((s) => s.slot === a.slot) || state.players.get(a.slot);
+      const name = h('div.award-name', { style: { '--c': st ? this.colorOf(st) : '#fff' } });
+      name.textContent = st ? st.name : '—';
+      const icon = st ? fishIcon(CLASS_KEYS[st.cls] || 'goldfish', this.colorOf(st), state.players.get(a.slot)?.hat || 'none') : '';
+      this.awards.appendChild(h('div.award', {},
+        h('div.award-ic', {}, a.emoji || '🏅'),
+        h('div.award-title', {}, a.title),
+        icon ? h('img.award-ava', { src: icon, alt: '' }) : null,
+        name,
+        h('div.award-val', {}, awardValue(a)),
+      ));
     }
     if (!(end.awards || []).length) this.awards.appendChild(h('div.award-empty', {}, 'No awards this time.'));
-    this.ranking.innerHTML = '';
-    ranking.forEach((r, i) => {
-      const icon = fishIcon('goldfish', this.colorOf(r), this.hatOf(r));
-      const name = h('span.rk-name', { style: { '--c': this.colorOf(r) } });
-      name.textContent = r.name;
-      this.ranking.appendChild(
-        h('div.rk' + (r.slot === state.you ? '.me' : ''), {},
-          h('span.rk-pos', {}, ['🥇', '🥈', '🥉'][i] || String(i + 1)),
-          icon ? h('img.rk-ava', { src: icon, alt: '' }) : h('span'),
-          name,
-          h('span.rk-stat', { title: 'Score' }, `⭐ ${r.score}`),
-          h('span.rk-stat', { title: 'Kills' }, `⚔️ ${r.kills ?? 0}`),
-          h('span.rk-stat', { title: 'Food eaten' }, `🍤 ${r.foodEaten ?? 0}`),
-        ),
-      );
+
+    this.stats.innerHTML = '';
+    this.stats.appendChild(h('div.ts-row.ts-head', {}, h('span'), h('span', {}, 'Fish'), h('span', { title: 'Enemies defeated' }, '⚔️'), h('span', { title: 'Damage dealt' }, '💥'), h('span', { title: 'Grime cleaned' }, '🧽'), h('span', { title: 'Revives' }, '💖'), h('span', { title: 'Times knocked out' }, '😵')));
+    const rows = [...(end.stats || [])].sort((a, b) => b.kills + b.revives * 3 - (a.kills + a.revives * 3));
+    for (const s of rows) {
+      const color = this.colorOf(s);
+      const icon = fishIcon(CLASS_KEYS[s.cls] || 'goldfish', color, state.players.get(s.slot)?.hat || 'none');
+      const name = h('span.ts-name', { style: { '--c': color } });
+      name.textContent = (s.bot ? '🤖 ' : '') + s.name;
+      this.stats.appendChild(h('div.ts-row' + (s.slot === state.you ? '.me' : ''), { title: CLASSES[s.cls]?.name || '' },
+        icon ? h('img.ts-ava', { src: icon, alt: '' }) : h('span'),
+        name,
+        h('span', {}, String(s.kills ?? 0)),
+        h('span', {}, String(Math.round(s.damage ?? 0))),
+        h('span', {}, String(Math.round(s.cleaned ?? 0))),
+        h('span', {}, String(s.revives ?? 0)),
+        h('span', {}, String(s.downs ?? 0)),
+      ));
+    }
+    this.scores.innerHTML = '';
+    const hs = end.highscores || [];
+    if (!hs.length) this.scores.appendChild(h('div.award-empty', {}, 'No highscores yet.'));
+    hs.slice(0, 10).forEach((e, i) => {
+      const mine = end.rank === i + 1;
+      const team = h('span.hs-team');
+      team.textContent = (e.team || []).join(', ');
+      team.title = team.textContent;
+      let date = '';
+      try {
+        date = e.date ? new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+      } catch {
+        date = '';
+      }
+      this.scores.appendChild(h('div.hs-row' + (mine ? '.mine' : ''), {},
+        h('span.hs-pos', {}, ['🥇', '🥈', '🥉'][i] || String(i + 1)),
+        h('span.hs-wave', {}, `Wave ${e.wave}`),
+        team,
+        h('span.hs-date', {}, mine ? '⭐ You!' : date),
+      ));
     });
     this.updateHost();
-    return top;
   }
 
   updateHost() {
     const host = isHost();
-    this.backBtn.classList.toggle('hidden', !host);
+    this.againBtn.classList.toggle('hidden', !host);
     this.waitEl.classList.toggle('hidden', host);
-  }
-
-  positionLabels(pos) {
-    pos.forEach((p, i) => {
-      const el = this.labelEls[i];
-      if (el) el.style.transform = `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px) translate(-50%, -100%)`;
-    });
   }
 
   show(v) {
     this.el.classList.toggle('hidden', !v);
-    if (v) {
-      this.confetti.burst(260);
-      setTimeout(() => this.el.classList.contains('hidden') || this.confetti.burst(120), 1600);
-    } else this.confetti.stop();
+    if (v && state.gameover?.rank) this.confetti.burst(200);
+    if (!v) this.confetti.stop();
   }
 }

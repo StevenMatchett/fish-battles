@@ -13,7 +13,7 @@ export function stdMat(name, color, opts = {}) {
   return m;
 }
 
-function mesh(geo, mat, x = 0, y = 0, z = 0) {
+export function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   return m;
@@ -30,7 +30,7 @@ function finShape(points) {
   return s;
 }
 
-function finGeo(points, thick = 0.05) {
+export function finGeo(points, thick = 0.05) {
   const g = new THREE.ExtrudeGeometry(finShape(points), {
     depth: thick,
     bevelEnabled: true,
@@ -43,13 +43,13 @@ function finGeo(points, thick = 0.05) {
   return g;
 }
 
-function ellipsoid(rx, ry, rz, ws = 20, hs = 14) {
+export function ellipsoid(rx, ry, rz, ws = 20, hs = 14) {
   const g = new THREE.SphereGeometry(1, ws, hs);
   g.scale(rx, ry, rz);
   return g;
 }
 
-function addEyes(group, x, y, z, r = 0.2) {
+export function addEyes(group, x, y, z, r = 0.2) {
   const white = stdMat('Eye', '#ffffff', { roughness: 0.25 });
   const black = stdMat('Pupil', '#141414', { roughness: 0.2 });
   const eg = new THREE.SphereGeometry(r, 14, 10);
@@ -60,7 +60,7 @@ function addEyes(group, x, y, z, r = 0.2) {
   }
 }
 
-function tailGroup(x) {
+export function tailGroup(x) {
   const t = new THREE.Group();
   t.name = 'Tail';
   t.position.x = x;

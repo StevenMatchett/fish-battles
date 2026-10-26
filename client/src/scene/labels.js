@@ -1,5 +1,6 @@
-// DOM labels that follow world positions: leader name tags, zone labels, emote bubbles.
-import { ZONES, NEUTRAL, EMOTES } from '@shared/constants.js';
+// DOM labels that follow world positions: fish name tags (HP + oxygen), downed "SOS"
+// revive markers with a progress ring, emote bubbles, item level stars, floating texts.
+import { EMOTES, ITEMS, MAX_ITEM_LEVEL } from '@shared/constants.js';
 
 function el(cls, parent, html) {
   const d = document.createElement('div');
@@ -13,23 +14,24 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
+const tr = (p, extra = '') => `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) ${extra}`;
+
 export class Labels {
   /**
    * @param {HTMLElement} root
    * @param {(x:number,y:number,z:number)=>{x:number,y:number,on:boolean}} project
-   * @param {{nameOf, colorOf, isAlly, you:()=>number}} info
+   * @param {{nameOf, colorOf, isBot, you:()=>number}} info
    */
   constructor(root, project, info) {
     this.root = root;
     this.project = project;
     this.info = info;
-    this.tags = new Map(); // slot -> {el, name, hp, ...}
+    this.tags = new Map(); // slot -> tag
+    this.itemTags = new Map(); // item id -> el
     this.emotes = [];
-    this.zoneEls = ZONES.map((z) => {
-      const e = el('zlabel', root, `<div class="zname">${esc(z.name)}${z.points > 1 ? ' <span class="zx">×' + z.points + '</span>' : ''}</div><div class="zowner"></div>`);
-      return { def: z, el: e, owner: el ? e.querySelector('.zowner') : null, key: '' };
-    });
+    this.floats = [];
     this.visible = true;
+    this.showItems = true;
   }
 
   setVisible(v) {
@@ -40,53 +42,82 @@ export class Labels {
   clear() {
     for (const t of this.tags.values()) t.el.remove();
     this.tags.clear();
+    for (const e of this.itemTags.values()) e.remove();
+    this.itemTags.clear();
     for (const e of this.emotes) e.el.remove();
     this.emotes = [];
+    for (const f of this.floats) f.el.remove();
+    this.floats = [];
   }
 
   emote(slot, id) {
     const text = EMOTES[id] ?? '…';
-    // replace existing emote for this slot
     for (const e of this.emotes) if (e.slot === slot) e.t = 99;
     const b = el('emote-bubble', this.root, esc(text));
     this.emotes.push({ slot, el: b, t: 0 });
   }
 
+  /** Floating text rising from a world point (e.g. "+3🪙"). */
+  float(x, y, html, cls = '') {
+    if (this.floats.length > 24) {
+      const f = this.floats.shift();
+      f.el.remove();
+    }
+    const e = el('float-text ' + cls, this.root, html);
+    this.floats.push({ el: e, x, y, t: 0 });
+  }
+
   /**
-   * @param {Map<number, any>} leaders slot -> rec (renderX, renderY, radius, hpPct, visible)
-   * @param {Array} zones zone render states from Zones
+   * @param {Map<number, any>} fish slot -> rec (renderX, renderY, radius, hpPct, o2Pct, downed, revivePct, visible)
+   * @param {Array} items item recs from ItemRenderer
    */
-  update(dt, leaders, zones) {
+  update(dt, fish, items, t) {
     if (!this.visible) return;
     const you = this.info.you();
-    // name tags
-    for (const [slot, rec] of leaders) {
+    for (const [slot, rec] of fish) {
       let tag = this.tags.get(slot);
       if (!tag) {
-        const e = el('tag' + (slot === you ? ' me' : ''), this.root, '<div class="tag-name"></div><div class="tag-hp"><i></i></div>');
-        tag = { el: e, nameEl: e.querySelector('.tag-name'), hpEl: e.querySelector('.tag-hp i'), key: '', hp: -1 };
+        const e = el('tag' + (slot === you ? ' me' : ''), this.root,
+          '<div class="tag-name"></div><div class="tag-bars"><div class="tag-hp"><i></i></div><div class="tag-o2"><i></i></div></div>' +
+          '<div class="sos hidden"><div class="sos-ring"></div><div class="sos-txt">🆘<b>REVIVE</b></div></div>');
+        tag = {
+          el: e, nameEl: e.querySelector('.tag-name'), hpEl: e.querySelector('.tag-hp i'), o2El: e.querySelector('.tag-o2 i'),
+          o2Wrap: e.querySelector('.tag-o2'), sos: e.querySelector('.sos'), ring: e.querySelector('.sos-ring'), key: '', hp: -1, o2: -1, rv: -1, downed: null,
+        };
         this.tags.set(slot, tag);
       }
       tag.seen = true;
-      const ally = this.info.isAlly(slot);
-      const name = this.info.nameOf(slot);
+      const name = slot === you ? 'You' : this.info.nameOf(slot);
       const color = this.info.colorOf(slot);
-      const key = name + '|' + ally + '|' + color;
+      const key = name + '|' + color + '|' + this.info.isBot(slot);
       if (key !== tag.key) {
         tag.key = key;
-        tag.nameEl.innerHTML = (ally ? '<span class="ally-mark">🤝</span>' : '') + esc(name);
+        tag.nameEl.innerHTML = (this.info.isBot(slot) ? '<span class="bot-mark">🤖</span>' : '') + esc(name);
         tag.nameEl.style.setProperty('--c', color);
-        tag.el.classList.toggle('ally', ally);
       }
       if (rec.hpPct !== tag.hp) {
         tag.hp = rec.hpPct;
         tag.hpEl.style.width = rec.hpPct + '%';
-        tag.hpEl.style.background = `hsl(${rec.hpPct * 1.2}, 80%, 55%)`;
+        tag.hpEl.style.background = `hsl(${rec.hpPct * 1.2}, 80%, 52%)`;
       }
-      const p = this.project(rec.renderX ?? rec.x, (rec.renderY ?? rec.y) + rec.radius * 1.3 + 1.6, 1);
-      tag.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
-      tag.el.style.display = p.on && rec.visible !== false ? '' : 'none';
-      rec._tagY = p.y;
+      if (rec.o2Pct !== tag.o2) {
+        tag.o2 = rec.o2Pct;
+        tag.o2El.style.width = rec.o2Pct + '%';
+        tag.o2Wrap.classList.toggle('low', rec.o2Pct < 25);
+      }
+      if (rec.downed !== tag.downed) {
+        tag.downed = rec.downed;
+        tag.sos.classList.toggle('hidden', !rec.downed);
+        tag.el.classList.toggle('is-down', rec.downed);
+      }
+      if (rec.downed && rec.revivePct !== tag.rv) {
+        tag.rv = rec.revivePct;
+        tag.ring.style.setProperty('--p', (rec.revivePct / 100).toFixed(3));
+        tag.sos.classList.toggle('reviving', rec.revivePct > 0);
+      }
+      const p = this.project(rec.renderX ?? rec.x, (rec.renderY ?? rec.y) + rec.radius * 1.3 + 1.4, 1);
+      tag.el.style.transform = tr(p, 'translate(-50%, -100%)');
+      tag.el.style.display = p.on && (rec.visible !== false || rec.downed) ? '' : 'none';
     }
     for (const [slot, tag] of this.tags) {
       if (!tag.seen) {
@@ -97,7 +128,7 @@ export class Labels {
     // emotes
     this.emotes = this.emotes.filter((e) => {
       e.t += dt;
-      const rec = leaders.get(e.slot);
+      const rec = fish.get(e.slot);
       if (e.t > 2.6 || !rec) {
         e.el.remove();
         return false;
@@ -105,34 +136,48 @@ export class Labels {
       const p = this.project(rec.renderX ?? rec.x, (rec.renderY ?? rec.y) + rec.radius * 1.3 + 4.2, 1);
       const pop = Math.min(1, e.t * 6);
       const fade = e.t > 2.2 ? 1 - (e.t - 2.2) / 0.4 : 1;
-      e.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%) scale(${(0.5 + pop * 0.5).toFixed(3)})`;
+      e.el.style.transform = tr(p, `translate(-50%, -100%) scale(${(0.5 + pop * 0.5).toFixed(3)})`);
       e.el.style.opacity = fade.toFixed(2);
       e.el.style.display = p.on ? '' : 'none';
       return true;
     });
-    // zones
-    if (zones) {
-      for (let i = 0; i < this.zoneEls.length; i++) {
-        const z = this.zoneEls[i];
-        const s = zones[i];
-        const p = this.project(z.def.x, z.def.y + z.def.radius + 1.2, -0.5);
-        z.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
-        z.el.style.display = p.on ? '' : 'none';
-        if (!s) continue;
-        const key = s.owner + '|' + s.contested + '|' + s.capturer + '|' + (s.progress > 0);
-        if (key !== z.key) {
-          z.key = key;
-          let txt = '';
-          if (s.contested) txt = '⚔️ Contested!';
-          else if (s.owner !== NEUTRAL) txt = esc(this.info.nameOf(s.owner));
-          else if (s.capturer !== NEUTRAL && s.progress > 0) txt = 'Capturing: ' + esc(this.info.nameOf(s.capturer));
-          else txt = 'Unclaimed';
-          z.owner.innerHTML = txt;
-          const c = s.owner !== NEUTRAL ? this.info.colorOf(s.owner) : s.capturer !== NEUTRAL && s.progress > 0 ? this.info.colorOf(s.capturer) : '#dff6ff';
-          z.owner.style.setProperty('--c', c);
-          z.el.classList.toggle('contested', !!s.contested);
-          z.el.classList.toggle('mine', s.owner === you);
-        }
+    // floats
+    this.floats = this.floats.filter((f) => {
+      f.t += dt;
+      if (f.t > 1.3) {
+        f.el.remove();
+        return false;
+      }
+      const p = this.project(f.x, f.y + f.t * 2.5, 2);
+      f.el.style.transform = tr(p, 'translate(-50%, -50%)');
+      f.el.style.opacity = (f.t > 0.9 ? 1 - (f.t - 0.9) / 0.4 : 1).toFixed(2);
+      f.el.style.display = p.on ? '' : 'none';
+      return true;
+    });
+    // item labels
+    const seen = new Set();
+    for (const it of items || []) {
+      seen.add(it.id);
+      let e = this.itemTags.get(it.id);
+      const key = it.key + '|' + it.level;
+      if (!e) {
+        e = el('item-tag', this.root);
+        this.itemTags.set(it.id, e);
+      }
+      if (e.dataset.k !== key) {
+        e.dataset.k = key;
+        const def = ITEMS[it.key] || { emoji: '?', name: it.key };
+        const stars = '★'.repeat(it.level) + '<span class="dim">' + '★'.repeat(Math.max(0, MAX_ITEM_LEVEL - it.level)) + '</span>';
+        e.innerHTML = `<span class="it-name">${def.emoji} ${esc(def.name)}</span><span class="it-stars">${stars}</span>`;
+      }
+      const p = this.project(it.x, it.top + 1.0, -3);
+      e.style.transform = tr(p, 'translate(-50%, -100%)');
+      e.style.display = p.on && this.showItems ? '' : 'none';
+    }
+    for (const [id, e] of this.itemTags) {
+      if (!seen.has(id)) {
+        e.remove();
+        this.itemTags.delete(id);
       }
     }
   }

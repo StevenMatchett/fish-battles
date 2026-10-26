@@ -204,6 +204,86 @@ const SFX = {
     tone({ type: 'triangle', f0: 523, dur: 0.12, vol: 0.18 });
     tone({ type: 'triangle', f0: 784, dur: 0.25, vol: 0.18, delay: 0.1 });
   },
+  hit() {
+    if (!throttle('hit', 70)) return;
+    tone({ type: 'triangle', f0: 420 + Math.random() * 120, f1: 180, dur: 0.06, vol: 0.08 });
+  },
+  splat(big = false) {
+    if (!throttle('splat', 60)) return;
+    noise({ dur: big ? 0.5 : 0.18, vol: big ? 0.35 : 0.18, freq: big ? 500 : 900, f1: 150, type: 'lowpass' });
+    tone({ type: 'sine', f0: big ? 220 : 340, f1: 70, dur: big ? 0.4 : 0.14, vol: big ? 0.3 : 0.14 });
+  },
+  squeak() {
+    if (!throttle('squeak', 140)) return;
+    const f = 1500 + Math.random() * 500;
+    tone({ type: 'sine', f0: f, f1: f * 1.25, dur: 0.06, vol: 0.05 });
+  },
+  sparkleClean() {
+    if (!throttle('clean', 120)) return;
+    tone({ type: 'sine', f0: 1320, dur: 0.1, vol: 0.1 });
+    tone({ type: 'sine', f0: 1760, dur: 0.16, vol: 0.08, delay: 0.06 });
+  },
+  revive() {
+    [523, 659, 784, 1047].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.18, vol: 0.18, delay: i * 0.08 }));
+  },
+  downed() {
+    tone({ type: 'triangle', f0: 660, f1: 220, dur: 0.5, vol: 0.2 });
+    tone({ type: 'sine', f0: 330, f1: 110, dur: 0.6, vol: 0.15, delay: 0.1 });
+  },
+  horn() {
+    tone({ type: 'sawtooth', f0: 196, dur: 0.5, vol: 0.14, q: 900 });
+    tone({ type: 'sawtooth', f0: 247, dur: 0.5, vol: 0.12, q: 900, delay: 0.02 });
+    tone({ type: 'sawtooth', f0: 294, dur: 0.8, vol: 0.14, q: 1100, delay: 0.45 });
+  },
+  roar() {
+    noise({ dur: 1.2, vol: 0.4, freq: 220, f1: 80, type: 'lowpass' });
+    tone({ type: 'sawtooth', f0: 70, f1: 45, dur: 1.2, vol: 0.3, q: 300 });
+    tone({ type: 'sawtooth', f0: 104, f1: 60, dur: 1.0, vol: 0.2, q: 400, delay: 0.1 });
+  },
+  vote() {
+    tone({ type: 'sine', f0: 700, f1: 1050, dur: 0.08, vol: 0.15 });
+  },
+  kaching() {
+    tone({ type: 'square', f0: 1568, dur: 0.08, vol: 0.08, q: 5000 });
+    tone({ type: 'square', f0: 2093, dur: 0.3, vol: 0.08, q: 5000, delay: 0.08 });
+    noise({ dur: 0.25, vol: 0.12, freq: 6000, type: 'highpass', delay: 0.06 });
+  },
+  coin() {
+    if (!throttle('coin', 90)) return;
+    tone({ type: 'square', f0: 1760, dur: 0.05, vol: 0.04, q: 5000 });
+    tone({ type: 'square', f0: 2349, dur: 0.08, vol: 0.04, q: 5000, delay: 0.05 });
+  },
+  o2beep() {
+    if (!throttle('o2', 900)) return;
+    tone({ type: 'sine', f0: 880, dur: 0.09, vol: 0.12 });
+    tone({ type: 'sine', f0: 880, dur: 0.09, vol: 0.12, delay: 0.15 });
+  },
+  gameover() {
+    [392, 349, 311, 262].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: i === 3 ? 0.9 : 0.3, vol: 0.2, delay: i * 0.32 }));
+  },
+  barrage() {
+    for (let i = 0; i < 5; i++) tone({ type: 'sine', f0: 400 + i * 90, f1: 900 + i * 120, dur: 0.07, vol: 0.12, delay: i * 0.035 });
+  },
+  puff() {
+    noise({ dur: 0.35, vol: 0.3, freq: 300, f1: 1400 });
+    tone({ type: 'sine', f0: 160, f1: 420, dur: 0.25, vol: 0.25 });
+  },
+  lance() {
+    noise({ dur: 0.3, vol: 0.25, freq: 800, f1: 4000 });
+    tone({ type: 'sawtooth', f0: 300, f1: 1200, dur: 0.2, vol: 0.08, q: 3000 });
+  },
+  nova() {
+    tone({ type: 'sawtooth', f0: 2400, f1: 120, dur: 0.4, vol: 0.12, q: 5000 });
+    noise({ dur: 0.35, vol: 0.2, freq: 3000, type: 'highpass' });
+  },
+  scrub() {
+    for (let i = 0; i < 6; i++) tone({ type: 'sine', f0: 1200 + Math.random() * 900, dur: 0.06, vol: 0.07, delay: i * 0.05 });
+    noise({ dur: 0.4, vol: 0.12, freq: 2500, f1: 6000 });
+  },
+  newItem() {
+    tone({ type: 'triangle', f0: 784, dur: 0.12, vol: 0.18 });
+    tone({ type: 'triangle', f0: 1175, dur: 0.3, vol: 0.18, delay: 0.1 });
+  },
   click() {
     tone({ type: 'sine', f0: 900, f1: 600, dur: 0.05, vol: 0.1 });
   },

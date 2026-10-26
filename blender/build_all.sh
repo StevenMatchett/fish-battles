@@ -5,7 +5,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="$HERE/../client/public/models"
 mkdir -p "$OUT"
 rm -f "$OUT"/*.glb "$OUT/manifest.json"
-for s in fish decor props; do
+for s in fish decor props enemies items; do
   echo "== $s.py"
   blender -b --factory-startup -P "$HERE/$s.py" -- "$OUT" 2>&1 | grep -E "^\[(export|FAIL)\]|Traceback|Error" || true
 done

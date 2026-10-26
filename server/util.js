@@ -3,8 +3,33 @@ import { randomBytes } from 'node:crypto';
 import { TANK, ROOM_CODE_LENGTH } from '../shared/constants.js';
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const rand = (a, b) => a + Math.random() * (b - a);
-export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// Seedable RNG (the headless sim test seeds it; the live server uses Math.random).
+let rng = Math.random;
+export const random = () => rng();
+/** mulberry32; pass null to restore Math.random. */
+export function seedRandom(seed) {
+  if (seed == null) { rng = Math.random; return; }
+  let a = seed >>> 0;
+  rng = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export const rand = (a, b) => a + rng() * (b - a);
+export const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+export const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
+/** Weighted pick from [[value, weight], ...]. */
+export function weighted(list) {
+  let total = 0;
+  for (const [, w] of list) total += w;
+  let r = rng() * total;
+  for (const [v, w] of list) if ((r -= w) < 0) return v;
+  return list.length ? list[list.length - 1][0] : undefined;
+}
 export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 export const round1 = (v) => Math.round(v * 10) / 10;
 
@@ -46,7 +71,7 @@ export function sanitizeName(raw, slot) {
 }
 
 /**
- * Uniform grid over the tank (with a margin for off-screen sharks). Rebuilt every
+ * Uniform grid over the tank (with a margin for enemies still entering). Rebuilt every
  * tick; query() returns candidates from overlapping cells (caller checks distance).
  */
 export class SpatialGrid {
