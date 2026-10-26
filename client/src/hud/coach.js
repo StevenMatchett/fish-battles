@@ -24,6 +24,25 @@ function nearest(list, p) {
   return best;
 }
 
+// Pointer targets stay locked until they disappear or something else is much closer, so the
+// arrow doesn't flick between targets every frame.
+const locks = new Map();
+function stickyNearest(key, list, p, filter) {
+  if (!p || !list || !list.length) {
+    locks.delete(key);
+    return null;
+  }
+  const pool = filter ? list.filter(filter) : list;
+  const best = nearest(pool, p);
+  if (!best) return null;
+  const prevId = locks.get(key);
+  const prev = prevId != null ? pool.find((e) => e.id === prevId) : null;
+  if (prev && Math.sqrt(d2(prev, p)) < Math.sqrt(d2(best, p)) * 1.6 + 6) return prev;
+  locks.set(key, best.id);
+  return best;
+}
+const inTank = (e) => Math.abs(e.x) < TANK.W / 2 && e.y > 0 && e.y < TANK.H;
+
 const myAbility = () => (CLASSES[state.players.get(state.you)?.cls ?? 0] || CLASSES[0]).ability;
 
 const STEPS = [
@@ -43,7 +62,7 @@ const STEPS = [
     },
     check: (ctx, s) => (ctx.me?.damage ?? 0) > s.dmg + 10 || (ctx.me?.kills ?? 0) > s.kills,
     pointer: (ctx) => {
-      const e = nearest(ctx.enemies, ctx.pos);
+      const e = stickyNearest('fight', ctx.enemies, ctx.pos, inTank);
       return e ? { x: e.x, y: e.y, offset: e.def.radius + 1, label: 'Get it!' } : null;
     },
   },
@@ -73,7 +92,7 @@ const STEPS = [
     },
     skipIf: (ctx, s) => s.noGrime > 30,
     pointer: (ctx) => {
-      const g = nearest(ctx.grime, ctx.pos);
+      const g = stickyNearest('grime', ctx.grime, ctx.pos);
       return g ? { x: g.x, y: g.y, offset: 2.5, label: 'Scrub me!' } : null;
     },
   },
@@ -294,7 +313,7 @@ export class Coach {
         if (!this.steps || this.step?.def.id !== 'vote') this.tip('shop', '🛒', 'Shop time! Vote for an item — the most votes wins. Your fish can still swim behind the shop.', { duration: 7000, kind: 'gold' });
         break;
       case 'eggAlarm':
-        this.tip('eggs', '🥚', 'Raiders are going for the EGGS! Swim to the nest and block them — enemies fight any fish that gets in their way.', { duration: 9000, kind: 'danger', pointer: { x: 0, y: 1.2, offset: 2.5, label: 'Protect the eggs!' } });
+        this.tip('eggs', '🥚', 'Raiders are going for the EGGS! Swim to the nest and block them — enemies fight any fish that gets in their way.', { duration: 9000, kind: 'danger' });
         break;
       case 'eggLost':
         this.tip('egglost', '💥', "An egg was destroyed! Lose them all and it's game over — keep raiders away from the nest.", { duration: 7000, kind: 'danger' });
@@ -365,7 +384,7 @@ export class Coach {
         if (tp.pointer) ptr = tp.pointer;
         else if (tp.track === 'surface' && ctx.pos) ptr = { x: ctx.pos.x, y: TANK.H - 1.5, offset: 0, label: 'Air!' };
         else if (tp.track === 'grime') {
-          const g = nearest(ctx.grime, ctx.pos);
+          const g = stickyNearest('grime', ctx.grime, ctx.pos);
           if (g) ptr = { x: g.x, y: g.y, offset: 2.5, label: 'Scrub!' };
         } else if (tp.track === 'boss' && ctx.boss) ptr = { x: ctx.boss.x, y: ctx.boss.y, offset: ctx.boss.def.radius + 1.5, label: 'BOSS' };
         else if (tp.track && typeof tp.track === 'object') {

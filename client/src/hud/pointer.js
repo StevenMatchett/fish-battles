@@ -1,9 +1,12 @@
 // Reusable world-target indicator: a bouncing arrow that points at a world position.
 // On screen it hovers above the target pointing down; off screen it clamps to the screen
-// edge and rotates toward the target. Label text is set with textContent.
+// edge and rotates toward the target. It glides between positions (never teleports), so a
+// target that switches sides doesn't fling the label across the screen. Label text is set
+// with textContent.
 import { h } from '../ui/dom.js';
 
 const ARROW_LEN = 34;
+const MAX_SPEED = 900; // px per second
 
 export class WorldPointer {
   /**
@@ -21,6 +24,8 @@ export class WorldPointer {
     this.target = null;
     this.text = null;
     this.labelSize = { w: 0, h: 0 };
+    this.cur = null; // smoothed {x, y, dx, dy}
+    this.lastT = 0;
     this.setColor(opts.color || '#ffd23f');
   }
 
@@ -38,6 +43,7 @@ export class WorldPointer {
     this.target = target;
     if (!target) {
       this.el.classList.add('hidden');
+      this.cur = null;
       return;
     }
     if (target.color) this.setColor(target.color);
@@ -63,7 +69,10 @@ export class WorldPointer {
     let x = p.x, y = p.y, dx = 0, dy = 1; // arrow direction (points toward target)
     const onScreen = p.x > 10 && p.x < W - 10 && p.y > 10 && p.y < H - 10;
     this.el.style.visibility = this.offscreenOnly && onScreen ? 'hidden' : '';
-    if (this.offscreenOnly && onScreen) return;
+    if (this.offscreenOnly && onScreen) {
+      this.cur = null;
+      return;
+    }
     if (onScreen) {
       // keep the arrow tip just above the target
       dx = 0;
@@ -87,6 +96,26 @@ export class WorldPointer {
         if (Math.abs(dx) > Math.abs(dy)) y = 240;
         else x = 260;
       }
+    }
+    // glide toward the new spot (snap on first show)
+    const dt = Math.min(0.1, Math.max(0, t - this.lastT));
+    this.lastT = t;
+    if (!this.cur) this.cur = { x, y, dx, dy };
+    else {
+      const k = 1 - Math.exp(-dt * 9);
+      const c = this.cur;
+      // ease in, but never faster than MAX_SPEED so the label stays readable while it moves
+      let mx = (x - c.x) * k, my = (y - c.y) * k;
+      const step = Math.hypot(mx, my), cap = MAX_SPEED * dt;
+      if (step > cap) { mx *= cap / step; my *= cap / step; }
+      c.x += mx;
+      c.y += my;
+      c.dx += (dx - c.dx) * k;
+      c.dy += (dy - c.dy) * k;
+      const m = Math.hypot(c.dx, c.dy) || 1;
+      c.dx /= m;
+      c.dy /= m;
+      ({ x, y, dx, dy } = c);
     }
     const bob = Math.sin(t * 7) * 5;
     x -= dx * (bob + 5);

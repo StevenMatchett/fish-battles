@@ -125,7 +125,7 @@ export class World {
     const minX = -TANK.W / 2 - 3 + this.halfW;
     const maxX = TANK.W / 2 + 3 - this.halfW;
     const minY = -6.5 + this.halfH; // low enough that the nest on the gravel clears the bottom HUD bar
-    const maxY = TANK.H + 2.5 - this.halfH;
+    const maxY = TANK.H + 10 - this.halfH; // high enough that a fish at the surface (and its air bar) clears the top HUD
     return [minX > maxX ? 0 : Math.max(minX, Math.min(maxX, x)), minY > maxY ? TANK.H / 2 : Math.max(minY, Math.min(maxY, y))];
   }
 
