@@ -1,4 +1,4 @@
-// Mouse + keyboard input -> 'input' messages and action callbacks.
+// Keyboard movement (WASD/arrows) + mouse aiming for abilities -> 'input' messages and action callbacks.
 const MOVE_KEYS = {
   KeyW: [0, 1], ArrowUp: [0, 1],
   KeyS: [0, -1], ArrowDown: [0, -1],
@@ -139,20 +139,9 @@ export class Input {
         ky += d[1];
       }
     }
-    if (kx || ky) {
-      const l = Math.hypot(kx, ky);
-      return { x: kx / l, y: ky / l, keys: true };
-    }
-    const me = this.opts.myPos();
-    if (!me || !this.mouse.has) return { x: 0, y: 0 };
-    const w = this.opts.screenToWorld(this.mouse.x, this.mouse.y);
-    const dx = w.x - me.x;
-    const dy = w.y - me.y;
-    const d = Math.hypot(dx, dy);
-    const dead = Math.max(0.8, (me.radius || 1) * 0.9);
-    if (d < dead) return { x: 0, y: 0 };
-    const mag = Math.min(1, (d - dead) / 5);
-    return { x: (dx / d) * mag, y: (dy / d) * mag };
+    if (!kx && !ky) return { x: 0, y: 0 };
+    const l = Math.hypot(kx, ky);
+    return { x: kx / l, y: ky / l, keys: true };
   }
 
   /** Call every frame while in game. */

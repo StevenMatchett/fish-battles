@@ -42,7 +42,7 @@ npm run bots -- ws://localhost:3000/ws 2 - 2   # 2 fake humans + 2 bots play a f
 
 | Input | Action |
 |---|---|
-| Mouse (or WASD / arrows) | Swim — you **attack automatically** |
+| W A S D / arrow keys | Swim — you **attack automatically** |
 | Left click / E | Your fish's special ability (aimed at the cursor, costs oxygen) |
 | Space / right click | Dash |
 | 1–5 | Vote in the shop between waves (B hides/shows it) |

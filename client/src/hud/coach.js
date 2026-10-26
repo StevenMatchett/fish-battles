@@ -28,9 +28,9 @@ const myAbility = () => (CLASSES[state.players.get(state.you)?.cls ?? 0] || CLAS
 
 const STEPS = [
   {
-    id: 'move', icon: '🖱️',
-    title: () => 'Move your mouse — your fish swims toward it',
-    sub: () => 'Or use WASD / arrow keys. Space = quick dash 💨',
+    id: 'move', icon: '⌨️',
+    title: () => 'Swim with W A S D (or the arrow keys)',
+    sub: () => 'Space = quick dash 💨',
     check: (ctx) => ctx.moved > 1.5,
   },
   {

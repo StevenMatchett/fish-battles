@@ -40,7 +40,7 @@ gravel, Y=TANK.H is the water surface). Camera follows your fish; minimap shows 
 
 ## Fish classes (players)
 Everyone **auto-attacks** the nearest enemy in range — no aiming needed. You steer
-(mouse = swim toward cursor; WASD also works), **Space** dashes, **Left click / E** fires
+with WASD / arrow keys, **Space** dashes, **Left click / E** fires
 your class **ability** toward the cursor (cooldown + oxygen cost).
 
 | Class | Role | Ability |

@@ -306,7 +306,7 @@ export function controlsHtml() {
   return `
   <div class="ctl-title">Controls</div>
   <ul class="ctl">
-    <li><kbd>🖱️ Mouse</kbd> your fish swims toward the cursor <span>(or</span> <kbd>WASD</kbd><span>)</span></li>
+    <li><kbd>W A S D</kbd> or <kbd>Arrow keys</kbd> swim</li>
     <li><b>Attacking is automatic</b> — just swim near enemies</li>
     <li><kbd>Left click</kbd> or <kbd>E</kbd> special ability (aimed at the mouse)</li>
     <li><kbd>Space</kbd> or <kbd>Right click</kbd> quick dash</li>

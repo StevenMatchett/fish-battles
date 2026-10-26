@@ -59,7 +59,7 @@ export class LobbyScreen {
           h('div.panel.lobby-help', {},
             h('div.ctl-title', {}, 'How to play (30 sec)'),
             h('ol.lh-list', {},
-              h('li', {}, '🖱️ Your fish ', h('b', {}, 'follows your mouse'), '. Attacks are automatic.'),
+              h('li', {}, '⌨️ Swim with ', h('b', {}, 'W A S D'), '. Attacks are automatic.'),
               h('li', {}, '✨ ', h('b', {}, 'Left click / E'), ' = special ability.'),
               h('li', {}, '🧽 Swim over ', h('b', {}, 'green grime'), ' to clean the water.'),
               h('li', {}, '🫧 Low on air? Swim to the ', h('b', {}, 'surface'), '.'),

@@ -107,7 +107,7 @@ export class JoinScreen {
           urlRoom ? null : h('div.join-or', {}, 'Got a room code?'),
           urlRoom ? null : h('div.join-code-row', {}, this.codeIn, this.joinBtn),
           this.err,
-          h('div.join-foot', {}, h('button.btn.ghost.small', { onclick: () => onHelp() }, '❓ How to play'), h('span', {}, '1–12 fish · best with a mouse 🖱️')),
+          h('div.join-foot', {}, h('button.btn.ghost.small', { onclick: () => onHelp() }, '❓ How to play'), h('span', {}, '1–12 fish · WASD to swim ⌨️ + mouse to aim 🖱️')),
         ),
       ),
     );
