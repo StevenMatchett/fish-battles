@@ -77,7 +77,21 @@ plus a boss every 5 waves (Big Bad Shark, Giant Octopus) and, later on, the Cat.
 Full design: [docs/DESIGN.md](docs/DESIGN.md). Wire protocol: [shared/protocol.js](shared/protocol.js).
 All tuning lives in [shared/constants.js](shared/constants.js).
 
-## Deploying to a small server
+## Deploying
+
+### Render (free) — auto-deploys from GitHub
+
+`render.yaml` is a Render Blueprint: one free Node web service built with
+`npm ci --include=dev && npm run build` and started with `npm start`. It deploys `main`
+automatically **only after the GitHub Actions CI checks pass** (`autoDeployTrigger: checksPass`).
+CI (`.github/workflows/ci.yml`) builds the client, runs a headless balance sim and plays a full
+game against a real server over WebSockets.
+
+One-time setup: Render dashboard → **New → Blueprint** → connect the GitHub repo → **Apply**.
+Free services sleep after ~15 min without visitors (the first visit takes ~30–60 s to wake) and
+highscores reset whenever the service restarts — open the link a minute before game day.
+
+### Your own small server
 
 One Node process, no database (highscores go to `data/highscores.json`, override with
 `DATA_DIR`). A 12-player room uses well under 1 % CPU and ~6 KB/s per player.

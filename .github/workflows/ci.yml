@@ -1,0 +1,47 @@
+# CI: build the client, run a headless balance sim, then play a full game against a real
+# server over WebSockets (bots + protocol checks). Render only deploys main after this passes
+# (render.yaml: autoDeployTrigger: checksPass).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build client
+        run: npm run build
+
+      - name: Balance sim (headless)
+        run: node server/sim-test.js --seeds 3 --quiet
+
+      - name: Full game over WebSockets (bots + protocol checks)
+        run: |
+          PORT=3210 TIME_SCALE=10 DATA_DIR="$RUNNER_TEMP/data" node server/index.js > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3210/health && break; sleep 0.5; done
+          MAX_RUNTIME_MS=240000 node server/bots.js ws://localhost:3210/ws 1 - 3
+          if grep -qiE "uncaught|exception|TypeError|ReferenceError" server.log; then
+            cat server.log
+            exit 1
+          fi
+
+      - name: Server log
+        if: failure()
+        run: cat server.log || true
