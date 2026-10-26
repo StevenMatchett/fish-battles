@@ -25,6 +25,7 @@ export class WorldPointer {
     this.text = null;
     this.labelSize = { w: 0, h: 0 };
     this.cur = null; // smoothed {x, y, dx, dy}
+    this.shown = false; // off-screen-only arrows: currently showing (hysteresis)
     this.lastT = 0;
     this.setColor(opts.color || '#ffd23f');
   }
@@ -68,12 +69,19 @@ export class WorldPointer {
     const L = 46, R = W - 46, T = 130, B = H - 140;
     let x = p.x, y = p.y, dx = 0, dy = 1; // arrow direction (points toward target)
     const onScreen = p.x > 10 && p.x < W - 10 && p.y > 10 && p.y < H - 10;
-    this.el.style.visibility = this.offscreenOnly && onScreen ? 'hidden' : '';
-    if (this.offscreenOnly && onScreen) {
-      this.cur = null;
-      return;
+    if (this.offscreenOnly) {
+      // "visible" = inside the area the HUD doesn't cover; hysteresis so a target sitting
+      // on the boundary doesn't make the arrow blink on and off
+      const m = this.shown ? 40 : 0;
+      const visible = p.x > L + m && p.x < R - m && p.y > T + m && p.y < B - m;
+      this.shown = !visible;
+      this.el.style.visibility = visible ? 'hidden' : '';
+      if (visible) {
+        this.cur = null;
+        return;
+      }
     }
-    if (onScreen) {
+    if (onScreen && !this.offscreenOnly) {
       // keep the arrow tip just above the target
       dx = 0;
       dy = 1;
@@ -123,7 +131,7 @@ export class WorldPointer {
     const ang = Math.atan2(dy, dx);
     this.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     this.arrow.style.transform = `rotate(${ang.toFixed(3)}rad)`;
-    this.el.classList.toggle('off', !onScreen);
+    this.el.classList.toggle('off', !onScreen || this.offscreenOnly);
     if (this.text) {
       if (!this.labelSize || !this.labelSize.w) this.labelSize = { w: this.labelEl.offsetWidth, h: this.labelEl.offsetHeight };
       const { w, h: lh } = this.labelSize;

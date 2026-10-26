@@ -785,6 +785,9 @@ function cameraTarget() {
       f.x += Math.max(-6, Math.min(6, (w.x - myRec.x) * 0.15));
       f.y += Math.max(-3, Math.min(3, (w.y - myRec.y) * 0.15));
     }
+    // in the lower part of the tank, look a bit lower so the egg nest isn't hidden behind
+    // the bottom HUD bar (fades out as you swim up)
+    f.y -= Math.max(0, Math.min(1, (28 - myRec.y) / 10)) * 4.5;
     return f;
   }
   if (myRec && myRec.downed) {
@@ -804,7 +807,7 @@ function updateOffscreen(t) {
     if (r.downed && r.slot !== state.you) want.set('d' + r.slot, { x: r.x, y: r.y, offset: 1.5, label: `🆘 ${playerName(r.slot)}`, color: '#ff4d6d' });
     else if (r.caught && r.slot !== state.you) want.set('n' + r.slot, { x: r.x, y: r.y, offset: 2.5, label: `🎣 Free ${playerName(r.slot)}!`, color: '#3ddc97' });
   }
-  if (world.eggs.eggs.some((e) => e.alive && e.targeted)) want.set('nest', { x: 0, y: EGGS.positions[0].y, offset: 2.5, label: '🥚 Eggs under attack!', color: '#ff9a3c' });
+  if (world.eggs.eggs.some((e) => e.underAttack)) want.set('nest', { x: 0, y: EGGS.positions[0].y, offset: 2.5, label: '🥚 Eggs under attack!', color: '#ff9a3c' });
   const boss = world.enemies.boss;
   if (boss) want.set('boss', { x: boss.x, y: boss.y, offset: boss.def.radius, label: `💀 ${boss.def.name}`, color: '#ff2a4a' });
   for (const [k, ptr] of offscreen) {

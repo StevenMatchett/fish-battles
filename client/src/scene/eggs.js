@@ -8,6 +8,7 @@ import { buildFish } from '../models.js';
 
 const Z = -1.2; // just behind the gameplay plane: fish and raiders draw in front of the eggs
 const LIFT = 0.45; // eggs sit on top of the nest, not in it
+const ALARM_HOLD = 3; // seconds an egg stays "under attack" after the last threat (raiders retarget constantly)
 const _c = new THREE.Color();
 const RED = new THREE.Color('#ff3b3b');
 
@@ -164,6 +165,8 @@ export class EggRenderer {
       e.alive = alive;
       e.hp = s.hpPct;
       e.targeted = alive && (s.flags & EGG_TARGETED) !== 0;
+      if (e.targeted || (alive && s.flags & EGG_HURT)) e.alarmUntil = t + ALARM_HOLD;
+      e.underAttack = alive && t < (e.alarmUntil || 0);
     }
     this.primed = true;
     for (const e of this.eggs) this.animate(e, dt, t);
@@ -213,7 +216,7 @@ export class EggRenderer {
     e.shellMat.emissive.set('#ff9a3c');
     if (e.flash > 0) e.shellMat.emissive.lerp(RED, e.flash);
     if (e.baby.tail) e.baby.tail.rotation.y = Math.sin(t * 3 + e.i) * 0.3;
-    e.glow.material.opacity = e.targeted ? 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t * 10)) : 0;
+    e.glow.material.opacity = e.underAttack ? 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t * 10)) : 0;
     e.bar.visible = e.hp < 99.5;
     if (e.bar.visible) {
       const f = Math.max(0.02, e.hp / 100);

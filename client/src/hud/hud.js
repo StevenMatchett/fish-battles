@@ -230,9 +230,9 @@ export class Hud {
       const e = eggs[i];
       const dead = e ? !e.alive : i >= alive;
       el.classList.toggle('dead', dead);
-      el.classList.toggle('hit', !!(e && e.alive && (e.targeted || e.flash > 0.2)));
+      el.classList.toggle('hit', !!(e && e.underAttack));
       el.textContent = dead ? '💥' : '🥚';
-      if (e && e.alive && e.targeted) attacked = true;
+      if (e && e.underAttack) attacked = true;
     });
     this.eggCount.textContent = attacked ? '⚠️ Eggs under attack!' : `${alive}/${total} eggs safe`;
     this.eggPill.classList.toggle('warn', attacked);
