@@ -1,9 +1,9 @@
 // External websocket test harness: N fake *human* clients join a room, the host adds
 // server buddy bots, starts, and everyone plays crudely + votes until game over.
 //
-//   node server/bots.js [url] [humans] [room|-] [serverBots]
-//   e.g. node server/bots.js ws://localhost:3210/ws 2          2 humans + 2 server bots
-//        node server/bots.js ws://localhost:3210/ws 3 ABCD     join an existing room
+//   node fish-battles/server/bots.js [url] [humans] [room|-] [serverBots]
+//   e.g. node fish-battles/server/bots.js ws://localhost:3210/fish-battles/ws 2          2 humans + 2 server bots
+//        node fish-battles/server/bots.js ws://localhost:3210/fish-battles/ws 3 ABCD     join an existing room
 //
 // The first client creates the room (unless one is given) and prints its code so a real
 // person can join with ?room=CODE. Extra coverage when humans >= 2: client #2 sends junk /
@@ -15,7 +15,7 @@ import WebSocket from 'ws';
 import { decodeSnapshot, MSG_SNAPSHOT, FISH_DOWNED } from '../shared/protocol.js';
 import { COLORS, HATS, CLASSES, EMOTES, TANK, MAX_PLAYERS, EGGS } from '../shared/constants.js';
 
-const URL_ = process.argv[2] || 'ws://localhost:3000/ws';
+const URL_ = process.argv[2] || 'ws://localhost:3000/fish-battles/ws';
 const HUMANS = Math.max(1, Math.min(MAX_PLAYERS, parseInt(process.argv[3], 10) || 1));
 const ROOM_ARG = process.argv[4] && process.argv[4] !== '-' ? process.argv[4].toUpperCase() : '';
 const SERVER_BOTS = process.argv[5] !== undefined ? Math.max(0, parseInt(process.argv[5], 10) || 0) : Math.max(0, 4 - HUMANS);

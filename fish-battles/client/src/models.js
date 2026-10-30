@@ -29,7 +29,7 @@ export async function loadModels() {
     return;
   }
   try {
-    const res = await withTimeout(fetch('/models/manifest.json', { cache: 'no-cache' }), 3000);
+    const res = await withTimeout(fetch(import.meta.env.BASE_URL + 'models/manifest.json', { cache: 'no-cache' }), 3000);
     if (res.ok && (res.headers.get('content-type') || '').includes('json')) manifest = await res.json();
     else if (res.ok) {
       const txt = await res.text();
@@ -49,7 +49,7 @@ export async function loadModels() {
     entries.map(async ([name, info]) => {
       if (!info || !info.file) return;
       try {
-        const gltf = await withTimeout(loader.loadAsync('/models/' + info.file), 15000);
+        const gltf = await withTimeout(loader.loadAsync(import.meta.env.BASE_URL + 'models/' + info.file), 15000);
         loaded.set(name, gltf.scene);
         modelStatus.loaded.push(name);
       } catch (err) {

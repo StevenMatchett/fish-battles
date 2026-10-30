@@ -12,28 +12,31 @@ Built for remote team game days: one link, no installs, buddy bots fill empty se
 Three.js client · Node + WebSockets server · Blender-generated low-poly models.
 (The original PvP version lives on the `pvp-version` branch.)
 
-## Quick start
+## Running it
+
+Fish Battles lives in this repo next to Thirty-One; one server (`server.js` at the repo root)
+hosts both. From the **repo root**:
 
 ```bash
 npm install
-npm run build      # build the client into dist/
-npm start          # game + websocket on http://localhost:3000 (PORT env to change)
+npm run build          # build both games
+npm start              # http://localhost:3000/fish-battles/ (PORT env to change)
 ```
 
 Open the page and hit **🎮 Play Solo** to play with 3 bot buddies (a coach teaches you as
-you go), or **Create Room** and share the invite link (`?room=CODE`) with coworkers. The
-host can add/remove bot buddies in the lobby.
+you go), or **Create Room** and share the invite link (`/fish-battles/?room=CODE`) with
+coworkers. The host can add/remove bot buddies in the lobby.
 
 ### Development
 
 ```bash
-npm run dev        # server (node --watch) on :3000 + vite on :5173 with /ws proxied
-npm run sim        # headless balance sim: 4 bots, several seeds, prints waves reached
-npm run bots -- ws://localhost:3000/ws 2 - 2   # 2 fake humans + 2 bots play a full game
+npm run dev:fish       # server (node --watch) on :3000 + vite on :5173/fish-battles/ with ws proxied
+npm run sim:fish       # headless balance sim: 4 bots, several seeds, prints waves reached
+npm run bots:fish -- ws://localhost:3000/fish-battles/ws 2 - 2   # 2 fake humans + 2 bots play a full game
 ```
 
 - `TIME_SCALE=1..10` speeds up the server simulation (for testing).
-- `http://localhost:5173/?mock=1` — client-only fake server; console helpers
+- `http://localhost:5173/fish-battles/?mock=1` — client-only fake server; console helpers
   `__mock.shop()`, `__mock.boss()`, `__mock.cat()`, `__mock.down()`, `__mock.gameover()`.
 
 ## How to play
@@ -79,43 +82,20 @@ All tuning lives in [shared/constants.js](shared/constants.js).
 
 ## Deploying
 
-### Render (free) — auto-deploys from GitHub
-
-`render.yaml` is a Render Blueprint: one free Node web service built with
-`npm ci --include=dev && npm run build` and started with `npm start`. It deploys `main`
-automatically **only after the GitHub Actions CI checks pass** (`autoDeployTrigger: checksPass`).
-CI (`.github/workflows/ci.yml`) builds the client, runs a headless balance sim and plays a full
-game against a real server over WebSockets.
-
-One-time setup: Render dashboard → **New → Blueprint** → connect the GitHub repo → **Apply**.
-Free services sleep after ~15 min without visitors (the first visit takes ~30–60 s to wake) and
-highscores reset whenever the service restarts — open the link a minute before game day.
-
-### Your own small server
-
-One Node process, no database (highscores go to `data/highscores.json`, override with
-`DATA_DIR`). A 12-player room uses well under 1 % CPU and ~6 KB/s per player.
-
-```bash
-docker build -t fish-battles .
-docker run -d -p 3000:3000 -v fishdata:/app/data --restart unless-stopped fish-battles
-```
-
-Or plain Node ≥ 20: `npm ci && npm run build && PORT=3000 npm start`.
-Put it behind HTTPS (e.g. Caddy: `your.domain { reverse_proxy localhost:3000 }`); the
-client uses `wss://` automatically. For a quick share from your own machine,
-`tailscale funnel 3000` works too. Health check: `GET /health`.
+See the [root README](../README.md): one Render service hosts every game. Highscores go to
+`data/highscores.json` (override with `DATA_DIR`). A 12-player room uses well under 1 % CPU
+and ~6 KB/s per player.
 
 ## 3D models (Blender)
 
 Generated from code in `blender/`, committed to `client/public/models/`. With Blender 4.5+
-on PATH: `npm run models` then `python3 blender/check_models.py`. The client falls back to
+on PATH: `npm run models:fish` (from the repo root). The client falls back to
 procedural geometry for any missing model.
 
 ## Layout
 
 ```
-server/   index.js (http+ws), room.js, game.js (sim), waves.js, shop.js, botbrain.js,
+server/   app.js (rooms + ws, mounted by the root server.js), room.js, game.js (sim), waves.js, shop.js, botbrain.js,
           highscores.js, sim-test.js, bots.js
 shared/   constants.js (all tuning), protocol.js (messages + binary snapshots)
 client/   index.html, src/ (scene/, hud/, ui/, net, input, audio, mock), public/models/

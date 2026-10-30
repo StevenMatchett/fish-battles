@@ -1,0 +1,31 @@
+{
+  "name": "game-night",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser party games for remote game nights, served from one Node process: Fish Battles (co-op tank defense) and Thirty-One (bar-room card game).",
+  "scripts": {
+    "build": "vite build --config fish-battles/vite.config.js && vite build --config thirty-one/vite.config.js",
+    "start": "node server.js",
+    "dev:fish": "concurrently -k -n server,client -c cyan,magenta \"node --watch server.js\" \"vite --config fish-battles/vite.config.js\"",
+    "dev:31": "concurrently -k -n server,client -c cyan,magenta \"node --watch server.js\" \"vite --config thirty-one/vite.config.js\"",
+    "test": "npm run sim:fish -- --seeds 1 --quiet && npm run sim:31 -- --seeds 1 --quiet",
+    "sim:fish": "node fish-battles/server/sim-test.js",
+    "sim:31": "node thirty-one/server/sim-test.js",
+    "bots:fish": "node fish-battles/server/bots.js",
+    "bots:31": "node thirty-one/server/bots.js",
+    "models:fish": "bash fish-battles/blender/build_all.sh && python3 fish-battles/blender/check_models.py",
+    "models:31": "bash thirty-one/blender/build_all.sh && python3 thirty-one/blender/check_models.py"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "three": "^0.186.1",
+    "ws": "^8.22.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.6",
+    "vite": "^8.3.5"
+  }
+}

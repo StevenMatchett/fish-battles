@@ -15,7 +15,7 @@ class Connection {
 
   url() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    return `${proto}://${location.host}/ws`;
+    return `${proto}://${location.host}${import.meta.env.BASE_URL}ws`;
   }
 
   connect() {

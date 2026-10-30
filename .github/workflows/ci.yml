@@ -1,6 +1,6 @@
-# CI: build the client, run a headless balance sim, then play a full game against a real
-# server over WebSockets (bots + protocol checks). Render only deploys main after this passes
-# (render.yaml: autoDeployTrigger: checksPass).
+# CI for every game: build both clients, run each game's headless sim, then play full games
+# against the real combined server (server.js) over WebSockets. Render only deploys main after
+# this passes (render.yaml: autoDeployTrigger: checksPass).
 name: CI
 
 on:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
 
@@ -26,17 +26,33 @@ jobs:
 
       - run: npm ci
 
-      - name: Build client
+      - name: Build clients
         run: npm run build
 
-      - name: Balance sim (headless)
-        run: node server/sim-test.js --seeds 3 --quiet
+      - name: "Fish Battles: balance sim (headless)"
+        run: node fish-battles/server/sim-test.js --seeds 3 --quiet
 
-      - name: Full game over WebSockets (bots + protocol checks)
+      - name: "Thirty-One: rules sim (headless, every table size)"
+        run: node thirty-one/server/sim-test.js --seeds 1 --quiet
+
+      - name: Start the combined server
         run: |
-          PORT=3210 TIME_SCALE=10 DATA_DIR="$RUNNER_TEMP/data" node server/index.js > server.log 2>&1 &
+          PORT=3210 TIME_SCALE=10 DATA_DIR="$RUNNER_TEMP/data" node server.js > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3210/health && break; sleep 0.5; done
-          MAX_RUNTIME_MS=240000 node server/bots.js ws://localhost:3210/ws 1 - 3
+          for p in / /fish-battles/ /thirty-one/ /fish-battles/models/manifest.json /thirty-one/models/manifest.json; do
+            curl -sf -o /dev/null "http://localhost:3210$p" || { echo "GET $p failed"; exit 1; }
+          done
+
+      - name: "Fish Battles: full game over WebSockets"
+        run: MAX_RUNTIME_MS=240000 node fish-battles/server/bots.js ws://localhost:3210/fish-battles/ws 1 - 3
+
+      - name: "Thirty-One: full games over WebSockets"
+        run: |
+          MAX_RUNTIME_MS=240000 node thirty-one/server/bots.js ws://localhost:3210/thirty-one/ws 3 2 1
+          MAX_RUNTIME_MS=240000 node thirty-one/server/bots.js ws://localhost:3210/thirty-one/ws 1 9 1
+
+      - name: Check the server log
+        run: |
           if grep -qiE "uncaught|exception|TypeError|ReferenceError" server.log; then
             cat server.log
             exit 1

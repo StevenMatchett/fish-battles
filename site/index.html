@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Game Night</title>
+    <meta name="description" content="Browser party games for remote game nights. One link, no installs, up to 12 players." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body {
+        font-family: 'Nunito', ui-rounded, system-ui, sans-serif; color: #fff6e6;
+        background: radial-gradient(ellipse at 20% 0%, #26507a 0%, transparent 55%), radial-gradient(ellipse at 80% 100%, #5a2a1c 0%, transparent 55%), #15121c;
+        display: flex; flex-direction: column; align-items: center; padding: 6vh 20px 40px;
+      }
+      h1 { font-family: 'Fredoka', ui-rounded, sans-serif; font-size: clamp(42px, 7vw, 76px); margin: 0; line-height: 1; letter-spacing: 0.01em; text-shadow: 0 5px 0 rgba(0, 0, 0, 0.35); }
+      h1 span { color: #ffd23f; }
+      .tag { font-family: 'Fredoka', ui-rounded, sans-serif; font-size: 20px; opacity: 0.85; margin: 12px 0 34px; text-align: center; }
+      .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 26px; width: min(1100px, 100%); }
+      a.game {
+        display: flex; flex-direction: column; text-decoration: none; color: inherit; border-radius: 26px; overflow: hidden;
+        background: rgba(255, 255, 255, 0.06); border: 3px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45); transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+      }
+      a.game:hover, a.game:focus-visible { transform: translateY(-4px) rotate(-0.4deg); border-color: var(--c); box-shadow: 0 22px 50px rgba(0, 0, 0, 0.5), 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent); outline: none; }
+      .shot { aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; }
+      .info { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 6px; }
+      .name { font-family: 'Fredoka', ui-rounded, sans-serif; font-weight: 700; font-size: 34px; color: var(--c); line-height: 1; }
+      .blurb { font-size: 16px; line-height: 1.4; opacity: 0.9; }
+      .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+      .meta span { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+      .play {
+        align-self: flex-start; margin-top: 12px; font-family: 'Fredoka', ui-rounded, sans-serif; font-weight: 700; font-size: 20px;
+        padding: 8px 22px; border-radius: 16px; background: var(--c); color: #1b1220; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+      }
+      footer { margin-top: 36px; opacity: 0.6; font-size: 14px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <h1>🎲 Game <span>Night</span></h1>
+    <div class="tag">Party games for remote hangouts — one link, no installs, up to 12 players.</div>
+    <main class="games">
+      <a class="game" href="/fish-battles/" style="--c: #5fe0ff">
+        <div class="shot" style="background-image: url('/fish-battles.jpg')"></div>
+        <div class="info">
+          <div class="name">🐟 Fish Battles</div>
+          <div class="blurb">Co-op tank defense. Everyone's a fish guarding the nest of eggs — fight off 10 waves of invaders, clean the water, rescue friends from nets and vote on upgrades.</div>
+          <div class="meta"><span>1–12 players</span><span>co-op</span><span>WASD + mouse</span><span>10 waves</span></div>
+          <div class="play">Play →</div>
+        </div>
+      </a>
+      <a class="game" href="/thirty-one/" style="--c: #ff7aa5">
+        <div class="shot" style="background-image: url('/thirty-one.jpg')"></div>
+        <div class="info">
+          <div class="name">🃏 Thirty-One</div>
+          <div class="blurb">The classic card game at a cartoon bar table. Draw, discard, knock — get as close to 31 as you can and don't be the lowest. Dress up as a person or an animal first.</div>
+          <div class="meta"><span>2–12 players</span><span>card game</span><span>3 lives</span><span>bots welcome</span></div>
+          <div class="play">Play →</div>
+        </div>
+      </a>
+    </main>
+    <footer>Playing solo? Both games fill empty seats with bots.</footer>
+  </body>
+</html>

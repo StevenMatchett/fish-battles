@@ -1,8 +1,12 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
+// Served by the repo's root server.js under /fish-battles/ (ws at /fish-battles/ws).
+const base = '/fish-battles/';
+
 export default defineConfig({
-  root: 'client',
+  base,
+  root: fileURLToPath(new URL('./client', import.meta.url)),
   publicDir: 'public',
   resolve: {
     alias: { '@shared': fileURLToPath(new URL('./shared', import.meta.url)) },
@@ -11,7 +15,7 @@ export default defineConfig({
     port: 5173,
     host: true,
     fs: { allow: ['..'] },
-    proxy: { '/ws': { target: 'ws://localhost:3000', ws: true } },
+    proxy: { [base + 'ws']: { target: 'ws://localhost:3000', ws: true } },
   },
-  build: { outDir: '../dist', emptyOutDir: true, chunkSizeWarningLimit: 1000 },
+  build: { outDir: fileURLToPath(new URL('./dist', import.meta.url)), emptyOutDir: true, chunkSizeWarningLimit: 1000 },
 });

@@ -1,12 +1,12 @@
 // Fake human players over real WebSockets: the first creates a table, the rest join with the
 // code, the host adds server bots and deals; everyone plays (random legal moves) until game
 // over. Exits non-zero on protocol problems. Also exercises reconnect-by-token.
-// Usage: node server/bots.js [ws://localhost:3000/ws] [humans=2] [serverBots=2] [lives=1]
+// Usage: node thirty-one/server/bots.js [ws://localhost:3000/thirty-one/ws] [humans=2] [serverBots=2] [lives=1]
 import { WebSocket } from 'ws';
 import { randomAvatar } from '../shared/avatar.js';
 import { evaluate } from '../shared/cards.js';
 
-const URL = process.argv[2] || 'ws://localhost:3000/ws';
+const URL = process.argv[2] || 'ws://localhost:3000/thirty-one/ws';
 const HUMANS = Number(process.argv[3] || 2);
 const SERVER_BOTS = Number(process.argv[4] || 2);
 const LIVES = Number(process.argv[5] || 1);

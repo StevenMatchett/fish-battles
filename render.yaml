@@ -1,6 +1,6 @@
-# Render Blueprint: one free Node web service. Deploys main automatically, but only after
-# the GitHub Actions CI checks pass. The game keeps rooms in memory, so it must stay a
-# single instance (the free plan is).
+# Render Blueprint: one free Node web service hosting every game (server.js: / home page,
+# /fish-battles/, /thirty-one/). Deploys main automatically, but only after the GitHub
+# Actions CI checks pass. Games keep rooms in memory, so it must stay a single instance.
 services:
   - type: web
     name: fish-battles

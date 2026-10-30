@@ -12,7 +12,7 @@ function withTimeout(p, ms) {
 export async function loadModels(onProgress = () => {}) {
   let files = [];
   try {
-    const res = await withTimeout(fetch('/models/manifest.json', { cache: 'no-cache' }), 5000);
+    const res = await withTimeout(fetch(import.meta.env.BASE_URL + 'models/manifest.json', { cache: 'no-cache' }), 5000);
     if (res.ok) files = (await res.json()).files || [];
   } catch (err) {
     console.warn('[models] no manifest', err);
@@ -22,7 +22,7 @@ export async function loadModels(onProgress = () => {}) {
   let done = 0;
   await Promise.all(files.map(async (f) => {
     try {
-      const gltf = await withTimeout(loader.loadAsync('/models/' + f), 60000);
+      const gltf = await withTimeout(loader.loadAsync(import.meta.env.BASE_URL + 'models/' + f), 60000);
       for (const child of [...gltf.scene.children]) registry.set(child.name, child);
       modelStatus.loaded++;
     } catch (err) {
