@@ -1,0 +1,118 @@
+// In-game HUD: hand / pot bar, whose turn (with timer), your best total, the action buttons,
+// a feed of what happened, emotes, and big center banners.
+import { EMOTES } from '@shared/constants.js';
+import { evaluate, SUITS, SUIT_NAMES, isRed, fmtScore } from '@shared/cards.js';
+import { h, esc } from './dom.js';
+import { state, playerName, myTurn } from '../state.js';
+
+export const EMOTE_KEYS = ['z', 'x', 'c', 'v', 'b', 'n', 'm', ','];
+
+export class Hud {
+  constructor(root, a) {
+    this.a = a;
+    this.info = h('div.hud-info');
+    this.status = h('div.hud-status');
+    this.timer = h('div.hud-timer', {}, h('div.hud-timer-fill'));
+    this.top = h('div.hud-top', {}, this.info, this.status, this.timer);
+    this.total = h('div.hud-total');
+    this.hint = h('div.hud-hint');
+    this.knockBtn = h('button.btn.knock', { onclick: () => a.onKnock(), title: 'Knock instead of drawing (K)' }, '👊 Knock');
+    this.deckBtn = h('button.btn.secondary', { onclick: () => a.onDraw('stock'), title: 'Draw from the deck (D)' }, '🂠 Draw from deck');
+    this.takeBtn = h('button.btn.secondary', { onclick: () => a.onDraw('discard'), title: 'Take the face-up card (F)' }, '⤴ Take discard');
+    this.actions = h('div.hud-actions', {}, this.deckBtn, this.takeBtn, this.knockBtn);
+    this.dock = h('div.hud-dock', {}, this.total, this.hint, this.actions);
+    this.feedEl = h('div.hud-feed');
+    this.emotes = h('div.hud-emotes', {}, ...EMOTES.map((e, i) => h('button.emote-btn', { title: `Emote (${EMOTE_KEYS[i].toUpperCase()})`, onclick: () => a.onEmote(i) }, e)));
+    this.lookHint = h('div.look-hint', {}, '🖱️ hold & drag to look around');
+    this.corner = h('div.hud-corner', {},
+      h('button.icon-btn', { onclick: a.onHelp, title: 'How to play (H)' }, '❓'),
+      h('button.icon-btn', { onclick: a.onLeave, title: 'Leave the table' }, '🚪'));
+    this.spect = h('div.hud-spect.hidden', {}, '🍺 You\'re at the bar — you\'ll be dealt in next game.');
+    this.bannerEl = h('div.banner.hidden');
+    this.el = h('div.hud', {}, this.top, this.dock, this.feedEl, this.emotes, this.corner, this.spect, this.bannerEl, this.lookHint);
+    root.appendChild(this.el);
+    this.feedItems = [];
+  }
+
+  show(v) {
+    this.el.classList.toggle('hidden', !v);
+  }
+
+  setHint(text) {
+    this.hint.textContent = text || '';
+    this.hint.classList.toggle('hidden', !text);
+  }
+
+  render(preview) {
+    const t = state.table;
+    if (!t) return;
+    const seat = t.seats.find((s) => s.slot === state.you);
+    this.spect.classList.toggle('hidden', !!seat || t.phase === 'over');
+    const alive = t.seats.filter((s) => !s.out && !s.left).length;
+    this.info.innerHTML = `Hand <b>${t.hand}</b><span class="sep">·</span>${alive} still in<span class="sep">·</span>🂠 ${t.stock} in the deck<span class="sep">·</span>${t.decks} deck${t.decks > 1 ? 's' : ''}`;
+    let status = '';
+    const mine = myTurn();
+    if (t.phase === 'deal') status = `🃏 ${esc(playerName(t.dealer))} is dealing…`;
+    else if (t.phase === 'turn') {
+      const who = mine ? '<b class="you">Your turn!</b>' : `${esc(playerName(t.turn))} is ${t.step === 'draw' ? 'thinking' : 'picking a card to throw'}…`;
+      const kn = t.knocker >= 0 ? ` <span class="knocked">👊 ${t.knocker === state.you ? 'You' : esc(playerName(t.knocker))} knocked — last draws!</span>` : '';
+      status = who + kn;
+    } else if (t.phase === 'showdown' && t.result) {
+      const r = t.result;
+      const names = r.losers.map((s) => (s === state.you ? 'You' : esc(playerName(s)))).join(' & ');
+      if (r.reason === '31') status = `🎯 ${r.blitz.map((s) => (s === state.you ? 'You' : esc(playerName(s)))).join(' & ')} hit 31 — everyone else loses a life!`;
+      else status = `💔 Lowest hand: ${names} ${r.losers.length === 1 && r.losers[0] !== state.you ? 'loses' : 'lose'} ${r.knocker >= 0 && r.losers.includes(r.knocker) ? (r.losers.length > 1 ? 'lives (the knocker loses 2!)' : '2 lives (knocked and lost!)') : 'a life'}`;
+    } else if (t.phase === 'over') status = '🏁 Game over!';
+    this.status.innerHTML = status;
+    this.timer.classList.toggle('hidden', t.phase !== 'turn');
+    this.timer.classList.toggle('mine', mine);
+    const hand = t.you?.hand;
+    if (hand && hand.length) {
+      const three = hand.length > 3 ? null : evaluate(hand, t.trips);
+      let html;
+      if (three) html = `Your hand: <b>${fmtScore(three.total)}</b> ${three.trips ? '<span class="trips">three of a kind</span>' : `<span class="${isRed(three.suit) ? 'red' : 'blk'}">${SUITS[three.suit]}</span>`}`;
+      else if (preview) html = `Throw that one → <b>${fmtScore(preview.total)}</b> ${preview.trips ? '<span class="trips">trips</span>' : `<span class="${isRed(preview.suit) ? 'red' : 'blk'}">${SUITS[preview.suit]}</span>`}`;
+      else html = 'Pick a card to throw away';
+      this.total.innerHTML = html;
+      this.total.title = three && !three.trips ? `Best suit: ${SUIT_NAMES[three.suit]}` : '';
+      this.total.classList.remove('hidden');
+    } else this.total.classList.add('hidden');
+    const drawing = mine && t.step === 'draw';
+    this.knockBtn.classList.toggle('hidden', !drawing || t.knocker >= 0);
+    this.deckBtn.classList.toggle('hidden', !drawing);
+    this.takeBtn.classList.toggle('hidden', !drawing || t.discard == null);
+    this.dock.classList.toggle('mine', mine);
+  }
+
+  lookedAround() {
+    this.lookHint.classList.add('gone');
+  }
+
+  tick() {
+    const t = state.table;
+    if (!t || t.phase !== 'turn') return;
+    const left = Math.max(0, t.turnLeft - (performance.now() - state.tableAt) / 1000);
+    const frac = t.turnMax ? left / t.turnMax : 0;
+    this.timer.firstChild.style.transform = `scaleX(${frac.toFixed(3)})`;
+    this.timer.classList.toggle('low', frac < 0.3);
+    return left;
+  }
+
+  feed(html) {
+    const e = h('div.feed-item', { html });
+    this.feedEl.prepend(e);
+    this.feedItems.unshift(e);
+    while (this.feedItems.length > 6) this.feedItems.pop().remove();
+    setTimeout(() => e.classList.add('old'), 9000);
+  }
+
+  banner(html, cls = '', dur = 1.8) {
+    const b = this.bannerEl;
+    b.innerHTML = html;
+    b.className = 'banner ' + cls;
+    void b.offsetWidth;
+    b.classList.add('show');
+    clearTimeout(this._bt);
+    this._bt = setTimeout(() => b.classList.add('hidden'), dur * 1000);
+  }
+}

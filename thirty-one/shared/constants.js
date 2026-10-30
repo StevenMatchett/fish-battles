@@ -1,0 +1,38 @@
+// Game tuning shared by server and client. Thirty-One with lives: everyone has 3 cards, one
+// card lies face up on the discard pile next to the deck. On your turn draw (deck or discard)
+// and throw one away, or knock instead; after a knock everyone else gets one more draw. The
+// lowest hand loses a life (a knocker who's lowest loses 2); holding 31 costs everyone else a
+// life on the spot. Three of a kind counts 30½ (or 30, house rule). At 0 lives you're "on the
+// county" — the next loss puts you out (so with 3 lives, the 4th loss). Last one standing wins.
+
+export const MAX_PLAYERS = 12;
+export const ROOM_CODE_LENGTH = 4;
+export const NAME_MAX = 16;
+
+export const HAND_SIZE = 3;
+export const KNOCKER_PENALTY = 2; // lives lost by a knocker caught with the lowest hand
+
+export const TURN_TIME = 30; // seconds a connected human gets before their turn is auto-played
+export const AWAY_TURN_TIME = 5; // disconnected humans are auto-played after this
+export const BOT_THINK = [1.0, 2.4]; // bot "thinking" delay range per action
+export const DEAL_TIME = 2.6; // dealing animation before the first turn
+export const SHOWDOWN_TIME = 8.5; // hands stay revealed this long before the next deal
+export const COUNTDOWN = 3;
+
+/** Host options. decks 0 = auto. */
+export const OPTIONS = {
+  lives: [3, 1, 2, 5],
+  decks: [0, 1, 2, 3],
+  trips: [30.5, 30],
+};
+export const DEFAULT_OPTIONS = { lives: 3, decks: 0, trips: 30.5 };
+/** Decks used when the host leaves it on Auto: one deck seats six comfortably. */
+export const autoDecks = (players) => (players <= 6 ? 1 : 2);
+
+export const EMOTES = ['👋', '😂', '😎', '😱', '🤔', '👏', '😤', '🍀'];
+export const EMOTE_COOLDOWN = 1.2;
+
+export const BOT_NAMES = [
+  'Lucky Lou', 'Card Shark', 'Ace Ventura', 'Queenie', 'Jack Pot', 'Stack Attack', 'Big Blind',
+  'Minnie Bluff', 'Doc Holiday', 'Kitty Kards', 'Royal Flush', 'Shuffles', 'Dealer Dan', 'Penny Ante',
+];

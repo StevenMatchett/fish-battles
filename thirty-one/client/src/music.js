@@ -1,0 +1,300 @@
+// Background music: a mellow lounge-jazz trio synthesized live with WebAudio (no files).
+// Electric piano comping rootless 9th/13th chords, a walking upright bass, brushes on the
+// snare and a soft ride, the odd lazy melody line, vinyl crackle, all through a room reverb.
+// A look-ahead scheduler queues notes ~0.5 s ahead so timing stays steady.
+import { audioCtx, musicOut, onAudioUnlocked, getVolume } from './audio.js';
+import { prefs, emit } from './state.js';
+
+// Chord qualities: rootless piano voicings (semitones above the root) + bass chord tones.
+const Q = {
+  maj9: { v: [4, 7, 11, 14], bass: [0, 7, 4, 9] },
+  m9: { v: [3, 7, 10, 14], bass: [0, 7, 3, 10] },
+  dom13: { v: [4, 10, 14, 21], bass: [0, 7, 4, 10] },
+  m7b5: { v: [3, 6, 10, 13], bass: [0, 6, 3, 10] },
+  dom7b9: { v: [4, 10, 13, 19], bass: [0, 7, 4, 10] },
+  six9: { v: [4, 9, 14, 19], bass: [0, 7, 4, 9] },
+};
+// MIDI note names for roots (octave 2 for the bass).
+const N = { C: 36, Db: 37, D: 38, Eb: 39, E: 40, F: 41, Gb: 42, G: 43, Ab: 44, A: 45, Bb: 46, B: 47 };
+const ch = (root, q) => ({ root: N[root], q: Q[q] });
+
+export const SONGS = [
+  { name: 'Felt & Smoke', bpm: 74, chords: [ch('G', 'm9'), ch('C', 'dom13'), ch('F', 'maj9'), ch('D', 'm9')] },
+  { name: 'Last Call', bpm: 68, chords: [ch('C', 'm9'), ch('F', 'dom13'), ch('Bb', 'maj9'), ch('Eb', 'maj9'), ch('A', 'm7b5'), ch('D', 'dom7b9'), ch('G', 'm9'), ch('G', 'm9')] },
+  { name: 'Neon Rain', bpm: 80, chords: [ch('Eb', 'maj9'), ch('C', 'm9'), ch('F', 'm9'), ch('Bb', 'dom13')] },
+  { name: 'Shuffle Up', bpm: 86, chords: [ch('A', 'six9'), ch('Gb', 'm9'), ch('B', 'm9'), ch('E', 'dom13')] },
+  { name: 'Velvet Booth', bpm: 64, chords: [ch('D', 'maj9'), ch('B', 'm9'), ch('E', 'm9'), ch('A', 'dom13'), ch('Gb', 'm9'), ch('B', 'dom7b9'), ch('E', 'm9'), ch('A', 'dom13')] },
+];
+const BARS_PER_SONG = 48; // then drift to the next tune
+const LOOKAHEAD = 0.6;
+
+let ctx = null;
+let out = null; // music bus input (dry + reverb)
+let verb = null;
+let songIdx = prefs.get('song', Math.floor(Math.random() * SONGS.length)) % SONGS.length;
+let beat = 0; // beats scheduled in the current song
+let nextTime = 0;
+let timer = null;
+let playing = false;
+let noiseBuf = null;
+let tremolo = null;
+
+const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function impulse(sec = 2.6) {
+  const len = Math.floor(ctx.sampleRate * sec);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+  }
+  return buf;
+}
+
+function setup() {
+  ctx = audioCtx();
+  const bus = musicOut();
+  if (!ctx || !bus) return false;
+  out = ctx.createGain();
+  out.gain.value = 0.8;
+  // gentle warmth: roll off the top end like an old bar speaker
+  const tone = ctx.createBiquadFilter();
+  tone.type = 'lowpass';
+  tone.frequency.value = 5200;
+  out.connect(tone).connect(bus);
+  verb = ctx.createConvolver();
+  verb.buffer = impulse();
+  const wet = ctx.createGain();
+  wet.gain.value = 0.32;
+  verb.connect(wet).connect(tone);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // shared tremolo for the electric piano
+  tremolo = ctx.createGain();
+  tremolo.gain.value = 0.85;
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 4.2;
+  const depth = ctx.createGain();
+  depth.gain.value = 0.15;
+  lfo.connect(depth).connect(tremolo.gain);
+  lfo.start();
+  tremolo.connect(out);
+  tremolo.connect(verb);
+  crackle();
+  return true;
+}
+
+function send(node, wet = 0.5) {
+  node.connect(out);
+  if (wet > 0) {
+    const w = ctx.createGain();
+    w.gain.value = wet;
+    node.connect(w).connect(verb);
+  }
+}
+
+// ---------------------------------------------------------------- instruments
+/** Electric piano note (sine body + a soft bell partial that fades fast). */
+function epiano(midi, t, dur, vel = 0.5) {
+  const f = mtof(midi);
+  const g = ctx.createGain();
+  const peak = 0.075 * vel;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(peak * 0.45, t + 0.35);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.9);
+  const o1 = ctx.createOscillator();
+  o1.type = 'sine';
+  o1.frequency.value = f;
+  const o2 = ctx.createOscillator();
+  o2.type = 'triangle';
+  o2.frequency.value = f * 2.001;
+  const g2 = ctx.createGain();
+  g2.gain.setValueAtTime(0.35, t);
+  g2.gain.exponentialRampToValueAtTime(0.02, t + 0.25);
+  const bell = ctx.createOscillator();
+  bell.type = 'sine';
+  bell.frequency.value = f * 7.02;
+  const gb = ctx.createGain();
+  gb.gain.setValueAtTime(0.06 * vel, t);
+  gb.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  o1.connect(g);
+  o2.connect(g2).connect(g);
+  bell.connect(gb).connect(g);
+  g.connect(tremolo);
+  const end = t + dur + 1;
+  for (const o of [o1, o2, bell]) {
+    o.start(t);
+    o.stop(end);
+  }
+}
+
+/** Upright bass pluck. */
+function bass(midi, t, dur) {
+  const f = mtof(midi);
+  const o = ctx.createOscillator();
+  o.type = 'triangle';
+  o.frequency.value = f;
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.value = f;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(900, t);
+  lp.frequency.exponentialRampToValueAtTime(260, t + 0.25);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.22, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.09, t + 0.18);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.95);
+  o.connect(lp);
+  sub.connect(lp);
+  lp.connect(g);
+  send(g, 0.12);
+  o.start(t);
+  sub.start(t);
+  o.stop(t + dur + 0.05);
+  sub.stop(t + dur + 0.05);
+}
+
+function noiseHit(t, { dur, vol, freq, type = 'bandpass', q = 0.8, wet = 0.3, attack = 0.004 }) {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.playbackRate.value = rnd(0.9, 1.1);
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g);
+  send(g, wet);
+  src.start(t, Math.random() * 0.5);
+  src.stop(t + dur + 0.05);
+}
+
+const brush = (t, accent) => noiseHit(t, { dur: accent ? 0.32 : 0.18, vol: accent ? 0.05 : 0.025, freq: 2600, q: 0.6, attack: 0.03 });
+const ride = (t, v = 1) => noiseHit(t, { dur: 0.22, vol: 0.016 * v, freq: 7800, type: 'highpass', q: 0.5, wet: 0.4 });
+
+function kick(t) {
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(90, t);
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.15);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.09, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+  o.connect(g);
+  send(g, 0.05);
+  o.start(t);
+  o.stop(t + 0.3);
+}
+
+/** Vinyl crackle: sparse clicks, forever (quietly). */
+function crackle() {
+  const tick = () => {
+    if (playing && ctx) {
+      const t = ctx.currentTime + 0.05;
+      const n = Math.random() < 0.3 ? 2 : 1;
+      for (let i = 0; i < n; i++) noiseHit(t + Math.random() * 0.1, { dur: 0.012, vol: rnd(0.004, 0.014), freq: rnd(1500, 6000), q: 2, wet: 0, attack: 0.001 });
+    }
+    setTimeout(tick, rnd(60, 420));
+  };
+  tick();
+}
+
+// ---------------------------------------------------------------- arrangement
+function voicing(c) {
+  // place the rootless voicing around middle C
+  let notes = c.q.v.map((i) => c.root + 24 + i);
+  while (Math.min(...notes) < 53) notes = notes.map((n) => n + 12);
+  while (Math.min(...notes) > 64) notes = notes.map((n) => n - 12);
+  return notes;
+}
+
+function scheduleBar(song, bar, t0, spb) {
+  const chords = song.chords;
+  const c = chords[bar % chords.length];
+  const next = chords[(bar + 1) % chords.length];
+  const swing = (b) => t0 + spb * (Math.floor(b) + (b % 1 ? 0.66 : 0)); // swung eighths
+  const hum = () => rnd(-0.012, 0.012); // human timing
+  // piano comping: a few rhythmic shapes, picked per bar
+  const v = voicing(c);
+  const shapes = [[[0, 1.6]], [[0, 0.9], [2.5, 1.2]], [[1.5, 1.2], [3, 0.8]], [[0, 0.6], [1.5, 0.6], [3.5, 0.5]], [[0.5, 1.4], [2.5, 1]]];
+  const shape = shapes[Math.floor(Math.random() * shapes.length)];
+  for (const [b, len] of shape) {
+    const t = swing(b) + hum();
+    v.forEach((m, i) => epiano(m, t + i * 0.008, len * spb, rnd(0.5, 0.75)));
+  }
+  // walking bass: root, chord tones, chromatic approach into the next root
+  const tones = c.q.bass;
+  const line = [c.root, c.root + tones[1], c.root + (Math.random() < 0.5 ? tones[2] + 12 : tones[3]), next.root + (Math.random() < 0.5 ? -1 : 1)];
+  line.forEach((m, i) => bass(m, t0 + i * spb + hum(), spb * 0.92));
+  // brushes on 2 & 4, swishing ride pattern, a feathered kick
+  brush(t0 + spb + hum(), true);
+  brush(t0 + spb * 3 + hum(), true);
+  for (const b of [0, 1, 1.5, 2, 3, 3.5]) ride(swing(b) + hum(), b % 1 ? 0.6 : 1);
+  if (bar % 2 === 0) kick(t0 + hum());
+  // now and then a lazy melody phrase in the upper register
+  if (bar % 4 === 1 || Math.random() < 0.18) {
+    const pool = [...c.q.v.map((i) => c.root + 36 + i), c.root + 36 + 7, c.root + 48];
+    let b = Math.random() < 0.5 ? 0.5 : 1;
+    const n = 2 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n && b < 4; k++) {
+      const m = pool[Math.floor(Math.random() * pool.length)];
+      epiano(m, swing(b) + hum(), spb * rnd(0.5, 1.2), rnd(0.55, 0.8));
+      b += Math.random() < 0.5 ? 0.5 : 1;
+    }
+  }
+}
+
+function pump() {
+  if (!playing || !ctx) return;
+  const song = SONGS[songIdx];
+  const spb = 60 / song.bpm;
+  while (nextTime < ctx.currentTime + LOOKAHEAD) {
+    const bar = Math.floor(beat / 4);
+    scheduleBar(song, bar, nextTime, spb);
+    nextTime += spb * 4;
+    beat += 4;
+    if (beat / 4 >= BARS_PER_SONG) {
+      nextSong(true);
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- control
+export function startMusic() {
+  onAudioUnlocked(() => {
+    if (playing) return;
+    if (!out && !setup()) return;
+    playing = true;
+    nextTime = ctx.currentTime + 0.3;
+    clearInterval(timer);
+    timer = setInterval(pump, 120);
+    pump();
+    emit('music:song', SONGS[songIdx]);
+  });
+}
+
+export function stopMusic() {
+  playing = false;
+  clearInterval(timer);
+}
+
+/** Skip to the next tune (a short gap, like a jukebox flipping records). */
+export function nextSong(auto = false) {
+  songIdx = (songIdx + 1) % SONGS.length;
+  prefs.set('song', songIdx);
+  beat = 0;
+  if (ctx) nextTime = Math.max(nextTime, ctx.currentTime) + (auto ? 1.2 : 0.6);
+  emit('music:song', SONGS[songIdx]);
+}
+
+export const currentSong = () => SONGS[songIdx];
+export const musicWanted = () => getVolume('music') > 0;

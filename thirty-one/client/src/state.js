@@ -1,0 +1,72 @@
+// Central client state + a tiny event bus + localStorage prefs.
+const listeners = new Map();
+
+export function on(evt, fn) {
+  if (!listeners.has(evt)) listeners.set(evt, new Set());
+  listeners.get(evt).add(fn);
+  return () => listeners.get(evt).delete(fn);
+}
+
+export function emit(evt, data) {
+  const set = listeners.get(evt);
+  if (!set) return;
+  for (const fn of [...set]) {
+    try {
+      fn(data);
+    } catch (err) {
+      console.error(`[bus] handler for ${evt} failed`, err);
+    }
+  }
+}
+
+export const state = {
+  screen: 'boot', // boot | join | lobby | game
+  phase: 'lobby', // server room phase: lobby | playing | gameover
+  you: -1,
+  room: '',
+  hostSlot: -1,
+  options: null,
+  players: new Map(), // slot -> { slot, name, avatar, connected, bot, seated }
+  table: null, // last 'table' message
+  tableAt: 0, // performance.now() when it arrived
+  gameover: null,
+  ping: 0,
+  connected: false,
+};
+
+export const isHost = () => state.you >= 0 && state.you === state.hostSlot;
+export const me = () => state.players.get(state.you) || null;
+export const playerName = (slot) => state.players.get(slot)?.name ?? 'Someone';
+export const myTurn = () => !!state.table && state.table.phase === 'turn' && state.table.turn === state.you;
+
+/** Slots sitting at the table, in seat order. */
+export function seatOrder() {
+  if (state.table && state.phase !== 'lobby') return state.table.seats.map((s) => s.slot);
+  return [...state.players.values()].filter((p) => p.seated).map((p) => p.slot).sort((a, b) => a - b);
+}
+
+const LS = 'thirtyone.';
+export const prefs = {
+  get(key, def) {
+    try {
+      const v = localStorage.getItem(LS + key);
+      return v == null ? def : JSON.parse(v);
+    } catch {
+      return def;
+    }
+  },
+  set(key, val) {
+    try {
+      localStorage.setItem(LS + key, JSON.stringify(val));
+    } catch {
+      /* ignore */
+    }
+  },
+  del(key) {
+    try {
+      localStorage.removeItem(LS + key);
+    } catch {
+      /* ignore */
+    }
+  },
+};
