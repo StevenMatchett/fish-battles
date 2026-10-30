@@ -1,0 +1,8 @@
+{
+  "_doc": "Room/table layout shared by the Blender scripts (Z-up, front = -Y) and the client (Y-up: blender (x,y,z) -> three (x,z,-y)). Meters.",
+  "table": { "railA": 2.05, "railB": 1.25, "feltA": 1.78, "feltB": 0.98, "top": 0.76, "rail": 0.13 },
+  "seats": { "a": 2.55, "b": 1.78, "seatHeight": 0.44 },
+  "room": { "minX": -7.0, "maxX": 7.0, "minY": -5.5, "maxY": 5.5, "height": 3.3 },
+  "bar": { "y": 4.1, "x0": -4.2, "x1": 3.2, "top": 1.08, "stoolY": 3.35 },
+  "lamp": { "z": 2.25 }
+}

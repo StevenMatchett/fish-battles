@@ -1,0 +1,46 @@
+// Wire protocol for Thirty-One (documentation only; everything is JSON over one WebSocket at /ws).
+//
+// Every player in a room has a `slot` (0..11); it is the player id everywhere. Bots are players
+// too (bot:true), driven by the server, with no socket.
+//
+// Client -> Server
+//   { t:'join', room?:string, name:string, avatar:Avatar, token?:string }
+//        room omitted => create a table. token (from 'welcome', kept in localStorage) reclaims
+//        your seat after a disconnect.
+//   { t:'set_look', avatar?:Avatar, name?:string }        any time
+//   { t:'set_options', lives?, decks?, trips? }           host, lobby (values from OPTIONS)
+//   { t:'start' }                                         host, lobby, >= 2 players
+//   { t:'restart' }                                       host, gameover -> lobby
+//   { t:'add_bots', count:number } / { t:'remove_bot', slot }   host
+//   { t:'draw', from:'stock'|'discard' }                  your turn, before drawing
+//   { t:'discard', hi:number }                            your turn, after drawing (0..3)
+//   { t:'knock' }                                         your turn, instead of drawing
+//   { t:'emote', id:number } / { t:'leave' } / { t:'ping', ts }
+//
+// Server -> Client
+//   { t:'welcome', you, token, room }
+//   { t:'error', message } / { t:'toast', message }
+//   { t:'lobby', room, hostSlot, phase:'lobby'|'playing'|'gameover', options,
+//       players:[{ slot, name, avatar, connected, bot, seated }] }
+//       seated=false: joined mid-game, sitting at the bar until the next game.
+//   { t:'table', phase:'deal'|'turn'|'showdown'|'over', hand, lives, trips, decks, dealer,
+//       turn, step:'draw'|'discard', turnLeft, turnMax, knocker, owed:[slots],
+//       discard:cardId|null (top), discardCount, stock,
+//       seats:[{ slot, lives, inHand, cards, out, left }],
+//       you:{ hand:[cardIds], drawn, took }|null,     only YOUR cards; took = picked up from
+//                                                     the discard pile this turn (can't throw it back)
+//       result:{ reason:'knock'|'31', hand, knocker, blitz:[slots],
+//                reveal:[{ slot, cards, total, suit, trips }], losers:[slots],
+//                lost:{ [slot]: livesLost }, eliminated:[slots] }|null }   (showdown only)
+//       personalized; sent on every change and once a second.
+//   { t:'ev', k:'deal', hand, dealer, order:[slots], upcard, decks }
+//   { t:'ev', k:'draw', slot, from, card|null }        card only when taken from the discard pile
+//   { t:'ev', k:'discard', slot, hi, card }
+//   { t:'ev', k:'knock', slot } / { t:'ev', k:'timeout', slot } / { t:'ev', k:'reshuffle', count }
+//   { t:'ev', k:'showdown', ...result }
+//   { t:'gameover', hands, winners:[slots],
+//       standings:[{ slot, name, bot, lives, out, left, outHand, knocks, thirtyOnes, lowHands, bestTotal }] }
+//   { t:'emote', slot, id } / { t:'pong', ts }
+//
+// Cards: integer ids, face = id % 52 (several decks share faces); see shared/cards.js.
+export {};
