@@ -153,6 +153,7 @@ export class World {
       } else {
         const l = new THREE.PointLight(color, def.intensity, def.distance, 1.6);
         l.position.copy(p);
+        if (def.flicker) l.userData.flicker = { base: def.intensity, seed: Math.random() * 100 };
         add(l);
       }
     }
@@ -272,6 +273,10 @@ export class World {
     updateTweens(dt);
     for (const fn of this.onFrame) fn(dt, this.time);
     for (const s of this.spinners) s.rotation.y += dt * 1.6;
+    for (const l of this.locLights) {
+      const f = l.userData.flicker; // fires and lanterns
+      if (f) l.intensity = f.base * (0.82 + 0.12 * Math.sin(this.time * 9 + f.seed) + 0.08 * Math.sin(this.time * 23 + f.seed * 2));
+    }
     const c = this.cam;
     const k = 1 - Math.exp(-dt * 3.2);
     c.pos.lerp(c.goalPos, k);

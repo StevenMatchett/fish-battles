@@ -47,10 +47,12 @@ Get your hand as close to **31** as you can — and don't be the lowest!
   **everyone else** loses a life.
 - **Out:** you start with 3 lives; lose your last one and you're out. **Last player standing
   wins.**
-- **Location (host):** 🍸 **The Bar** (green felt, neon, jukebox) or 🍝 **Kitchen Table** (long
-  gingham-covered farmhouse table, sunny kitchen, a napping cat), or 🎲 to pick one at random.
-  Each has its own chairs, drinks, spectator stools and music; a location's 3D room only loads
-  when someone picks it.
+- **Location (voted):** everyone waits in the 🛋️ **Game Night Lounge** (round blue-felt table,
+  arcade, bean bags) and votes where to play — 🍸 **The Bar**, 🍝 **Kitchen Table**, 🌭 **Backyard
+  BBQ**, 🏴‍☠️ **Pirate Ship**, 🚀 **Space Station**, 🔥 **Cozy Cabin** or 🎰 **High Rollers Casino**.
+  Most votes wins (a tie keeps the current pick); a solo human just picks. If nobody votes, the
+  deal picks a surprise. Each place has its own table shape, chairs, drinks, spectator stools,
+  lighting and music; a location's 3D room only loads when someone picks it.
 - **House rules (host):** lives (1/2/3/5), decks (Auto = 1 deck up to 6 players, 2 for 7–12,
   or force 1–3), three of a kind 30½ or 30.
 
@@ -94,6 +96,9 @@ npm run models:31  # from the repo root: build_all.sh + check_models.py
 | `accessories.py` | `hats.glb`, `hair.glb`, `extras.glb` | 35 hats, 12 hairdos, glasses, facial hair, mouth items, neckwear |
 | `room.py` | `room.glb`, `props.glb` | the bar, the oval green-felt table, lamps (light anchors), chairs, stools, chips, drinks, podium |
 | `kitchen.py` | `kitchen.glb` | the kitchen location: dinner table, counter, fridge, island, decor, cat, its chairs/stools/drinks |
+| `lounge.py` | `lounge.glb` | the starting lobby: round table, snack bar, couch, bean bags, arcade, location posters |
+| `bbq.py`, `pirate.py`, `space.py`, `cabin.py`, `casino.py` | `<name>.glb` | the other locations, each with its table, decor, lights, chairs/stools/drinks |
+| `place.py` | — | shared location kit: walls/floors, chair & stool styles, drinks, string lights, plants |
 
 **Adding a location:** a Blender script that writes `<place>.glb` (room pieces as root models,
 `Light_<kind>_<n>` empties for lights), a block in `shared/layout.json` for its numbers, an entry

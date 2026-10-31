@@ -213,7 +213,9 @@ const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
   const b = room.join(fakeWs(), { name: 'B', avatar: {} }).player;
   room.addBots(2);
   const bot = room.players.find((p) => p && p.bot);
-  eq(room.options.location, 'bar', 'default location');
+  eq(room.options.location, 'lounge', 'everyone starts in the lounge');
+  room.handle(a, { t: 'vote_location', location: 'lounge' });
+  eq(room.options.location, 'lounge', 'the lounge itself can\'t be voted for');
   room.handle(a, { t: 'vote_location', location: 'kitchen' });
   eq(room.options.location, 'kitchen', 'one vote and nobody else voted: kitchen');
   room.handle(b, { t: 'vote_location', location: 'bar' });
@@ -230,6 +232,14 @@ const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
   eq(room.options.location, 'kitchen', 'the host can\'t override the vote via set_options');
   room.handle(a, { t: 'vote_location', location: 'bar' });
   eq(room.options.location, 'bar', 'a lone human just picks');
+}
+// Dealing from the lounge (nobody voted) goes somewhere random, never the lounge.
+{
+  seedRandom(16);
+  const room = new Room('LNGE', { headless: true });
+  room.addBots(3);
+  room.startGame();
+  if (room.options.location === 'lounge' || !room.options.location) fail('dealing from the lounge should pick a real location');
 }
 seedRandom(null);
 if (failures) {

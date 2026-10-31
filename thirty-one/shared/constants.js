@@ -26,9 +26,12 @@ export const OPTIONS = {
   lives: [3, 1, 2, 5],
   decks: [0, 1, 2, 3],
   trips: [30.5, 30],
-  location: ['bar', 'kitchen'], // where the table is (client: client/src/locations.js)
+  // where the table is (client: client/src/locations.js). 'lounge' is the waiting room before
+  // the vote; dealing from the lounge sends everyone somewhere random.
+  location: ['lounge', 'bar', 'kitchen', 'bbq', 'pirate', 'space', 'cabin', 'casino'],
 };
-export const DEFAULT_OPTIONS = { lives: 3, decks: 0, trips: 30.5, location: 'bar' };
+export const LOBBY_LOCATION = 'lounge';
+export const DEFAULT_OPTIONS = { lives: 3, decks: 0, trips: 30.5, location: LOBBY_LOCATION };
 /** Decks used when the host leaves it on Auto: one deck seats six comfortably. */
 export const autoDecks = (players) => (players <= 6 ? 1 : 2);
 

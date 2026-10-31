@@ -116,7 +116,7 @@ function stoolFrames(loc) {
   return loc.stools.map(([x, z]) => {
     const pos = new THREE.Vector3(x, 0, z);
     const fwd = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
-    return { pos, fwd, right: new THREE.Vector3().crossVectors(fwd, UP).normalize(), yaw: Math.atan2(fwd.x, fwd.z), edge: 1, stool: true };
+    return { pos, fwd, right: new THREE.Vector3().crossVectors(fwd, UP).normalize(), yaw: Math.atan2(fwd.x, fwd.z), edge: 1, stool: true, lift: loc.stoolLift ?? STOOL_LIFT };
   });
 }
 
@@ -225,7 +225,7 @@ class SeatView {
 
   place(f, snap) {
     const from = { p: this.group.position.clone(), yaw: this.group.rotation.y };
-    const lift = f.stool ? STOOL_LIFT : 0;
+    const lift = f.stool ? f.lift ?? STOOL_LIFT : 0;
     const apply = (k) => {
       this.group.position.lerpVectors(from.p, f.pos, k);
       let dy = f.yaw - from.yaw;
@@ -831,7 +831,7 @@ export class TableView {
   _seatCamera() {
     const f = this.myFrame();
     if (!f) return this._overviewCamera(this.world.time);
-    const lift = f.stool ? STOOL_LIFT : 0;
+    const lift = f.stool ? f.lift ?? STOOL_LIFT : 0;
     const lean = this.lean;
     const pos = f.pos.clone().addScaledVector(f.fwd, -0.85 + lean * 0.3).addScaledVector(f.right, 0.55 - lean * 0.12).setY(1.9 + lift - lean * 0.12);
     const look = f.stool ? CENTER.clone() : f.pos.clone().lerp(new THREE.Vector3(0, 0, 0), 0.62 + lean * 0.1).addScaledVector(f.right, 0.12).setY(TABLE_Y - lean * 0.05);

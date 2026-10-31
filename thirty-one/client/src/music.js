@@ -29,6 +29,18 @@ export const SONGS = [
   { loc: 'kitchen', name: 'Sunday Pancakes', bpm: 104, chords: [ch('C', 'six9'), ch('A', 'm9'), ch('D', 'm9'), ch('G', 'dom13')] },
   { loc: 'kitchen', name: "Grandma's Radio", bpm: 96, chords: [ch('F', 'maj9'), ch('D', 'm9'), ch('G', 'm9'), ch('C', 'dom13'), ch('A', 'm9'), ch('D', 'dom13'), ch('G', 'm9'), ch('C', 'dom13')] },
   { loc: 'kitchen', name: 'Lemonade Stand', bpm: 112, chords: [ch('G', 'six9'), ch('E', 'm9'), ch('A', 'm9'), ch('D', 'dom13')] },
+  { loc: 'lounge', name: 'Waiting Room Groove', bpm: 92, chords: [ch('E', 'm9'), ch('A', 'dom13'), ch('D', 'maj9'), ch('B', 'dom7b9')] },
+  { loc: 'lounge', name: 'Shuffle the Deck', bpm: 100, chords: [ch('F', 'six9'), ch('D', 'm9'), ch('G', 'm9'), ch('C', 'dom13')] },
+  { loc: 'bbq', name: 'Backyard Sunset', bpm: 94, chords: [ch('D', 'six9'), ch('B', 'm9'), ch('E', 'm9'), ch('A', 'dom13')] },
+  { loc: 'bbq', name: 'Firefly Shuffle', bpm: 108, chords: [ch('A', 'six9'), ch('Gb', 'm9'), ch('D', 'maj9'), ch('E', 'dom13')] },
+  { loc: 'pirate', name: 'Rum & Riddles', bpm: 84, chords: [ch('D', 'm9'), ch('A', 'dom7b9'), ch('D', 'm9'), ch('Bb', 'maj9'), ch('G', 'm9'), ch('A', 'dom7b9'), ch('D', 'm9'), ch('D', 'm9')] },
+  { loc: 'pirate', name: 'Plank Walk Swing', bpm: 96, chords: [ch('A', 'm9'), ch('E', 'dom7b9'), ch('A', 'm9'), ch('F', 'maj9')] },
+  { loc: 'space', name: 'Orbit Lounge', bpm: 70, chords: [ch('Db', 'maj9'), ch('Bb', 'm9'), ch('Eb', 'm9'), ch('Ab', 'dom13')] },
+  { loc: 'space', name: 'Zero-G Bossa', bpm: 90, chords: [ch('C', 'maj9'), ch('A', 'm9'), ch('F', 'maj9'), ch('G', 'dom13')] },
+  { loc: 'cabin', name: 'Snowed In', bpm: 62, chords: [ch('G', 'maj9'), ch('E', 'm9'), ch('C', 'maj9'), ch('D', 'dom13')] },
+  { loc: 'cabin', name: 'Cocoa by the Fire', bpm: 72, chords: [ch('Bb', 'maj9'), ch('G', 'm9'), ch('C', 'm9'), ch('F', 'dom13')] },
+  { loc: 'casino', name: 'High Roller', bpm: 88, chords: [ch('C', 'm9'), ch('F', 'dom13'), ch('Bb', 'maj9'), ch('G', 'dom7b9')] },
+  { loc: 'casino', name: 'Velvet Rope', bpm: 76, chords: [ch('Eb', 'maj9'), ch('C', 'm9'), ch('F', 'm9'), ch('Bb', 'dom13')] },
 ];
 const BARS_PER_SONG = 48; // then drift to the next tune
 const LOOKAHEAD = 0.6;
@@ -36,7 +48,7 @@ const LOOKAHEAD = 0.6;
 let ctx = null;
 let out = null; // music bus input (dry + reverb)
 let verb = null;
-let playlistLoc = 'bar';
+let playlistLoc = 'lounge';
 const playlist = () => SONGS.map((s, i) => i).filter((i) => SONGS[i].loc === playlistLoc);
 let songIdx = playlist()[0];
 let beat = 0; // beats scheduled in the current song

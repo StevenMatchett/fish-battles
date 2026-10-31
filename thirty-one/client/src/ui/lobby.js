@@ -3,7 +3,7 @@
 import { MAX_PLAYERS, OPTIONS, autoDecks } from '@shared/constants.js';
 import { h, esc } from './dom.js';
 import { state, isHost } from '../state.js';
-import { LOCATIONS } from '../locations.js';
+import { LOCATIONS, VOTABLE } from '../locations.js';
 import { iconFor } from '../scene/icons.js';
 import { sfx } from '../audio.js';
 
@@ -14,12 +14,12 @@ export class LobbyScreen {
     this.list = h('div.player-list');
     this.countEl = h('div.lobby-count');
     this.optLoc = h('div.loc-row');
-    for (const loc of Object.values(LOCATIONS)) {
+    for (const loc of VOTABLE.map((k) => LOCATIONS[k])) {
       this.optLoc.appendChild(h('button.loc-btn', { 'data-v': loc.key, title: loc.blurb, onclick: () => this.voteLoc(loc.key) },
         h('span.loc-emoji', {}, loc.emoji), h('span.loc-name', {}, loc.name), h('span.loc-blurb', {}, loc.blurb), h('span.loc-votes')));
     }
     this.optLoc.appendChild(h('button.loc-btn.dice', { title: 'Vote for a random place', onclick: () => {
-      const others = Object.keys(LOCATIONS).filter((k) => k !== state.options?.location);
+      const others = VOTABLE.filter((k) => k !== state.options?.location);
       this.voteLoc(others[Math.floor(Math.random() * others.length)] || 'bar');
     } }, h('span.loc-emoji', {}, '🎲'), h('span.loc-name', {}, 'Surprise')));
     this.locLabel = h('span.lbl-hint');
@@ -129,7 +129,8 @@ export class LobbyScreen {
     // location vote: counts + who voted, your pick outlined, the winner highlighted
     const votes = state.locVotes || {};
     const people = players.filter((p) => !p.bot);
-    this.locLabel.textContent = people.length > 1 ? ' — vote! Most votes wins' : ' — your pick';
+    const inLounge = LOCATIONS[o.location]?.lobbyOnly;
+    this.locLabel.textContent = (people.length > 1 ? ' — vote! Most votes wins' : ' — your pick') + (inLounge ? ' (or deal for a surprise)' : '');
     for (const b of this.optLoc.children) {
       if (!b.dataset.v) continue;
       const voters = people.filter((p) => votes[p.slot] === b.dataset.v);

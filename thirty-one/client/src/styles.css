@@ -145,7 +145,10 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 .seg-btn:disabled { cursor: default; }
 .seg-btn:disabled:not(.sel) { opacity: 0.5; }
 .opt-note { font-size: 13px; opacity: 0.8; }
-.loc-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 6px; }
+.loc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+.loc-btn .loc-blurb { display: none; }
+.loc-btn { padding: 5px 8px; }
+.loc-emoji { font-size: 22px !important; }
 .loc-btn { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 6px 10px; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 230, 190, 0.1); color: var(--cream); }
 .loc-btn.sel { background: var(--felt); border-color: var(--brass); }
 .loc-btn.mine { box-shadow: 0 0 0 3px #9dffbe; }

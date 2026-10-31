@@ -1,7 +1,7 @@
 // A room: players (humans + bots), host, reconnect tokens, the lobby -> playing -> gameover
 // state machine, message handling and broadcasting. The card game lives in game.js.
 import { WebSocket } from 'ws';
-import { MAX_PLAYERS, OPTIONS, DEFAULT_OPTIONS, EMOTES, EMOTE_COOLDOWN, BOT_NAMES, RECONNECT_GRACE, WIN_EMOTES, LOSE_EMOTES, PODIUM_EMOTE_COUNT } from '../shared/constants.js';
+import { MAX_PLAYERS, OPTIONS, DEFAULT_OPTIONS, EMOTES, EMOTE_COOLDOWN, BOT_NAMES, RECONNECT_GRACE, WIN_EMOTES, LOSE_EMOTES, PODIUM_EMOTE_COUNT, LOBBY_LOCATION } from '../shared/constants.js';
 import { sanitizeAvatar, randomAvatar } from '../shared/avatar.js';
 import { Game } from './game.js';
 import { botMove, makePersona } from './bot.js';
@@ -257,7 +257,7 @@ export class Room {
       }
       case 'vote_location': {
         if (p.bot || this.phase === 'playing') return;
-        if (!OPTIONS.location.includes(msg.location)) return;
+        if (!OPTIONS.location.includes(msg.location) || msg.location === LOBBY_LOCATION) return;
         this.locVotes.set(p.slot, msg.location);
         this._tallyLocation();
         this.sendLobby();
@@ -319,6 +319,11 @@ export class Room {
 
   // ---------------------------------------------------------------- state machine
   startGame() {
+    if (this.options.location === LOBBY_LOCATION) {
+      // nobody voted: off to somewhere random
+      this.options.location = pick(OPTIONS.location.filter((l) => l !== LOBBY_LOCATION));
+      console.log(`[room ${this.code}] no location vote, picked ${this.options.location}`);
+    }
     const slots = this.players.filter(Boolean).map((p) => p.slot);
     this.seated = new Set(slots);
     this.gameoverMsg = null;

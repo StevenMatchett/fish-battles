@@ -32,7 +32,7 @@ let wardrobeOpen = false;
 let lastTurnMine = false;
 let lastTick = 0;
 let drag = null;
-let locKey = 'bar';
+let locKey = 'lounge';
 let locSwitch = 0;
 
 // ------------------------------------------------------------------ toasts
@@ -51,7 +51,7 @@ async function boot() {
   const bootMsg = $('boot-msg');
   createConnection();
   // shared models + only the location we'll start in (other rooms load when someone picks them)
-  const startLoc = locationOf(prefs.get('location', 'bar'));
+  const startLoc = locationOf('lounge'); // everyone starts in the lounge
   await Promise.all([
     loadModels((p) => { bootMsg.textContent = `Setting up the table… ${Math.round(p * 100)}%`; }, Object.values(LOCATIONS).map((l) => l.file)),
     loadFile(startLoc.file),

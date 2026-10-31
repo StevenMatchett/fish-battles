@@ -10,7 +10,14 @@ want = json.loads(subprocess.check_output(['node', '--input-type=module', '-e',
 want += ['table', 'room_shell', 'lamp', 'bar', 'decor', 'chair', 'stool', 'chip', 'dealer', 'mug', 'cocktail', 'soda', 'podium',
          # the kitchen location
          'kitchen_shell', 'kitchen_table', 'kitchen_lamps', 'kitchen_counter', 'kitchen_fridge', 'kitchen_island',
-         'kitchen_chair_0', 'kitchen_chair_1', 'kitchen_chair_2', 'kitchen_chair_3', 'kitchen_stool', 'milk', 'juice', 'coffee']
+         'kitchen_chair_0', 'kitchen_chair_1', 'kitchen_chair_2', 'kitchen_chair_3', 'kitchen_stool', 'milk', 'juice', 'coffee',
+         # the other locations (table + props each; client/src/locations.js names them)
+         'lounge_table', 'lounge_lamp', 'lounge_chair_0', 'lounge_stool', 'lounge_soda', 'lounge_cola', 'lounge_juice',
+         'bbq_table', 'bbq_yard', 'bbq_chair_0', 'bbq_stool', 'bbq_lemonade', 'bbq_soda', 'bbq_rootbeer',
+         'pirate_table', 'pirate_ship', 'pirate_chair_0', 'pirate_chair_1', 'pirate_stool', 'pirate_tankard', 'pirate_bottle', 'pirate_coconut',
+         'space_table', 'space_station', 'space_chair_0', 'space_chair_1', 'space_stool', 'space_tube_0', 'space_tube_1', 'space_tube_2',
+         'cabin_table', 'cabin_shell', 'cabin_chair_0', 'cabin_chair_1', 'cabin_stool', 'cabin_cocoa', 'cabin_cocoa2', 'cabin_cider',
+         'casino_table', 'casino_room', 'casino_chair_0', 'casino_chair_1', 'casino_stool', 'casino_flute', 'casino_martini', 'casino_whiskey']
 
 roots, nodes, sizes = {}, set(), {}
 files = json.load(open(os.path.join(d, 'manifest.json')))['files']
