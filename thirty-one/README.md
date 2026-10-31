@@ -47,6 +47,10 @@ Get your hand as close to **31** as you can — and don't be the lowest!
   **everyone else** loses a life.
 - **Out:** you start with 3 lives; lose your last one and you're out. **Last player standing
   wins.**
+- **Location (host):** 🍸 **The Bar** (green felt, neon, jukebox) or 🍝 **Kitchen Table** (long
+  gingham-covered farmhouse table, sunny kitchen, a napping cat), or 🎲 to pick one at random.
+  Each has its own chairs, drinks, spectator stools and music; a location's 3D room only loads
+  when someone picks it.
 - **House rules (host):** lives (1/2/3/5), decks (Auto = 1 deck up to 6 players, 2 for 7–12,
   or force 1–3), three of a kind 30½ or 30.
 
@@ -88,7 +92,14 @@ npm run models:31  # from the repo root: build_all.sh + check_models.py
 |---|---|---|
 | `avatar.py` | `heads.glb`, `bodies.glb` | 14 species heads (Hat/Face/Mouth anchors), 9 seated outfits (animated arms) |
 | `accessories.py` | `hats.glb`, `hair.glb`, `extras.glb` | 35 hats, 12 hairdos, glasses, facial hair, mouth items, neckwear |
-| `room.py` | `room.glb`, `props.glb` | the bar, the oval green-felt table, lamps (light anchors), chairs, stools, chips, drinks |
+| `room.py` | `room.glb`, `props.glb` | the bar, the oval green-felt table, lamps (light anchors), chairs, stools, chips, drinks, podium |
+| `kitchen.py` | `kitchen.glb` | the kitchen location: dinner table, counter, fridge, island, decor, cat, its chairs/stools/drinks |
+
+**Adding a location:** a Blender script that writes `<place>.glb` (room pieces as root models,
+`Light_<kind>_<n>` empties for lights), a block in `shared/layout.json` for its numbers, an entry
+in `client/src/locations.js` (table/seat superellipse shapes, chairs, drinks, stools, lighting)
+and in `OPTIONS.location` in `shared/constants.js`, plus songs tagged with its key in
+`client/src/music.js`.
 
 Every option in `shared/avatar.js` must have a model (`check_models.py` enforces it).
 Contact sheets: `blender -b --factory-startup -P blender/preview.py -- out.png angle client/public/models/hats.glb`.

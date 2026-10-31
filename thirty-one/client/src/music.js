@@ -3,7 +3,7 @@
 // snare and a soft ride, the odd lazy melody line, vinyl crackle, all through a room reverb.
 // A look-ahead scheduler queues notes ~0.5 s ahead so timing stays steady.
 import { audioCtx, musicOut, onAudioUnlocked, getVolume } from './audio.js';
-import { prefs, emit } from './state.js';
+import { emit } from './state.js';
 
 // Chord qualities: rootless piano voicings (semitones above the root) + bass chord tones.
 const Q = {
@@ -18,12 +18,17 @@ const Q = {
 const N = { C: 36, Db: 37, D: 38, Eb: 39, E: 40, F: 41, Gb: 42, G: 43, Ab: 44, A: 45, Bb: 46, B: 47 };
 const ch = (root, q) => ({ root: N[root], q: Q[q] });
 
+// loc: which location's playlist the song belongs to (the bar: late-night lounge; the kitchen:
+// brighter, bouncier daytime tunes)
 export const SONGS = [
-  { name: 'Felt & Smoke', bpm: 74, chords: [ch('G', 'm9'), ch('C', 'dom13'), ch('F', 'maj9'), ch('D', 'm9')] },
-  { name: 'Last Call', bpm: 68, chords: [ch('C', 'm9'), ch('F', 'dom13'), ch('Bb', 'maj9'), ch('Eb', 'maj9'), ch('A', 'm7b5'), ch('D', 'dom7b9'), ch('G', 'm9'), ch('G', 'm9')] },
-  { name: 'Neon Rain', bpm: 80, chords: [ch('Eb', 'maj9'), ch('C', 'm9'), ch('F', 'm9'), ch('Bb', 'dom13')] },
-  { name: 'Shuffle Up', bpm: 86, chords: [ch('A', 'six9'), ch('Gb', 'm9'), ch('B', 'm9'), ch('E', 'dom13')] },
-  { name: 'Velvet Booth', bpm: 64, chords: [ch('D', 'maj9'), ch('B', 'm9'), ch('E', 'm9'), ch('A', 'dom13'), ch('Gb', 'm9'), ch('B', 'dom7b9'), ch('E', 'm9'), ch('A', 'dom13')] },
+  { loc: 'bar', name: 'Felt & Smoke', bpm: 74, chords: [ch('G', 'm9'), ch('C', 'dom13'), ch('F', 'maj9'), ch('D', 'm9')] },
+  { loc: 'bar', name: 'Last Call', bpm: 68, chords: [ch('C', 'm9'), ch('F', 'dom13'), ch('Bb', 'maj9'), ch('Eb', 'maj9'), ch('A', 'm7b5'), ch('D', 'dom7b9'), ch('G', 'm9'), ch('G', 'm9')] },
+  { loc: 'bar', name: 'Neon Rain', bpm: 80, chords: [ch('Eb', 'maj9'), ch('C', 'm9'), ch('F', 'm9'), ch('Bb', 'dom13')] },
+  { loc: 'bar', name: 'Shuffle Up', bpm: 86, chords: [ch('A', 'six9'), ch('Gb', 'm9'), ch('B', 'm9'), ch('E', 'dom13')] },
+  { loc: 'bar', name: 'Velvet Booth', bpm: 64, chords: [ch('D', 'maj9'), ch('B', 'm9'), ch('E', 'm9'), ch('A', 'dom13'), ch('Gb', 'm9'), ch('B', 'dom7b9'), ch('E', 'm9'), ch('A', 'dom13')] },
+  { loc: 'kitchen', name: 'Sunday Pancakes', bpm: 104, chords: [ch('C', 'six9'), ch('A', 'm9'), ch('D', 'm9'), ch('G', 'dom13')] },
+  { loc: 'kitchen', name: "Grandma's Radio", bpm: 96, chords: [ch('F', 'maj9'), ch('D', 'm9'), ch('G', 'm9'), ch('C', 'dom13'), ch('A', 'm9'), ch('D', 'dom13'), ch('G', 'm9'), ch('C', 'dom13')] },
+  { loc: 'kitchen', name: 'Lemonade Stand', bpm: 112, chords: [ch('G', 'six9'), ch('E', 'm9'), ch('A', 'm9'), ch('D', 'dom13')] },
 ];
 const BARS_PER_SONG = 48; // then drift to the next tune
 const LOOKAHEAD = 0.6;
@@ -31,7 +36,9 @@ const LOOKAHEAD = 0.6;
 let ctx = null;
 let out = null; // music bus input (dry + reverb)
 let verb = null;
-let songIdx = prefs.get('song', Math.floor(Math.random() * SONGS.length)) % SONGS.length;
+let playlistLoc = 'bar';
+const playlist = () => SONGS.map((s, i) => i).filter((i) => SONGS[i].loc === playlistLoc);
+let songIdx = playlist()[0];
 let beat = 0; // beats scheduled in the current song
 let nextTime = 0;
 let timer = null;
@@ -289,12 +296,23 @@ export function stopMusic() {
 
 /** Skip to the next tune (a short gap, like a jukebox flipping records). */
 export function nextSong(auto = false) {
-  songIdx = (songIdx + 1) % SONGS.length;
-  prefs.set('song', songIdx);
+  const list = playlist();
+  songIdx = list[(list.indexOf(songIdx) + 1) % list.length];
   beat = 0;
   if (ctx) nextTime = Math.max(nextTime, ctx.currentTime) + (auto ? 1.2 : 0.6);
   emit('music:song', SONGS[songIdx]);
 }
 
 export const currentSong = () => SONGS[songIdx];
+
+/** Switch to a location's playlist (a random tune from it, after a short pause). */
+export function setMusicLocation(loc) {
+  if (!SONGS.some((s) => s.loc === loc) || loc === playlistLoc) return;
+  playlistLoc = loc;
+  const list = playlist();
+  songIdx = list[Math.floor(Math.random() * list.length)];
+  beat = 0;
+  if (ctx) nextTime = Math.max(nextTime, ctx.currentTime) + 0.8;
+  emit('music:song', SONGS[songIdx]);
+}
 export const musicWanted = () => getVolume('music') > 0;

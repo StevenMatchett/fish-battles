@@ -6,6 +6,7 @@
     "hair.glb",
     "hats.glb",
     "heads.glb",
+    "kitchen.glb",
     "props.glb",
     "room.glb"
   ],
@@ -16,6 +17,7 @@
     "hair.glb": "d9a8a81d9b",
     "hats.glb": "4e89392ccc",
     "heads.glb": "4ab372e6ce",
+    "kitchen.glb": "3f9ed2f549",
     "props.glb": "cc537f6dfd",
     "room.glb": "5704016a8a"
   }

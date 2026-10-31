@@ -43,6 +43,7 @@ export class Room {
     this.hostSlot = -1;
     this.game = null;
     this.seated = new Set(); // slots playing the current game
+    this.locVotes = new Map(); // human slot -> location key they voted for
     this.dirty = false;
     this.tickNo = 0;
     this.clockMs = 0;
@@ -84,6 +85,7 @@ export class Room {
   lobbyMsg() {
     return {
       t: 'lobby', room: this.code, hostSlot: this.hostSlot, phase: this.phase, options: this.options,
+      locVotes: Object.fromEntries(this.locVotes),
       players: this.players.filter(Boolean).map((p) => ({
         slot: p.slot, name: p.name, avatar: p.avatar, connected: p.connected, bot: p.bot,
         seated: this.phase === 'lobby' || this.seated.has(p.slot),
@@ -176,8 +178,27 @@ export class Room {
     this.sendLobby();
   }
 
+  /**
+   * The location with the most votes wins (bots don't vote, so a lone human just picks).
+   * Ties keep the current location if it's among them, otherwise one of the tied at random.
+   * No votes: stay put.
+   */
+  _tallyLocation() {
+    const counts = new Map();
+    for (const [slot, loc] of this.locVotes) {
+      const q = this.players[slot];
+      if (!q || q.bot) continue;
+      counts.set(loc, (counts.get(loc) || 0) + 1);
+    }
+    if (!counts.size) return;
+    const top = Math.max(...counts.values());
+    const leaders = [...counts].filter(([, n]) => n === top).map(([loc]) => loc);
+    if (!leaders.includes(this.options.location)) this.options.location = pick(leaders);
+  }
+
   _removePlayer(p, why = 'expired') {
     console.log(`[room ${this.code}] slot ${p.slot} "${p.name}" ${why}`);
+    if (this.locVotes.delete(p.slot) && this.phase !== 'playing') this._tallyLocation();
     if (p.ws && p.ws.readyState === WebSocket.OPEN) { try { p.ws.close(1000, 'left'); } catch { /* ignore */ } }
     this.players[p.slot] = null;
     if (this.game && this.seated.has(p.slot)) {
@@ -229,7 +250,16 @@ export class Room {
       case 'set_options': {
         if (!host) return this.toast(p, 'Only the host can change the house rules.');
         if (this.phase !== 'lobby') return;
-        for (const k of Object.keys(OPTIONS)) if (OPTIONS[k].includes(msg[k])) this.options[k] = msg[k];
+        // the location is voted on by everyone (vote_location), not set by the host
+        for (const k of Object.keys(OPTIONS)) if (k !== 'location' && OPTIONS[k].includes(msg[k])) this.options[k] = msg[k];
+        this.sendLobby();
+        break;
+      }
+      case 'vote_location': {
+        if (p.bot || this.phase === 'playing') return;
+        if (!OPTIONS.location.includes(msg.location)) return;
+        this.locVotes.set(p.slot, msg.location);
+        this._tallyLocation();
         this.sendLobby();
         break;
       }

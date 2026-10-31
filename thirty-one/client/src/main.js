@@ -3,7 +3,8 @@ import { cardLabel, cardSuit, isRed, fmtScore } from '@shared/cards.js';
 import { sanitizeAvatar } from '@shared/avatar.js';
 import { state, on, prefs, isHost, myTurn, playerName, seatOrder, graceLeft } from './state.js';
 import { createConnection, send, getConnection } from './net.js';
-import { loadModels } from './models.js';
+import { loadModels, loadFile } from './models.js';
+import { LOCATIONS, locationOf } from './locations.js';
 import { World } from './scene/world.js';
 import { TableView } from './scene/table.js';
 import { Labels } from './scene/labels.js';
@@ -16,7 +17,7 @@ import { EndScreen } from './ui/end.js';
 import { Wardrobe } from './ui/wardrobe.js';
 import { openHowTo, closeHowTo, isHowToOpen } from './ui/howto.js';
 import { sfx, toggleMute, audioCtx, musicOut } from './audio.js';
-import { startMusic } from './music.js';
+import { startMusic, setMusicLocation } from './music.js';
 import { SoundControl } from './ui/sound.js';
 import { h, esc } from './ui/dom.js';
 
@@ -31,6 +32,8 @@ let wardrobeOpen = false;
 let lastTurnMine = false;
 let lastTick = 0;
 let drag = null;
+let locKey = 'bar';
+let locSwitch = 0;
 
 // ------------------------------------------------------------------ toasts
 function toast(html, ms = 2600) {
@@ -47,7 +50,12 @@ const cardHtml = (id) => `<span class="card-chip ${isRed(cardSuit(id)) ? 'red' :
 async function boot() {
   const bootMsg = $('boot-msg');
   createConnection();
-  await loadModels((p) => { bootMsg.textContent = `Setting up the table… ${Math.round(p * 100)}%`; });
+  // shared models + only the location we'll start in (other rooms load when someone picks them)
+  const startLoc = locationOf(prefs.get('location', 'bar'));
+  await Promise.all([
+    loadModels((p) => { bootMsg.textContent = `Setting up the table… ${Math.round(p * 100)}%`; }, Object.values(LOCATIONS).map((l) => l.file)),
+    loadFile(startLoc.file),
+  ]);
   try {
     await document.fonts.load('700 40px "Fredoka"');
   } catch { /* fine */ }
@@ -55,7 +63,10 @@ async function boot() {
   initCards(world.renderer);
   initIcons(world.renderer);
   labels = new Labels($('labels'), (v) => world.project(v));
-  table = new TableView(world, labels);
+  world.setLocation(startLoc);
+  locKey = startLoc.key;
+  table = new TableView(world, labels, startLoc.key);
+  setMusicLocation(startLoc.key);
   table.names = playerName;
   table.preview.setLook(prefs.get('avatar', null) || undefined);
   table.seatZoom = prefs.get('zoom', 1);
@@ -73,6 +84,7 @@ async function boot() {
     onAddBots: (n) => send({ t: 'add_bots', count: n }),
     onRemoveBot: (slot) => send({ t: 'remove_bot', slot }),
     onSetOptions: (o) => send({ t: 'set_options', ...o }),
+    onVoteLocation: (location) => send({ t: 'vote_location', location }),
     onWardrobe: () => openWardrobe(true),
     onHelp: () => openHowTo(overlaysEl),
     toast: (m) => toast(esc(m)),
@@ -244,6 +256,7 @@ function wireNet() {
         const prevPhase = state.phase;
         state.hostSlot = m.hostSlot;
         state.options = m.options;
+        state.locVotes = m.locVotes || {};
         state.phase = m.phase;
         state.players = new Map(m.players.map((p) => [p.slot, p]));
         state.lobbyAt = performance.now();
@@ -270,6 +283,7 @@ function wireNet() {
           state.gameover = null;
           if (prevPhase !== 'lobby') table.sync(null);
         }
+        if (m.options?.location && m.options.location !== locKey) switchLocation(m.options.location);
         relayout();
         lobbyScreen.render();
         if (state.room) setScreen(screenForPhase());
@@ -315,6 +329,24 @@ function wireNet() {
         break;
     }
   });
+}
+
+/** Move everyone's view to another location (loads its room the first time). */
+async function switchLocation(key) {
+  const loc = locationOf(key);
+  const my = ++locSwitch;
+  const slow = setTimeout(() => showReconnect(true, `Heading to ${loc.emoji} ${loc.name}…`), 250);
+  await loadFile(loc.file);
+  clearTimeout(slow);
+  showReconnect(false);
+  if (my !== locSwitch) return; // the host changed their mind meanwhile
+  locKey = loc.key;
+  prefs.set('location', loc.key);
+  world.setLocation(loc);
+  table.setLocation(loc.key);
+  setMusicLocation(loc.key);
+  relayout();
+  if (state.table) table.sync(state.table);
 }
 
 function onEvent(ev) {

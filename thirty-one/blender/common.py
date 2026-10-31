@@ -211,6 +211,35 @@ class B:
         bmesh.ops.recalc_face_normals(s.bm, faces=faces)
         s._tag(faces, m, smooth)
 
+    def se_sweep(s, m, a, b, n, prof, seg=96, loc=(0, 0, 0), smooth=True, closed=True):
+        """ellipse_sweep for a superellipse |x/a|^n + |y/b|^n = 1 (n=2 is an ellipse)."""
+        rings = []
+        for i in range(seg):
+            t = 2 * math.pi * i / seg
+            px, py = se_point(a, b, n, t)
+            nx, ny = se_normal(a, b, n, px, py)
+            rings.append([s.bm.verts.new(s.xf @ Vector((loc[0] + px + nx * o, loc[1] + py + ny * o, loc[2] + z))) for o, z in prof])
+        faces = []
+        k = len(prof)
+        for i in range(seg):
+            ra, rb = rings[i], rings[(i + 1) % seg]
+            for j in range(k if closed else k - 1):
+                j2 = (j + 1) % k
+                try:
+                    faces.append(s.bm.faces.new([ra[j], rb[j], rb[j2], ra[j2]]))
+                except ValueError:
+                    pass
+        bmesh.ops.recalc_face_normals(s.bm, faces=faces)
+        s._tag(faces, m, smooth)
+
+    def se_disc(s, m, a, b, n, z, seg=96, loc=(0, 0, 0), up=True):
+        vs = []
+        for i in range(seg):
+            px, py = se_point(a, b, n, 2 * math.pi * i / seg)
+            vs.append(s.bm.verts.new(s.xf @ Vector((loc[0] + px, loc[1] + py, loc[2] + z))))
+        f = s.bm.faces.new(vs if up else vs[::-1])
+        s._tag([f], m, False)
+
     def ellipse_disc(s, m, a, b, z, seg=64, loc=(0, 0, 0), up=True):
         vs = [s.bm.verts.new(s.xf @ Vector((loc[0] + a * math.cos(2 * math.pi * i / seg), loc[1] + b * math.sin(2 * math.pi * i / seg), loc[2] + z))) for i in range(seg)]
         f = s.bm.faces.new(vs if up else vs[::-1])
@@ -295,6 +324,24 @@ class B:
             me.transform(Matrix.Translation(-p))
             ob.location = p
         return ob
+
+
+def se_point(a, b, n, t):
+    """Point on the superellipse |x/a|^n + |y/b|^n = 1 at parameter angle t."""
+    c, si = math.cos(t), math.sin(t)
+    return (a * math.copysign(abs(c) ** (2 / n), c), b * math.copysign(abs(si) ** (2 / n), si))
+
+
+def se_normal(a, b, n, x, y):
+    """Outward unit normal of the superellipse at (x, y)."""
+    gx = math.copysign(abs(x / a) ** (n - 1), x) / a if x else 0.0
+    gy = math.copysign(abs(y / b) ** (n - 1), y) / b if y else 0.0
+    ln = math.hypot(gx, gy) or 1.0
+    return gx / ln, gy / ln
+
+
+def se_inside(a, b, n, x, y):
+    return abs(x / a) ** n + abs(y / b) ** n <= 1.0
 
 
 def parent(child, par):

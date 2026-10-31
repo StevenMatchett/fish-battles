@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { cloneModel, findPart, hasModel } from '../models.js';
+import { cloneModel, modelsInFile } from '../models.js';
 import { updateTweens } from './tween.js';
 import layout from '@shared/layout.json';
 
@@ -15,15 +15,6 @@ export const TABLE_Y = layout.table.top;
 // entering your own head; 1.7 = high behind your chair, still under the ceiling and off the walls.
 export const ZOOM_MIN = 0.65;
 export const ZOOM_MAX = 1.7;
-
-const ROOM_MODELS = ['room_shell', 'room_rug', 'table', 'lamp', 'bar', 'decor', 'jukebox', 'plants', 'side_tables', 'fans'];
-const LIGHT_KINDS = {
-  lamp: { color: '#ffd9a0', kind: 'spot' },
-  bar: { color: '#ffb36b', intensity: 6, distance: 7 },
-  neon: { color: '#ff5fa0', intensity: 3.5, distance: 4.5 },
-  sconce: { color: '#ffc27a', intensity: 3, distance: 4.5 },
-  juke: { color: '#7a8cff', intensity: 3, distance: 3.5 },
-};
 
 export class World {
   constructor(canvas) {
@@ -63,8 +54,11 @@ export class World {
     this.spinners = [];
     this.time = 0;
     this.onFrame = new Set();
+    this.location = null;
+    this.locLights = [];
+    this.room = new THREE.Group();
+    this.scene.add(this.room);
     this._buildLights();
-    this._buildRoom();
     this._buildComposer();
     this.raycaster = new THREE.Raycaster();
     window.addEventListener('resize', () => this.resize());
@@ -72,46 +66,76 @@ export class World {
   }
 
   _buildLights() {
-    this.scene.add(new THREE.HemisphereLight('#ffe6c4', '#3b2015', 1.1));
-    const fill = new THREE.DirectionalLight('#ffe2c0', 0.55);
-    fill.position.set(3, 6, 4);
-    this.scene.add(fill);
+    this.hemi = new THREE.HemisphereLight('#ffe6c4', '#3b2015', 1.1);
+    this.fill = new THREE.DirectionalLight('#ffe2c0', 0.55);
+    this.fill.position.set(3, 6, 4);
+    this.scene.add(this.hemi, this.fill);
   }
 
-  _buildRoom() {
+  /**
+   * Build a location's room (every root model of its GLB), its lights at the Blender
+   * Light_<kind>_<n> anchors, and its atmosphere. Replaces the previous location.
+   * @param {import('../locations.js').LOCATIONS['bar']} loc
+   */
+  setLocation(loc) {
+    if (this.location === loc) return;
+    this.location = loc;
+    this.scene.remove(this.room);
+    for (const l of this.locLights) this.scene.remove(l, l.target || l);
+    this.locLights = [];
+    this.spinners = [];
     this.room = new THREE.Group();
     this.scene.add(this.room);
-    for (const name of ROOM_MODELS) {
+    const e = loc.env;
+    this.scene.background = new THREE.Color(e.background);
+    this.scene.fog = new THREE.Fog(e.background, e.fog[0], e.fog[1]);
+    this.hemi.color.set(e.hemi[0]);
+    this.hemi.groundColor.set(e.hemi[1]);
+    this.hemi.intensity = e.hemi[2];
+    this.fill.color.set(e.fill[0]);
+    this.fill.intensity = e.fill[1];
+    this.renderer.toneMappingExposure = e.exposure;
+    // room pieces (location props like chairs/drinks are placed by the table, not here)
+    const props = new Set([...loc.chairs, ...loc.drinks, loc.stool]);
+    let pieces = 0;
+    for (const name of modelsInFile(loc.file)) {
+      if (props.has(name)) continue;
       const m = cloneModel(name);
       if (!m) continue;
+      const casts = loc.castShadow.includes(name);
       m.traverse((o) => {
-        if (!o.isMesh) return;
-        o.receiveShadow = true;
-        o.castShadow = name === 'table' || name === 'lamp';
-        if (o.material.transparent) o.material.depthWrite = false;
-      });
-      this.room.add(m);
-      m.traverse((o) => {
+        if (o.isMesh) {
+          o.receiveShadow = true;
+          o.castShadow = casts;
+          if (o.material.transparent) o.material.depthWrite = false;
+        }
         if (o.name.endsWith('__Spin')) this.spinners.push(o);
       });
+      this.room.add(m);
+      pieces++;
     }
-    if (!hasModel('table')) this._fallbackTable();
-    // lights at the Blender anchors
+    if (!pieces) this._fallbackTable();
     this.room.updateMatrixWorld(true);
     const anchors = [];
     this.room.traverse((o) => {
       const m = /__Light_(\w+?)_(\d+)$/.exec(o.name);
       if (m) anchors.push({ o, kind: m[1], i: Number(m[2]) });
     });
+    const add = (...ls) => {
+      this.scene.add(...ls);
+      this.locLights.push(...ls);
+    };
     for (const { o, kind, i } of anchors) {
-      const def = LIGHT_KINDS[kind];
+      const def = loc.lights[kind];
       if (!def) continue;
       const p = o.getWorldPosition(new THREE.Vector3());
-      if (def.kind === 'spot') {
-        const s = new THREE.SpotLight(def.color, i === 1 ? 5.5 : 3.5, 6, 0.95, 0.7, 1.2);
+      const color = Array.isArray(def.color) ? def.color[i % def.color.length] : def.color;
+      if (def.spot) {
+        const main = i === 1;
+        const s = new THREE.SpotLight(color, def.intensity[main ? 1 : 0], 6, 0.95, 0.7, 1.2);
         s.position.copy(p);
         s.target.position.set(p.x * 0.7, TABLE_Y, p.z);
-        if (i === 1) {
+        if (main) {
           s.castShadow = true;
           s.shadow.mapSize.set(2048, 2048);
           s.shadow.bias = -0.0004;
@@ -120,18 +144,23 @@ export class World {
           s.shadow.camera.far = 6;
           s.angle = 1.15;
         }
-        this.scene.add(s, s.target);
+        add(s, s.target);
+      } else if (def.sun) {
+        const d = new THREE.DirectionalLight(color, def.intensity);
+        d.position.copy(p);
+        d.target.position.set(0, 0, 0);
+        add(d, d.target);
       } else {
-        const l = new THREE.PointLight(kind === 'neon' && i === 0 ? '#ff5f8f' : kind === 'neon' && i === 1 ? '#5fd8ff' : def.color, def.intensity, def.distance, 1.6);
+        const l = new THREE.PointLight(color, def.intensity, def.distance, 1.6);
         l.position.copy(p);
-        this.scene.add(l);
+        add(l);
       }
     }
     if (!anchors.length) {
       const s = new THREE.SpotLight('#ffd9a0', 40, 7, 1.1, 0.6, 1.2);
       s.position.set(0, 2.4, 0);
       s.castShadow = true;
-      this.scene.add(s, s.target);
+      add(s, s.target);
     }
   }
 

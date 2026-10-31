@@ -7,7 +7,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 d = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'client', 'public', 'models')
 want = json.loads(subprocess.check_output(['node', '--input-type=module', '-e',
     "import { allAvatarModels } from './shared/avatar.js'; console.log(JSON.stringify(allAvatarModels()))"], cwd=os.path.join(HERE, '..')))
-want += ['table', 'room_shell', 'lamp', 'bar', 'decor', 'chair', 'stool', 'chip', 'dealer', 'mug', 'cocktail', 'soda', 'podium']
+want += ['table', 'room_shell', 'lamp', 'bar', 'decor', 'chair', 'stool', 'chip', 'dealer', 'mug', 'cocktail', 'soda', 'podium',
+         # the kitchen location
+         'kitchen_shell', 'kitchen_table', 'kitchen_lamps', 'kitchen_counter', 'kitchen_fridge', 'kitchen_island',
+         'kitchen_chair_0', 'kitchen_chair_1', 'kitchen_chair_2', 'kitchen_chair_3', 'kitchen_stool', 'milk', 'juice', 'coffee']
 
 roots, nodes, sizes = {}, set(), {}
 files = json.load(open(os.path.join(d, 'manifest.json')))['files']

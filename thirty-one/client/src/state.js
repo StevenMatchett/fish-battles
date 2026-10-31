@@ -26,6 +26,7 @@ export const state = {
   room: '',
   hostSlot: -1,
   options: null,
+  locVotes: {}, // slot -> location key (lobby vote)
   players: new Map(), // slot -> { slot, name, avatar, connected, bot, seated }
   lobbyAt: 0, // performance.now() when the last 'lobby' message arrived (reconnect countdowns)
   table: null, // last 'table' message

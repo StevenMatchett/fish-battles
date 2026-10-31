@@ -1,5 +1,6 @@
-// Everything at (and around) the poker table: seats laid out evenly around the oval, avatars on
-// chairs, late joiners on bar stools, life tokens, the dealer button, held cards, the deck and
+// Everything at (and around) the table: seats laid out evenly around its edge (an oval at the
+// bar, a long rounded rectangle in the kitchen — see locations.js), avatars on chairs, late
+// joiners on stools, life tokens, the dealer button, held cards, the deck and
 // the discard pile, showdown reveals, your own hand (attached to the camera) and the flights.
 //
 // The server's table state is authoritative: sync() puts every card where it belongs. Events
@@ -11,7 +12,7 @@ import { Card3D, CARD_H } from './cards.js';
 import { cloneModel, findPart } from '../models.js';
 import { tween, ease } from './tween.js';
 import { TABLE_Y } from './world.js';
-import layout from '@shared/layout.json';
+import { locationOf } from '../locations.js';
 import { evaluate, SUITS, isRed, fmtScore } from '@shared/cards.js';
 import { EMOTES, DEAL_TIME, WIN_EMOTES, LOSE_EMOTES } from '@shared/constants.js';
 import { sfx } from '../audio.js';
@@ -19,17 +20,12 @@ import { esc } from '../ui/dom.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const CENTER = new THREE.Vector3(0, TABLE_Y, 0);
-const SA = layout.seats.a;
-const SB = layout.seats.b;
-const FA = layout.table.feltA;
-const FB = layout.table.feltB;
 const STOOL_LIFT = 0.36;
 const PILE_SCALE = 1.45;
 const MAX_HELD = 4;
 const LIFE_COLOR = '#e04848';
 const HELD_SCALE = 0.8;
 const CHIP_COLORS = ['#e04848', '#3a6fd8', '#2f9e5a', '#1f2026', '#f0b43c'];
-const DRINKS = ['mug', 'cocktail', 'soda'];
 export const DRESSING = { pos: new THREE.Vector3(-4.7, 0, 1.4), yaw: Math.PI / 2 };
 // The winners' podium stands on the open floor by the neon wall, facing the table.
 const PODIUM = { pos: new THREE.Vector3(-4.8, 0, 1.15), yaw: Math.PI / 6 }; // faces the open south floor: no chairs in the shot
@@ -38,15 +34,23 @@ const PODIUM_SPOTS = [new THREE.Vector3(0, 0.72, 0.05), new THREE.Vector3(-0.84,
 const MEDALS = ['🥇', '🥈', '🥉'];
 const CONFETTI_COLORS = ['#ff4d6d', '#ffd23f', '#3ddc97', '#5fe0ff', '#b48be0', '#ff9f43', '#ffffff'];
 
-/** Points at equal arc length around the seat ellipse; seat 0 sits at the front (+z). */
-function seatAngles(n) {
-  const N = 720;
+// Table and seat outlines are superellipses |x/a|^n + |z/b|^n = 1 (n = 2 is an ellipse).
+function sePoint(sh, t) {
+  const c = Math.cos(t);
+  const si = Math.sin(t);
+  return [sh.a * Math.sign(c) * Math.abs(c) ** (2 / sh.n), sh.b * Math.sign(si) * Math.abs(si) ** (2 / sh.n)];
+}
+const seValue = (sh, x, z) => Math.abs(x / sh.a) ** sh.n + Math.abs(z / sh.b) ** sh.n;
+
+/** Angles at equal arc length around the seat outline; seat 0 sits at the front (+z). */
+function seatAngles(n, sh) {
+  const N = 1440;
   const pts = [];
   let L = 0;
   let prev = null;
   for (let i = 0; i <= N; i++) {
     const th = Math.PI / 2 + (i / N) * Math.PI * 2;
-    const p = [SA * Math.cos(th), SB * Math.sin(th)];
+    const p = sePoint(sh, th);
     if (prev) L += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
     pts.push({ th, s: L });
     prev = p;
@@ -61,34 +65,59 @@ function seatAngles(n) {
   return out;
 }
 
-/** Frame of a seat at ellipse angle th: position on the floor, forward (into the table), right. */
-function seatFrame(th) {
-  const pos = new THREE.Vector3(SA * Math.cos(th), 0, SB * Math.sin(th));
-  const fwd = new THREE.Vector3(-pos.x / (SA * SA), 0, -pos.z / (SB * SB)).normalize();
+/** Frame of a seat at outline angle th: floor position, forward (into the table), right, and
+ * the distance along forward to the table surface's edge. */
+function seatFrame(th, loc) {
+  const sh = loc.seats;
+  const [x, z] = sePoint(sh, th);
+  const pos = new THREE.Vector3(x, 0, z);
+  // inward normal of the superellipse
+  const gx = x ? (Math.sign(x) * Math.abs(x / sh.a) ** (sh.n - 1)) / sh.a : 0;
+  const gz = z ? (Math.sign(z) * Math.abs(z / sh.b) ** (sh.n - 1)) / sh.b : 0;
+  const fwd = new THREE.Vector3(-gx, 0, -gz).normalize();
   const right = new THREE.Vector3().crossVectors(fwd, UP).normalize();
-  // distance along fwd to the felt edge (ray / ellipse intersection)
-  const a = (fwd.x / FA) ** 2 + (fwd.z / FB) ** 2;
-  const b = 2 * ((pos.x * fwd.x) / (FA * FA) + (pos.z * fwd.z) / (FB * FB));
-  const c = (pos.x / FA) ** 2 + (pos.z / FB) ** 2 - 1;
-  const edge = (-b - Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a);
-  return { pos, fwd, right, yaw: Math.atan2(fwd.x, fwd.z), edge };
-}
-
-/** Point on the felt in front of a seat: d meters past the felt edge, `side` to the player's right. */
-function onFelt(f, d, side, y = TABLE_Y) {
-  return f.pos.clone().addScaledVector(f.fwd, f.edge + d).addScaledVector(f.right, side).setY(y);
-}
-
-function stoolFrames(n) {
-  const { x0, x1, stoolY } = layout.bar;
-  const out = [];
-  const k = Math.max(n, 8);
-  for (let i = 0; i < k; i++) {
-    const pos = new THREE.Vector3(x0 + 0.6 + (i * (x1 - x0 - 1.2)) / (k - 1), 0, -stoolY);
-    const fwd = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
-    out.push({ pos, fwd, right: new THREE.Vector3().crossVectors(fwd, UP).normalize(), yaw: Math.atan2(fwd.x, fwd.z), edge: 1, stool: true });
+  // distance to the felt / tablecloth edge: march, then bisect
+  const felt = loc.felt;
+  const inside = (t) => seValue(felt, pos.x + fwd.x * t, pos.z + fwd.z * t) <= 1;
+  let lo = 0;
+  let hi = 0;
+  while (hi < 4 && !inside(hi)) {
+    lo = hi;
+    hi += 0.05;
   }
-  return out;
+  for (let k = 0; k < 24; k++) {
+    const mid = (lo + hi) / 2;
+    if (inside(mid)) hi = mid;
+    else lo = mid;
+  }
+  return { pos, fwd, right, yaw: Math.atan2(fwd.x, fwd.z), edge: hi, felt };
+}
+
+/**
+ * Point on the felt in front of a seat: d meters past the felt edge, `side` to the player's
+ * right — pulled back onto the table surface if that lands past the edge (the narrow ends of a
+ * long table), keeping a small margin.
+ */
+function onFelt(f, d, side, y = TABLE_Y) {
+  const p = f.pos.clone().addScaledVector(f.fwd, f.edge + d).addScaledVector(f.right, side).setY(y);
+  if (f.felt) {
+    const inner = { a: f.felt.a - 0.08, b: f.felt.b - 0.08, n: f.felt.n };
+    let k = 0;
+    while (seValue(inner, p.x, p.z) > 1 && k++ < 60) {
+      p.x *= 0.98;
+      p.z *= 0.98;
+    }
+  }
+  return p;
+}
+
+/** Where late joiners sit (bar stools / kitchen island stools), facing the table. */
+function stoolFrames(loc) {
+  return loc.stools.map(([x, z]) => {
+    const pos = new THREE.Vector3(x, 0, z);
+    const fwd = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
+    return { pos, fwd, right: new THREE.Vector3().crossVectors(fwd, UP).normalize(), yaw: Math.atan2(fwd.x, fwd.z), edge: 1, stool: true };
+  });
 }
 
 const qFlatUp = (yaw) => new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0, 'YXZ')).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, yaw));
@@ -154,7 +183,8 @@ class SeatView {
     this.slot = slot;
     this.avatar = new Avatar(look, { seed: slot });
     this.group = new THREE.Group();
-    this.chair = cloneModel('chair');
+    const loc = table.loc;
+    this.chair = cloneModel(loc.chairs[slot % loc.chairs.length]);
     if (this.chair) {
       this.chair.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.group.add(this.chair);
@@ -166,7 +196,7 @@ class SeatView {
     // things on the felt, positioned in world space by layout()
     this.chips = new ChipPile(5, 0.07, LIFE_COLOR); // life tokens
     table.scene.add(this.chips.group);
-    this.drink = cloneModel(DRINKS[slot % DRINKS.length]);
+    this.drink = cloneModel(loc.drinks[slot % loc.drinks.length]);
     if (this.drink) {
       this.drink.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material.transparent) o.material.depthWrite = false; } });
       this.drink.scale.setScalar(1.25);
@@ -233,7 +263,7 @@ export class TableView {
    * @param {import('./world.js').World} world
    * @param {import('./labels.js').Labels} labels
    */
-  constructor(world, labels) {
+  constructor(world, labels, locationKey = 'bar') {
     this.world = world;
     this.scene = world.scene;
     this.labels = labels;
@@ -248,29 +278,55 @@ export class TableView {
     this.hover = null;
     this.lean = 0;
     this.sidePanel = false;
+    this.loc = null;
+    this.stoolMeshes = [];
+    this.stoolFrames = [];
     this._buildStatic();
     this.preview = new Avatar(undefined, { seed: 99 });
     this.previewGroup = new THREE.Group();
-    const chair = cloneModel('chair');
-    if (chair) this.previewGroup.add(chair);
+    this.previewChair = null;
     this.previewGroup.add(this.preview.root);
     this.previewGroup.position.copy(DRESSING.pos);
     this.previewGroup.rotation.y = DRESSING.yaw;
     this.previewSpin = 0;
     this.scene.add(this.previewGroup);
+    this.setLocation(locationKey);
     world.onFrame.add((dt, t) => this.update(dt, t));
   }
 
-  _buildStatic() {
-    // bar stools (always there; late joiners sit on them)
-    this.stoolFrames = stoolFrames(8);
+  /**
+   * Switch to another location's chairs, drinks and stools (the World swaps the room itself).
+   * Seat views are rebuilt on the next setPlayers().
+   * @returns {boolean} whether anything changed
+   */
+  setLocation(key) {
+    const loc = locationOf(key);
+    if (this.loc === loc) return false;
+    this.loc = loc;
+    for (const m of this.stoolMeshes) this.scene.remove(m);
+    this.stoolMeshes = [];
+    this.stoolFrames = stoolFrames(loc);
     for (const f of this.stoolFrames) {
-      const s = cloneModel('stool');
+      const s = cloneModel(loc.stool);
       if (!s) continue;
       s.position.copy(f.pos);
       s.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.scene.add(s);
+      this.stoolMeshes.push(s);
     }
+    for (const [slot, sv] of this.seats) {
+      sv.dispose(this);
+      this.labels.dropTag(slot);
+    }
+    this.seats.clear();
+    this.frames = new Map();
+    if (this.previewChair) this.previewGroup.remove(this.previewChair);
+    this.previewChair = cloneModel(loc.chairs[0]);
+    if (this.previewChair) this.previewGroup.add(this.previewChair);
+    return true;
+  }
+
+  _buildStatic() {
     // the deck (stock) and the discard pile in the middle, turned toward this viewer
     this.piles = new THREE.Group();
     this.piles.position.set(0, TABLE_Y + 0.002, 0);
@@ -335,13 +391,13 @@ export class TableView {
    */
   setPlayers(players, seated, you) {
     this.you = you;
-    const angles = seatAngles(Math.max(1, seated.length));
+    const angles = seatAngles(Math.max(1, seated.length), this.loc.seats);
     // rotate the ring so this viewer's own seat is at the front (+z) — same seat ORDER for all
     const mine = seated.indexOf(you);
     const frames = new Map();
     seated.forEach((slot, i) => {
       const k = mine >= 0 ? (i - mine + seated.length) % seated.length : i;
-      frames.set(slot, seatFrame(angles[k]));
+      frames.set(slot, seatFrame(angles[k], this.loc));
     });
     let stoolI = 0;
     for (const p of players.values()) if (!frames.has(p.slot)) frames.set(p.slot, this.stoolFrames[stoolI++ % this.stoolFrames.length]);
@@ -799,7 +855,7 @@ export class TableView {
     const fwd = new THREE.Vector3(Math.sin(PODIUM.yaw), 0, Math.cos(PODIUM.yaw));
     const pos = PODIUM.pos.clone().addScaledVector(fwd, 4.7).setY(2.0);
     // never let the camera leave the room (the south wall is close behind it)
-    const r = layout.room;
+    const r = this.loc.room;
     pos.x = THREE.MathUtils.clamp(pos.x, r.minX + 0.3, r.maxX - 0.3);
     pos.z = THREE.MathUtils.clamp(pos.z, -r.maxY + 0.3, -r.minY - 0.3);
     const look = PODIUM.pos.clone().setY(1.4);

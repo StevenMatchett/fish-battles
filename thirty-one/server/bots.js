@@ -73,6 +73,8 @@ const all = [host, ...others];
 const hs = (o) => host.ws.send(JSON.stringify(o));
 hs({ t: 'add_bots', count: SERVER_BOTS });
 hs({ t: 'set_options', lives: LIVES, decks: 0, trips: Math.random() < 0.5 ? 30 : 30.5 });
+// everyone votes on the location
+for (const c of all) c.ws.send(JSON.stringify({ t: 'vote_location', location: Math.random() < 0.5 ? 'bar' : 'kitchen' }));
 await new Promise((r) => setTimeout(r, 300));
 if (host.lobby?.players.length !== HUMANS + SERVER_BOTS) fail(`lobby has ${host.lobby?.players.length} players`);
 // non-host can't start

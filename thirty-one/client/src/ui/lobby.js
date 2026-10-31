@@ -3,6 +3,7 @@
 import { MAX_PLAYERS, OPTIONS, autoDecks } from '@shared/constants.js';
 import { h, esc } from './dom.js';
 import { state, isHost } from '../state.js';
+import { LOCATIONS } from '../locations.js';
 import { iconFor } from '../scene/icons.js';
 import { sfx } from '../audio.js';
 
@@ -12,6 +13,16 @@ export class LobbyScreen {
     this.codeEl = h('div.room-code');
     this.list = h('div.player-list');
     this.countEl = h('div.lobby-count');
+    this.optLoc = h('div.loc-row');
+    for (const loc of Object.values(LOCATIONS)) {
+      this.optLoc.appendChild(h('button.loc-btn', { 'data-v': loc.key, title: loc.blurb, onclick: () => this.voteLoc(loc.key) },
+        h('span.loc-emoji', {}, loc.emoji), h('span.loc-name', {}, loc.name), h('span.loc-blurb', {}, loc.blurb), h('span.loc-votes')));
+    }
+    this.optLoc.appendChild(h('button.loc-btn.dice', { title: 'Vote for a random place', onclick: () => {
+      const others = Object.keys(LOCATIONS).filter((k) => k !== state.options?.location);
+      this.voteLoc(others[Math.floor(Math.random() * others.length)] || 'bar');
+    } }, h('span.loc-emoji', {}, '🎲'), h('span.loc-name', {}, 'Surprise')));
+    this.locLabel = h('span.lbl-hint');
     this.optLives = h('div.seg');
     for (const v of OPTIONS.lives) this.optLives.appendChild(h('button.seg-btn', { 'data-v': v, onclick: () => this.opt({ lives: v }) }, `${v} ${v === 1 ? 'life' : 'lives'}`));
     this.optDecks = h('div.seg');
@@ -37,6 +48,8 @@ export class LobbyScreen {
         h('button.btn.ghost.wardrobe-btn', { onclick: a.onWardrobe }, '👗 Change my look'),
         this.note,
         h('div.rules-box', {},
+          h('div.lbl', {}, 'Location', this.locLabel),
+          this.optLoc,
           h('div.lbl', {}, 'House rules', h('span.lbl-hint.host-only', {}, ' (host picks)')),
           this.optLives, this.optDecks, this.optTrips, this.optNote),
         this.hostBox,
@@ -44,6 +57,11 @@ export class LobbyScreen {
         h('button.btn.ghost.small', { onclick: a.onHelp }, '❓ How to play'),
       ));
     parent.appendChild(this.el);
+  }
+
+  voteLoc(key) {
+    sfx('click');
+    this.a.onVoteLocation(key);
   }
 
   opt(o) {
@@ -107,11 +125,25 @@ export class LobbyScreen {
       }
     };
     seg(this.optLives, o.lives);
+    this.el.querySelector('.host-only').classList.toggle('hidden', host);
+    // location vote: counts + who voted, your pick outlined, the winner highlighted
+    const votes = state.locVotes || {};
+    const people = players.filter((p) => !p.bot);
+    this.locLabel.textContent = people.length > 1 ? ' — vote! Most votes wins' : ' — your pick';
+    for (const b of this.optLoc.children) {
+      if (!b.dataset.v) continue;
+      const voters = people.filter((p) => votes[p.slot] === b.dataset.v);
+      b.classList.toggle('sel', b.dataset.v === o.location);
+      b.classList.toggle('mine', votes[state.you] === b.dataset.v);
+      const tag = b.querySelector('.loc-votes');
+      tag.textContent = people.length > 1 && voters.length ? `🗳️ ${voters.length} · ${voters.map((p) => (p.slot === state.you ? 'you' : p.name)).join(', ')}` : '';
+      tag.title = voters.map((p) => p.name).join(', ');
+      b.disabled = state.phase === 'playing';
+    }
     seg(this.optDecks, o.decks);
     seg(this.optTrips, o.trips);
     const decks = o.decks || autoDecks(players.length);
     this.optNote.textContent = `Lowest hand loses a life (knocker loses 2) · lose your last life and you're out · ${decks} deck${decks > 1 ? 's' : ''}${o.decks ? '' : ' (auto)'}`;
-    this.el.querySelector('.host-only').classList.toggle('hidden', host);
     const inLobby = state.phase === 'lobby';
     this.hostBox.classList.toggle('hidden', !host || !inLobby);
     this.waitBox.classList.toggle('hidden', host || !inLobby);

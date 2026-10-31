@@ -205,6 +205,32 @@ const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
   if (r.player !== human) fail('reconnect with token should reclaim the seat');
   if (room.game.turnSlot !== human.slot) fail('reconnected player should still have their turn');
 }
+// Location voting: most votes wins, ties keep the current spot, bots don't vote, leaving drops your vote.
+{
+  seedRandom(15);
+  const room = new Room('VOTE', { headless: true });
+  const a = room.join(fakeWs(), { name: 'A', avatar: {} }).player;
+  const b = room.join(fakeWs(), { name: 'B', avatar: {} }).player;
+  room.addBots(2);
+  const bot = room.players.find((p) => p && p.bot);
+  eq(room.options.location, 'bar', 'default location');
+  room.handle(a, { t: 'vote_location', location: 'kitchen' });
+  eq(room.options.location, 'kitchen', 'one vote and nobody else voted: kitchen');
+  room.handle(b, { t: 'vote_location', location: 'bar' });
+  eq(room.options.location, 'kitchen', '1-1 tie keeps the current location');
+  room.handle(bot, { t: 'vote_location', location: 'bar' });
+  eq(room.options.location, 'kitchen', 'bots can\'t vote');
+  const c = room.join(fakeWs(), { name: 'C', avatar: {} }).player;
+  room.handle(c, { t: 'vote_location', location: 'bar' });
+  eq(room.options.location, 'bar', '2-1 for the bar');
+  room._removePlayer(c, 'left');
+  room._removePlayer(b, 'left');
+  eq(room.options.location, 'kitchen', 'votes leave with their voters');
+  room.handle(a, { t: 'set_options', location: 'bar' });
+  eq(room.options.location, 'kitchen', 'the host can\'t override the vote via set_options');
+  room.handle(a, { t: 'vote_location', location: 'bar' });
+  eq(room.options.location, 'bar', 'a lone human just picks');
+}
 seedRandom(null);
 if (failures) {
   console.error(`${failures} failure(s)`);

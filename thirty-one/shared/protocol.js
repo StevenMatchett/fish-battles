@@ -9,6 +9,8 @@
 //        your seat after a disconnect.
 //   { t:'set_look', avatar?:Avatar, name?:string }        any time
 //   { t:'set_options', lives?, decks?, trips? }           host, lobby (values from OPTIONS)
+//   { t:'vote_location', location }                      any human, lobby/gameover: most votes wins
+//        (ties keep the current location if tied, else random among the tied; bots don't vote)
 //   { t:'start' }                                         host, lobby, >= 2 players
 //   { t:'restart' }                                       host, gameover -> lobby
 //   { t:'add_bots', count:number } / { t:'remove_bot', slot }   host
@@ -20,7 +22,7 @@
 // Server -> Client
 //   { t:'welcome', you, token, room }
 //   { t:'error', message } / { t:'toast', message }
-//   { t:'lobby', room, hostSlot, phase:'lobby'|'playing'|'gameover', options,
+//   { t:'lobby', room, hostSlot, phase:'lobby'|'playing'|'gameover', options, locVotes:{ [slot]: location },
 //       players:[{ slot, name, avatar, connected, bot, seated }] }
 //       seated: at the table (late joiners are seated at once and dealt in next hand).
 //       graceLeft: seconds a disconnected human has left to reconnect (then they're removed;
