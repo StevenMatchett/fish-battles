@@ -44,7 +44,8 @@
 //   { t:'ev', k:'seated', slot, lives }                ...and is dealt in with this many lives
 //   { t:'ev', k:'void' }                               hand called off (one player left), redeal
 //   { t:'ev', k:'showdown', ...result }
-//   { t:'gameover', hands, winners:[slots],
+//   { t:'gameover', hands, winners:[slots], fun:{ [slot]: [emote indexes] },  (WIN_EMOTES for winners,
+//       LOSE_EMOTES for everyone else; shown on the podium)
 //       standings:[{ slot, name, bot, lives, out, left, outHand, knocks, thirtyOnes, lowHands, bestTotal }] }
 //   { t:'emote', slot, id } / { t:'pong', ts }
 //

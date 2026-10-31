@@ -1,7 +1,7 @@
 // A room: players (humans + bots), host, reconnect tokens, the lobby -> playing -> gameover
 // state machine, message handling and broadcasting. The card game lives in game.js.
 import { WebSocket } from 'ws';
-import { MAX_PLAYERS, OPTIONS, DEFAULT_OPTIONS, EMOTES, EMOTE_COOLDOWN, BOT_NAMES, RECONNECT_GRACE } from '../shared/constants.js';
+import { MAX_PLAYERS, OPTIONS, DEFAULT_OPTIONS, EMOTES, EMOTE_COOLDOWN, BOT_NAMES, RECONNECT_GRACE, WIN_EMOTES, LOSE_EMOTES, PODIUM_EMOTE_COUNT } from '../shared/constants.js';
 import { sanitizeAvatar, randomAvatar } from '../shared/avatar.js';
 import { Game } from './game.js';
 import { botMove, makePersona } from './bot.js';
@@ -308,7 +308,29 @@ export class Room {
 
   endGame(result) {
     const named = result.standings.map((s) => ({ ...s, name: this.players[s.slot]?.name ?? 'Someone', bot: !!this.players[s.slot]?.bot }));
-    this.gameoverMsg = { t: 'gameover', hands: result.hands, standings: named, winners: result.winners };
+    // a few random funny emotes per player for the podium (indexes into WIN_/LOSE_EMOTES),
+    // dealt from one shuffled deck per pool so different players get different lines
+    const fun = {};
+    const decks = new Map();
+    const deal = (pool) => {
+      let d = decks.get(pool);
+      if (!d || !d.length) {
+        d = pool.map((_, i) => i).sort(() => random() - 0.5);
+        decks.set(pool, d);
+      }
+      return d.pop();
+    };
+    for (const s of named) {
+      if (s.left) continue;
+      const pool = result.winners.includes(s.slot) ? WIN_EMOTES : LOSE_EMOTES;
+      const picks = [];
+      for (let k = 0; k < PODIUM_EMOTE_COUNT * 3 && picks.length < PODIUM_EMOTE_COUNT; k++) {
+        const i = deal(pool);
+        if (!picks.includes(i)) picks.push(i);
+      }
+      fun[s.slot] = picks;
+    }
+    this.gameoverMsg = { t: 'gameover', hands: result.hands, standings: named, winners: result.winners, fun };
     this.lastResult = { ...result, standings: named, time: this.game.time };
     console.log(`[room ${this.code}] game over after ${result.hands} hands, winner(s): ${result.winners.map((s) => this.players[s]?.name).join(', ')}`);
     this.sendTables();

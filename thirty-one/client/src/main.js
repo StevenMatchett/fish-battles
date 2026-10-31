@@ -58,6 +58,7 @@ async function boot() {
   table = new TableView(world, labels);
   table.names = playerName;
   table.preview.setLook(prefs.get('avatar', null) || undefined);
+  table.seatZoom = prefs.get('zoom', 1);
 
   joinScreen = new JoinScreen(screensEl, {
     onSolo: (v, bots) => { pendingSolo = bots; doJoin({ ...v, room: '' }); },
@@ -173,7 +174,7 @@ function setScreen(s) {
   endScreen.show(s === 'gameover');
   wardrobePanel.classList.toggle('hidden', !wardrobeOpen || s === 'join');
   $('labels').classList.toggle('hidden', s === 'join' || wardrobeOpen);
-  table.setMode(s === 'join' || wardrobeOpen ? 'dressing' : 'seat');
+  table.setMode(s === 'join' || wardrobeOpen ? 'dressing' : s === 'gameover' ? 'podium' : 'seat');
   table.sidePanel = s === 'lobby' || s === 'gameover';
   document.body.dataset.screen = s;
 }
@@ -296,8 +297,13 @@ function wireNet() {
       case 'gameover':
         state.gameover = m;
         sfx(m.winners.includes(state.you) ? 'win' : 'gameover');
-        setTimeout(() => setScreen(screenForPhase()), 1200);
         endScreen.render();
+        // let the last showdown land, then the podium
+        setTimeout(() => {
+          if (state.gameover !== m) return;
+          table.showPodium(m, state.players);
+          setScreen(screenForPhase());
+        }, 1800);
         break;
       case 'emote':
         table.emote(m.slot, m.id);
@@ -456,6 +462,17 @@ function wireInput() {
   canvas.addEventListener('pointerup', (e) => endDrag(e, false));
   canvas.addEventListener('pointercancel', (e) => endDrag(e, true));
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    // line/page wheel modes (Firefox) report small numbers: scale to pixels
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    const z = world.addZoom(dy);
+    if (table.mode === 'seat') {
+      table.seatZoom = z;
+      prefs.set('zoom', z);
+      hud.lookedAround();
+    }
+  }, { passive: false });
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     const k = e.key.toLowerCase();
@@ -496,6 +513,10 @@ function frame(dt) {
 
 function updateTags() {
   if (state.screen === 'join' || wardrobeOpen) return;
+  if (table.mode === 'podium') {
+    for (const slot of table.seats.keys()) labels.dropTag(slot); // the podium has its own tags
+    return;
+  }
   const t = state.table;
   const inGame = !!t && state.phase !== 'lobby';
   const seats = inGame ? new Map(t.seats.map((s) => [s.slot, s])) : null;

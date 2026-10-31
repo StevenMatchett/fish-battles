@@ -24,7 +24,7 @@ export class Hud {
     this.dock = h('div.hud-dock', {}, this.total, this.hint, this.actions);
     this.feedEl = h('div.hud-feed');
     this.emotes = h('div.hud-emotes', {}, ...EMOTES.map((e, i) => h('button.emote-btn', { title: `Emote (${EMOTE_KEYS[i].toUpperCase()})`, onclick: () => a.onEmote(i) }, e)));
-    this.lookHint = h('div.look-hint', {}, '🖱️ hold & drag to look around');
+    this.lookHint = h('div.look-hint', {}, '🖱️ drag to look around · scroll to zoom');
     this.corner = h('div.hud-corner', {},
       h('button.icon-btn', { onclick: a.onHelp, title: 'How to play (H)' }, '❓'),
       h('button.icon-btn', { onclick: a.onLeave, title: 'Leave the table' }, '🚪'));

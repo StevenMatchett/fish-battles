@@ -101,6 +101,8 @@ const GESTURES = {
   bounce: { dur: 0.6 },
   facepalm: { dur: 1.6 },
   shrug: { dur: 1.1 },
+  dance: { dur: 2.6 },
+  cry: { dur: 2.2 },
 };
 
 export class Avatar {
@@ -226,6 +228,25 @@ export class Avatar {
           rx = -1.5 * env;
           rz = 0.6 * env;
           pitch = 0.3 * env;
+          break;
+        case 'dance': {
+          // arms take turns pumping up, body bobs and sways
+          const beat = g.t * 7;
+          lx = (-1.6 - Math.sin(beat) * 0.9) * env;
+          rx = (-1.6 + Math.sin(beat) * 0.9) * env;
+          lz = 0.3 * env;
+          rz = -0.3 * env;
+          bodyY += Math.abs(Math.sin(beat)) * 0.06 * env;
+          lean += Math.sin(beat * 0.5) * 0.12 * env;
+          break;
+        }
+        case 'cry':
+          // both hands to the face, shoulders shaking
+          lx = rx = -1.35 * env;
+          lz = -0.55 * env;
+          rz = 0.55 * env;
+          pitch = 0.35 * env;
+          bodyY += Math.sin(g.t * 30) * 0.008 * env;
           break;
         case 'shrug':
           lx = rx = 0.3 * env;

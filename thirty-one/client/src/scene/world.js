@@ -11,6 +11,10 @@ import layout from '@shared/layout.json';
 /** Blender (x, y, z) -> three (x, z, -y). */
 export const fromBlender = (x, y, z) => new THREE.Vector3(x, z, -y);
 export const TABLE_Y = layout.table.top;
+// Zoom limits (multiples of the normal camera distance): 0.65 = close over your shoulder without
+// entering your own head; 1.7 = high behind your chair, still under the ceiling and off the walls.
+export const ZOOM_MIN = 0.65;
+export const ZOOM_MAX = 1.7;
 
 const ROOM_MODELS = ['room_shell', 'room_rug', 'table', 'lamp', 'bar', 'decor', 'jukebox', 'plants', 'side_tables', 'fans'];
 const LIGHT_KINDS = {
@@ -49,6 +53,9 @@ export class World {
       pitch: 0,
       goalYaw: 0,
       goalPitch: 0,
+      // scroll-wheel zoom: distance multiplier along the camera -> target line
+      zoom: 1,
+      goalZoom: 1,
       viewOffsetX: 0,
       goalViewOffsetX: 0,
     };
@@ -196,6 +203,19 @@ export class World {
     c.goalPitch = THREE.MathUtils.clamp(c.goalPitch - dy * k, -1.4, 1.4);
   }
 
+  /** Scroll to zoom: wheel deltaY > 0 zooms out. Limits keep it out of your head and the walls. */
+  addZoom(deltaY) {
+    const c = this.cam;
+    c.goalZoom = THREE.MathUtils.clamp(c.goalZoom * Math.exp(deltaY * 0.0012), ZOOM_MIN, ZOOM_MAX);
+    return c.goalZoom;
+  }
+
+  setZoom(z, snap = false) {
+    const c = this.cam;
+    c.goalZoom = THREE.MathUtils.clamp(z, ZOOM_MIN, ZOOM_MAX);
+    if (snap) c.zoom = c.goalZoom;
+  }
+
   resetLook(snap = false) {
     const c = this.cam;
     c.goalYaw = c.goalPitch = 0;
@@ -233,8 +253,10 @@ export class World {
     const kl = 1 - Math.exp(-dt * 18);
     c.yaw += (c.goalYaw - c.yaw) * kl;
     c.pitch += (c.goalPitch - c.pitch) * kl;
-    this.camera.position.copy(c.pos);
-    const dir = new THREE.Vector3().subVectors(c.look, c.pos);
+    c.zoom += (c.goalZoom - c.zoom) * (1 - Math.exp(-dt * 10));
+    // zoom slides the camera along its line to the target (the view direction doesn't change)
+    this.camera.position.copy(c.look).addScaledVector(new THREE.Vector3().subVectors(c.pos, c.look), c.zoom);
+    const dir = new THREE.Vector3().subVectors(c.look, this.camera.position);
     if (Math.abs(c.yaw) > 1e-4 || Math.abs(c.pitch) > 1e-4) {
       const right = new THREE.Vector3().crossVectors(dir, this.camera.up).normalize();
       dir.applyAxisAngle(this.camera.up, c.yaw);

@@ -34,6 +34,23 @@ export const autoDecks = (players) => (players <= 6 ? 1 : 2);
 export const EMOTES = ['👋', '😂', '😎', '😱', '🤔', '👏', '😤', '🍀'];
 export const EMOTE_COOLDOWN = 1.2;
 
+/**
+ * End-of-game celebrations: [bubble text, avatar gesture]. The server picks a few per player
+ * (so everyone sees the same ones); the winner gets bragging rights, everyone else gets salty.
+ */
+export const WIN_EMOTES = [
+  ['🏆 Too easy!', 'cheer'], ['💅 Was there ever any doubt?', 'shrug'], ['🕺 Victory dance!', 'dance'],
+  ['🍾 Drinks are on me!', 'cheer'], ['😎 Read you like a book', 'wave'], ['👑 Bow down', 'dance'],
+  ['🎯 Pure skill. No luck.', 'shrug'], ['💪 Flawless', 'cheer'],
+];
+export const LOSE_EMOTES = [
+  ['🤡 I meant to do that', 'shrug'], ['😭 My cards hate me', 'cry'], ['🧂 Rigged!', 'facepalm'],
+  ['🙃 I let you win', 'wave'], ['🫠 Never again', 'cry'], ['🗳️ I demand a recount', 'facepalm'],
+  ['🤷 Cards were cold', 'shrug'], ['🐟 Total fish', 'dance'], ['😤 Rematch. Now.', 'facepalm'],
+  ['🥲 It\'s fine. I\'m fine.', 'cry'], ['🎻 World\'s smallest violin', 'cry'],
+];
+export const PODIUM_EMOTE_COUNT = 3; // emotes per player during the podium
+
 export const BOT_NAMES = [
   'Lucky Lou', 'Card Shark', 'Ace Ventura', 'Queenie', 'Jack Pot', 'Stack Attack', 'Big Blind',
   'Minnie Bluff', 'Doc Holiday', 'Kitty Kards', 'Royal Flush', 'Shuffles', 'Dealer Dan', 'Penny Ante',

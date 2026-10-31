@@ -175,6 +175,8 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 .bubble small { display: block; font-size: 12px; font-weight: 600; opacity: 0.8; }
 .bubble.knock { background: #ffdf6b; font-size: 20px; }
 .bubble.bad { background: #ffc2c2; }
+.bubble.fun { font-size: 18px; background: #fff3c4; border: 3px solid #ffd23f; }
+@keyframes endIn { from { opacity: 0; transform: translateX(40px); } }
 .bubble.emote { background: transparent; box-shadow: none; padding: 0; }
 .bubble .emo { font-size: 44px; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.4)); }
 @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
@@ -249,8 +251,8 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 @keyframes bannerIn { from { transform: translate(-50%, -50%) scale(0.3); opacity: 0; } }
 
 /* ---------------------------------------------------------------- end / modal */
-.end { align-items: center; justify-content: center; background: rgba(10, 5, 3, 0.45); pointer-events: auto !important; }
-.end-panel { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.end { align-items: flex-start; justify-content: flex-end; }
+.end-panel { width: min(470px, 100%); animation: endIn 0.6s ease-out 2.4s both; max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .end-title { margin: 0; font-family: var(--font); font-size: 34px; text-align: center; color: #ffe580; }
 .standings { display: flex; flex-direction: column; gap: 4px; }
 .st-row { display: grid; grid-template-columns: 40px 40px 1fr auto auto; align-items: center; gap: 10px; padding: 4px 10px; border-radius: 12px; background: rgba(255, 246, 230, 0.07); font-family: var(--font); font-weight: 600; }
@@ -279,6 +281,8 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 900px) {
+  .end { align-items: flex-end; justify-content: center; }
+  .end-panel { max-height: 50vh; }
   .hud-dock { left: 50%; bottom: 30vh; }
   .join { justify-content: center; align-items: flex-end; }
   .join-left { display: none; }
@@ -323,4 +327,6 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
   15% { transform: translateX(-8px) scale(1.15); } 30% { transform: translateX(8px) scale(1.1); }
   45% { transform: translateX(-5px); } 60% { transform: translateX(4px); } 100% { transform: none; }
 }
-@media (max-width: 900px) { .hud-lives { top: 60px; } .hl-hearts { font-size: 26px; } }
+@media (max-width: 900px) {
+  .end { align-items: flex-end; justify-content: center; }
+  .end-panel { max-height: 50vh; } .hud-lives { top: 60px; } .hl-hearts { font-size: 26px; } }

@@ -13,7 +13,7 @@ import { tween, ease } from './tween.js';
 import { TABLE_Y } from './world.js';
 import layout from '@shared/layout.json';
 import { evaluate, SUITS, isRed, fmtScore } from '@shared/cards.js';
-import { EMOTES, DEAL_TIME } from '@shared/constants.js';
+import { EMOTES, DEAL_TIME, WIN_EMOTES, LOSE_EMOTES } from '@shared/constants.js';
 import { sfx } from '../audio.js';
 import { esc } from '../ui/dom.js';
 
@@ -31,6 +31,12 @@ const HELD_SCALE = 0.8;
 const CHIP_COLORS = ['#e04848', '#3a6fd8', '#2f9e5a', '#1f2026', '#f0b43c'];
 const DRINKS = ['mug', 'cocktail', 'soda'];
 export const DRESSING = { pos: new THREE.Vector3(-4.7, 0, 1.4), yaw: Math.PI / 2 };
+// The winners' podium stands on the open floor by the neon wall, facing the table.
+const PODIUM = { pos: new THREE.Vector3(-4.8, 0, 1.6), yaw: Math.PI / 6 }; // faces the open south floor: no chairs in the shot
+// block tops in podium space (blocks along x, front = +z): 1st in the middle, 2nd left, 3rd right
+const PODIUM_SPOTS = [{ x: 0, h: 0.86 }, { x: -0.74, h: 0.6 }, { x: 0.74, h: 0.42 }];
+const MEDALS = ['🥇', '🥈', '🥉'];
+const CONFETTI_COLORS = ['#ff4d6d', '#ffd23f', '#3ddc97', '#5fe0ff', '#b48be0', '#ff9f43', '#ffffff'];
 
 /** Points at equal arc length around the seat ellipse; seat 0 sits at the front (+z). */
 function seatAngles(n) {
@@ -762,6 +768,8 @@ export class TableView {
     if (this.mode === 'seat') this._seatCamera();
     else if (this.mode === 'dressing') this._dressingCamera();
     else if (this.mode === 'overview') this._overviewCamera(time);
+    else if (this.mode === 'podium') this._podiumCamera();
+    if (this.podium) this._updatePodium(dt, time);
   }
 
   _seatCamera() {
@@ -787,8 +795,144 @@ export class TableView {
     this.world.setCamera(new THREE.Vector3(Math.cos(a) * 5.2, 3.4, Math.sin(a) * 4.0), new THREE.Vector3(0, 0.6, 0), { fov: 50 });
   }
 
+  _podiumCamera() {
+    const fwd = new THREE.Vector3(Math.sin(PODIUM.yaw), 0, Math.cos(PODIUM.yaw));
+    const pos = PODIUM.pos.clone().addScaledVector(fwd, 4.3).setY(2.1);
+    const look = PODIUM.pos.clone().setY(0.9);
+    this.world.setCamera(pos, look, { fov: 48, viewOffsetX: window.innerWidth > 900 ? -0.18 : 0 });
+  }
+
+  // ---------------------------------------------------------------- game over podium
+  /**
+   * Top 3 drop onto the podium under confetti; everyone cycles through the funny emotes the
+   * server picked for them (podium players emote up there, the rest at their seats).
+   * @param {{standings:any[], winners:number[], fun?:Record<string, number[]>}} g
+   * @param {Map<number, any>} players
+   */
+  showPodium(g, players) {
+    this.hidePodium();
+    const group = new THREE.Group();
+    group.position.copy(PODIUM.pos);
+    group.rotation.y = PODIUM.yaw;
+    const model = cloneModel('podium');
+    if (model) {
+      model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      group.add(model);
+    }
+    this.scene.add(group);
+    const top = g.standings.filter((s) => !s.left && players.has(s.slot)).slice(0, 3);
+    const onPodium = top.map((s, i) => {
+      const p = players.get(s.slot);
+      const avatar = new Avatar(p.avatar, { seed: 50 + i });
+      avatar.showHeld = false;
+      avatar.pose = i === 0 ? 'happy' : 'hold';
+      const holder = new THREE.Group();
+      const spot = PODIUM_SPOTS[i];
+      // seated models: the seat (0.44 up) sits on the block, legs dangle over the front
+      const rest = new THREE.Vector3(spot.x, spot.h - 0.44 + 0.03, 0.06);
+      holder.position.copy(rest).setY(rest.y + 2.5);
+      holder.add(avatar.root);
+      group.add(holder);
+      tween({ dur: 0.75, delay: 0.5 + (2 - i) * 0.45, ease: ease.outBack, update: (k) => holder.position.set(rest.x, rest.y + 2.5 * (1 - k), rest.z), done: () => { sfx(i === 0 ? 'blitz' : 'chip'); avatar.play(i === 0 ? 'cheer' : 'bounce'); } });
+      return { slot: s.slot, place: i, avatar, holder, name: p.name };
+    });
+    // emote queues: [entity, emote list, next time]
+    const fun = g.fun || {};
+    const queue = [];
+    for (const [slotStr, list] of Object.entries(fun)) {
+      const slot = Number(slotStr);
+      const pool = g.winners.includes(slot) ? WIN_EMOTES : LOSE_EMOTES;
+      const emotes = list.map((i) => pool[i]).filter(Boolean);
+      if (!emotes.length) continue;
+      const pod = onPodium.find((o) => o.slot === slot);
+      const seat = this.seats.get(slot);
+      const avatar = pod ? pod.avatar : seat?.avatar;
+      if (!avatar) continue;
+      queue.push({ slot, key: pod ? 1000 + slot : slot, avatar, emotes, i: 0, next: (pod ? 2.4 + pod.place * 0.7 : 3.2) + Math.random() * 2.2 });
+    }
+    this.podium = { group, onPodium, queue, t: 0, confetti: this._makeConfetti() };
+  }
+
+  hidePodium() {
+    const P = this.podium;
+    if (!P) return;
+    this.scene.remove(P.group);
+    if (P.confetti) this.scene.remove(P.confetti.mesh);
+    for (const o of P.onPodium) this.labels.dropTag(2000 + o.slot);
+    this.podium = null;
+  }
+
+  _makeConfetti() {
+    const N = 260;
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.035, 0.05), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N);
+    mesh.frustumCulled = false;
+    const bits = [];
+    const color = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      bits.push({
+        p: new THREE.Vector3((Math.random() - 0.5) * 2.6, 2.4 + Math.random() * 2.5, (Math.random() - 0.5) * 1.6),
+        v: new THREE.Vector3((Math.random() - 0.5) * 0.3, -0.5 - Math.random() * 0.5, (Math.random() - 0.5) * 0.3),
+        r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0),
+        spin: (Math.random() - 0.5) * 9,
+      });
+      mesh.setColorAt(i, color.set(CONFETTI_COLORS[i % CONFETTI_COLORS.length]));
+    }
+    mesh.instanceColor.needsUpdate = true;
+    mesh.position.copy(PODIUM.pos);
+    mesh.rotation.y = PODIUM.yaw;
+    this.scene.add(mesh);
+    return { mesh, bits, m: new THREE.Matrix4(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1) };
+  }
+
+  _updatePodium(dt, time) {
+    const P = this.podium;
+    P.t += dt;
+    for (const o of P.onPodium) {
+      o.avatar.lookAt = this.world.camera.position.clone();
+      o.avatar.update(dt, time);
+      if (this.mode === 'podium') this.labels.tag(2000 + o.slot, o.avatar.headTop(), { name: `${MEDALS[o.place]} ${o.name}`, winner: o.place === 0, me: o.slot === this.you });
+      else this.labels.dropTag(2000 + o.slot);
+    }
+    // funny emotes, one after another, each player on their own clock
+    for (const q of P.queue) {
+      if (P.t < q.next) continue;
+      const [text, gesture] = q.emotes[q.i % q.emotes.length];
+      q.i++;
+      q.next = P.t + 3.4 + Math.random() * 1.8;
+      q.avatar.play(gesture);
+      const av = q.avatar;
+      this.labels.bubble(q.key, () => av.headTop(), text, { dur: 3, cls: 'fun' });
+    }
+    // confetti: falls for ~9 s, then settles away
+    const C = P.confetti;
+    if (C) {
+      const raining = P.t < 9;
+      for (let i = 0; i < C.bits.length; i++) {
+        const b = C.bits[i];
+        b.p.addScaledVector(b.v, dt);
+        b.p.x += Math.sin(time * 2 + i) * dt * 0.15;
+        b.r.x += b.spin * dt;
+        b.r.y += b.spin * 0.7 * dt;
+        if (b.p.y < 0.02) {
+          if (raining) b.p.set((Math.random() - 0.5) * 2.6, 2.6 + Math.random() * 0.8, (Math.random() - 0.5) * 1.6);
+          else b.p.y = -10;
+        }
+        C.q.setFromEuler(b.r);
+        C.m.compose(b.p, C.q, C.one);
+        C.mesh.setMatrixAt(i, C.m);
+      }
+      C.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   setMode(mode) {
-    if (mode !== this.mode) this.world.resetLook();
+    if (mode !== this.mode) {
+      this.world.resetLook();
+      // the table zoom is a preference (remembered); other views start at their framing
+      if (this.mode === 'seat') this.seatZoom = this.world.cam.goalZoom;
+      this.world.setZoom(mode === 'seat' ? this.seatZoom ?? 1 : 1);
+    }
+    if (this.mode === 'podium' && mode !== 'podium' && mode !== 'dressing') this.hidePodium();
     this.mode = mode;
     for (const c of this.fan) c.visible = c.visible && mode === 'seat';
   }

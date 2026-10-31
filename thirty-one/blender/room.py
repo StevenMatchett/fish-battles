@@ -455,7 +455,22 @@ def soda():
     return b.build()
 
 
-PROPS = {"chair": chair, "stool": stool, "chip": chip, "dealer": dealer, "mug": mug, "cocktail": cocktail, "soda": soda}
+def podium():
+    """Winners' podium: 2nd | 1st | 3rd blocks with big numbers on the front (-Y)."""
+    b = B("podium")
+    mat("PodiumGold", "#f2c14e", rough=0.35, metal=0.6)
+    mat("PodiumSilver", "#c9d1d9", rough=0.35, metal=0.6)
+    mat("PodiumBronze", "#cd7f45", rough=0.4, metal=0.5)
+    for x, h, m, n in ((-0.74, 0.6, "PodiumSilver", "2"), (0.0, 0.86, "PodiumGold", "1"), (0.74, 0.42, "PodiumBronze", "3")):
+        b.rbox("DarkWood", (x, 0, h / 2), (0.72, 0.66, h), r=0.03)
+        b.rbox("Rug", (x, 0, h + 0.012), (0.66, 0.6, 0.03), r=0.012)
+        b.rbox(m, (x, -0.335, h - 0.06), (0.62, 0.02, 0.07), r=0.01)
+        text_mesh(b, m, n, (x, -0.345, h * 0.5), min(0.34, h * 0.55), rot=(90, 0, 0), extrude=0.02)
+    b.rbox("Rug", (0, -0.05, 0.01), (2.5, 1.0, 0.02), r=0.01)
+    return b.build()
+
+
+PROPS = {"podium": podium, "chair": chair, "stool": stool, "chip": chip, "dealer": dealer, "mug": mug, "cocktail": cocktail, "soda": soda}
 
 if __name__ == "__main__":
     mats()
