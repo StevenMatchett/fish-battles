@@ -29,6 +29,9 @@ function client(name, room) {
       else if (m.t === 'gameover') c.gameover = m;
       else if (m.t === 'table') {
         c.table = m;
+        const mine = m.seats.find((x) => x.slot === c.you);
+        if (mine) c.seenSeated = true;
+        if (mine && mine.inHand) c.dealtIn = true;
         const seat = m.seats.find((s) => s.slot === c.you);
         const want = m.phase === 'turn' && m.turn === c.you && m.step === 'discard' ? 4 : 3;
         if (seat && seat.inHand && m.phase !== 'showdown' && (!m.you || m.you.hand.length !== want)) fail(`${name}: in hand but got ${m.you?.hand?.length} cards (want ${want})`);
@@ -101,6 +104,16 @@ if (others[0]) {
   }, 1500);
 }
 
+// a latecomer walks in mid-game: seated at once, dealt in at the next hand with the lowest
+// life count at the table (at least 1)
+let late = null;
+setTimeout(async () => {
+  if (host.gameover) return;
+  late = await client('Latecomer', host.room);
+  all.push(late);
+  console.log('latecomer joined mid-game');
+}, 2500);
+
 const poll = setInterval(() => { if (all.every((c) => c.gameover)) finish(); }, 200);
 
 function finish() {
@@ -113,7 +126,12 @@ function finish() {
     if (!g.winners.length) fail('no winner');
     console.log(`game over after ${g.hands} hands: ${g.standings.map((s) => `${s.name} ${s.out ? 'out' : s.lives + '♥'}`).join(', ')}`);
   }
-  for (const c of all) if (c.acted === 0) fail(`${c.name} never got to act`);
+  for (const c of all) if (c.acted === 0 && c !== late) fail(`${c.name} never got to act`);
+  if (late) {
+    const st = late.gameover?.standings.find((x) => x.slot === late.you);
+    if (!late.seenSeated) fail('latecomer was never seated at the table');
+    else console.log(`latecomer: seated, dealt in=${late.dealtIn}, acted ${late.acted}x${st ? `, finished ${st.out ? 'out' : st.lives + '♥'}` : ''}`);
+  }
   for (const c of all) c.ws.close();
   console.log(failed ? 'FAILED' : 'OK');
   process.exit(failed ? 1 : 0);

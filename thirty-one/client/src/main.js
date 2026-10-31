@@ -1,7 +1,7 @@
 // Thirty-One client entry: boot, screens, network wiring, input.
 import { cardLabel, cardSuit, isRed, fmtScore } from '@shared/cards.js';
 import { sanitizeAvatar } from '@shared/avatar.js';
-import { state, on, prefs, isHost, myTurn, playerName, seatOrder } from './state.js';
+import { state, on, prefs, isHost, myTurn, playerName, seatOrder, graceLeft } from './state.js';
 import { createConnection, send, getConnection } from './net.js';
 import { loadModels } from './models.js';
 import { World } from './scene/world.js';
@@ -238,14 +238,31 @@ function wireNet() {
         } else toast(esc(m.message));
         break;
       case 'lobby': {
-        const before = new Set(state.players.keys());
+        const prevPlayers = state.players;
+        const before = new Set(prevPlayers.keys());
         const prevPhase = state.phase;
         state.hostSlot = m.hostSlot;
         state.options = m.options;
         state.phase = m.phase;
         state.players = new Map(m.players.map((p) => [p.slot, p]));
+        state.lobbyAt = performance.now();
         if (state.screen !== 'join' || state.room) {
-          for (const p of m.players) if (!before.has(p.slot) && before.size && p.slot !== state.you) { sfx('join'); hud.feed(`👋 ${esc(p.name)} pulled up a chair`); }
+          const inGame = m.phase === 'playing';
+          for (const p of m.players) {
+            if (p.slot === state.you) continue;
+            const was = prevPlayers.get(p.slot);
+            if (!before.has(p.slot) && before.size) {
+              sfx('join');
+              hud.feed(inGame ? `👋 ${esc(p.name)} pulled up a chair — dealt in next hand` : `👋 ${esc(p.name)} pulled up a chair`);
+            } else if (was && was.connected && !p.connected && !p.bot) {
+              hud.feed(`📡 ${esc(p.name)} lost connection — holding their seat for ${p.graceLeft}s`);
+            } else if (was && !was.connected && p.connected) {
+              hud.feed(`✅ ${esc(p.name)} is back`);
+            }
+          }
+          for (const [slot, was] of prevPlayers) {
+            if (!state.players.has(slot) && slot !== state.you && !was.bot) hud.feed(was.connected ? `🚪 ${esc(was.name)} left the table` : `🚪 ${esc(was.name)} didn't make it back`);
+          }
         }
         if (m.phase === 'lobby') {
           state.table = null;
@@ -311,6 +328,14 @@ function onEvent(ev) {
       hud.feed(`👊 ${nameHtml(ev.slot)} knocked!`);
       hud.banner(`👊 ${ev.slot === state.you ? 'You knocked!' : esc(playerName(ev.slot)) + ' knocked!'}<small>${ev.slot === state.you ? 'everyone else gets one last draw' : 'one last draw each'}</small>`, 'knock', 2.2);
       break;
+    case 'joined':
+      break; // fed from the lobby update
+    case 'seated':
+      hud.feed(`🪑 ${nameHtml(ev.slot)} ${ev.slot === state.you ? 'are' : 'is'} dealt in with ${ev.lives} ❤️`);
+      break;
+    case 'void':
+      hud.feed('🔁 Only one player was left in that hand — redealing');
+      break;
     case 'reshuffle':
       hud.feed('🔀 The discard pile was shuffled back into the deck');
       break;
@@ -364,7 +389,7 @@ function updateHint() {
   const t = state.table;
   if (!t || !myTurn()) {
     const seat = t?.seats.find((x) => x.slot === state.you);
-    hud.setHint(seat?.out ? '💀 You\'re out — cheer on the others!' : seat && seat.lives === 0 && t.phase !== 'over' ? '🫣 You\'re on the county — one more loss and you\'re out!' : '');
+    hud.setHint(seat?.out ? '💀 You\'re out — cheer on the others!' : seat && !seat.joining && seat.lives === 0 && t.phase !== 'over' ? '🫣 You\'re on the county — one more loss and you\'re out!' : '');
     return;
   }
   if (t.step === 'discard') hud.setHint(t.you?.took != null ? 'Click a card to throw away (not the one you just took)' : 'Click a card to throw away');
@@ -484,8 +509,11 @@ function updateTags() {
     const s = seats?.get(slot);
     const turn = inGame && t.phase === 'turn' && t.turn === slot;
     let status = '';
-    if (!p.connected && !p.bot) status = '💤 away';
+    const grace = graceLeft(slot);
+    if (grace != null) status = `📡 back in ${grace}s?`;
+    else if (!p.connected && !p.bot) status = '💤 away';
     else if (inGame && !s) status = '🍺 at the bar';
+    else if (s?.joining) status = '🪑 joins next hand';
     else if (s?.out) status = '💀 out';
     else if (s && s.lives === 0) status = '🫣 on the county';
     else if (turn) status = '🤔 thinking…';
@@ -493,7 +521,8 @@ function updateTags() {
     let frac = null;
     if (turn) frac = Math.max(0, t.turnLeft - (performance.now() - state.tableAt) / 1000) / (t.turnMax || 1);
     labels.tag(slot, sv.avatar.headTop(), {
-      name: p.name, lives: s ? (s.out ? null : s.lives) : state.phase === 'lobby' ? state.options?.lives : null, status, me: slot === state.you, turn, frac,
+      maxLives: t?.lives ?? state.options?.lives,
+      name: p.name, lives: s ? (s.out || s.joining ? null : s.lives) : state.phase === 'lobby' ? state.options?.lives : null, status, me: slot === state.you, turn, frac,
       host: slot === state.hostSlot && state.phase === 'lobby', bot: p.bot, dim: !!s?.out || (!p.connected && !p.bot),
       winner: t?.phase === 'showdown' && t.result?.blitz.includes(slot), dealer: inGame && t.dealer === slot && t.phase !== 'over',
     });

@@ -1,9 +1,10 @@
 // In-game HUD: hand / pot bar, whose turn (with timer), your best total, the action buttons,
 // a feed of what happened, emotes, and big center banners.
-import { EMOTES } from '@shared/constants.js';
+import { EMOTES, RECONNECT_GRACE } from '@shared/constants.js';
 import { evaluate, SUITS, SUIT_NAMES, isRed, fmtScore } from '@shared/cards.js';
 import { h, esc } from './dom.js';
-import { state, playerName, myTurn } from '../state.js';
+import { hearts } from '../scene/labels.js';
+import { state, playerName, myTurn, graceLeft } from '../state.js';
 
 export const EMOTE_KEYS = ['z', 'x', 'c', 'v', 'b', 'n', 'm', ','];
 
@@ -27,9 +28,10 @@ export class Hud {
     this.corner = h('div.hud-corner', {},
       h('button.icon-btn', { onclick: a.onHelp, title: 'How to play (H)' }, '❓'),
       h('button.icon-btn', { onclick: a.onLeave, title: 'Leave the table' }, '🚪'));
+    this.livesEl = h('div.hud-lives.hidden', {}, h('div.hl-title', {}, 'Your lives'), h('div.hl-hearts'), h('div.hl-note'));
     this.spect = h('div.hud-spect.hidden', {}, '🍺 You\'re at the bar — you\'ll be dealt in next game.');
     this.bannerEl = h('div.banner.hidden');
-    this.el = h('div.hud', {}, this.top, this.dock, this.feedEl, this.emotes, this.corner, this.spect, this.bannerEl, this.lookHint);
+    this.el = h('div.hud', {}, this.livesEl, this.top, this.dock, this.feedEl, this.emotes, this.corner, this.spect, this.bannerEl, this.lookHint);
     root.appendChild(this.el);
     this.feedItems = [];
   }
@@ -47,14 +49,20 @@ export class Hud {
     const t = state.table;
     if (!t) return;
     const seat = t.seats.find((s) => s.slot === state.you);
-    this.spect.classList.toggle('hidden', !!seat || t.phase === 'over');
+    this.renderLives(seat, t);
+    const waiting = seat?.joining;
+    this.spect.textContent = waiting ? `🪑 You've got a seat — you'll be dealt in next hand with ${t.joinLives} ❤️` : '🍺 You\'re at the bar — you\'ll be dealt in next game.';
+    this.spect.classList.toggle('hidden', (!!seat && !waiting) || t.phase === 'over');
     const alive = t.seats.filter((s) => !s.out && !s.left).length;
     this.info.innerHTML = `Hand <b>${t.hand}</b><span class="sep">·</span>${alive} still in<span class="sep">·</span>🂠 ${t.stock} in the deck<span class="sep">·</span>${t.decks} deck${t.decks > 1 ? 's' : ''}`;
     let status = '';
     const mine = myTurn();
     if (t.phase === 'deal') status = `🃏 ${esc(playerName(t.dealer))} is dealing…`;
     else if (t.phase === 'turn') {
-      const who = mine ? '<b class="you">Your turn!</b>' : `${esc(playerName(t.turn))} is ${t.step === 'draw' ? 'thinking' : 'picking a card to throw'}…`;
+      const grace = graceLeft(t.turn);
+      const who = mine ? '<b class="you">Your turn!</b>'
+        : grace != null ? `📡 Waiting for ${esc(playerName(t.turn))} to reconnect… <b class="grace">${grace}s</b>`
+        : `${esc(playerName(t.turn))} is ${t.step === 'draw' ? 'thinking' : 'picking a card to throw'}…`;
       const kn = t.knocker >= 0 ? ` <span class="knocked">👊 ${t.knocker === state.you ? 'You' : esc(playerName(t.knocker))} knocked — last draws!</span>` : '';
       status = who + kn;
     } else if (t.phase === 'showdown' && t.result) {
@@ -88,9 +96,61 @@ export class Hud {
     this.lookHint.classList.add('gone');
   }
 
+  /** Your own lives, big and always visible (your name tag is hidden behind your head). */
+  renderLives(seat, t) {
+    const el = this.livesEl;
+    el.classList.toggle('hidden', !seat || seat.left);
+    if (!seat) return;
+    const [heartsEl, noteEl] = [el.children[1], el.children[2]];
+    let key, note = '', cls = '';
+    if (seat.out) {
+      key = 'out';
+      heartsEl.innerHTML = '💀';
+      note = 'You\'re out — cheer them on!';
+      cls = 'out';
+    } else if (seat.joining) {
+      key = 'join' + t.joinLives;
+      heartsEl.innerHTML = hearts(t.joinLives, t.joinLives);
+      note = 'Dealt in next hand';
+      cls = 'joining';
+    } else {
+      key = 'l' + seat.lives;
+      heartsEl.innerHTML = seat.lives > 0 ? hearts(seat.lives, t.lives) : hearts(0, t.lives);
+      if (seat.lives === 0) {
+        note = '🫣 On the county! Next loss = out';
+        cls = 'county';
+      } else if (seat.lives === 1) note = 'Last heart — careful!';
+    }
+    noteEl.textContent = note;
+    noteEl.classList.toggle('hidden', !note);
+    el.className = 'hud-lives' + (cls ? ' ' + cls : '');
+    if (this._livesSeen != null && seat.lives < this._livesSeen && !seat.joining) {
+      void el.offsetWidth;
+      el.classList.add('hurt'); // shake + flash when you lose a life
+      setTimeout(() => el.classList.remove('hurt'), 1200);
+    }
+    this._livesSeen = seat.joining ? null : seat.lives;
+    this._livesKey = key;
+  }
+
   tick() {
     const t = state.table;
     if (!t || t.phase !== 'turn') return;
+    const grace = graceLeft(t.turn);
+    if (grace != null) {
+      // the turn is on hold for a disconnected player: show their reconnect window instead
+      if (grace !== this._grace) {
+        this._grace = grace;
+        this.render();
+      }
+      this.timer.firstChild.style.transform = `scaleX(${(grace / RECONNECT_GRACE).toFixed(3)})`;
+      this.timer.classList.add('low');
+      return null;
+    }
+    if (this._grace != null) {
+      this._grace = null;
+      this.render();
+    }
     const left = Math.max(0, t.turnLeft - (performance.now() - state.tableAt) / 1000);
     const frac = t.turnMax ? left / t.turnMax : 0;
     this.timer.firstChild.style.transform = `scaleX(${frac.toFixed(3)})`;

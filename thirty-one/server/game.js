@@ -10,7 +10,10 @@
 // ties for lowest all lose one, and a knocker caught lowest loses 2. Holding exactly 31 (after a
 // discard, or straight off the deal) ends the hand at once and everyone else loses a life.
 // At 0 lives you're "on the county": still playing, but the next loss puts you out.
-import { HAND_SIZE, KNOCKER_PENALTY, TURN_TIME, AWAY_TURN_TIME, DEAL_TIME, SHOWDOWN_TIME, BOT_THINK, autoDecks } from '../shared/constants.js';
+// Late joiners take a seat right away and are dealt in at the next hand with the lowest life
+// count at the table (at least 1). A disconnected player's turn waits for them; the Room
+// removes them if they don't come back in time.
+import { HAND_SIZE, KNOCKER_PENALTY, TURN_TIME, DEAL_TIME, SHOWDOWN_TIME, BOT_THINK, BOT_DISCARD, autoDecks } from '../shared/constants.js';
 import { evaluate, makeShoe } from '../shared/cards.js';
 import { random, rand } from './util.js';
 
@@ -19,7 +22,8 @@ const AFTER_DRAW_MIN = 10; // seconds you get to discard after drawing, at least
 /**
  * @typedef {{
  *   emit(ev: object): void, changed(): void, isBot(slot: number): boolean,
- *   isAway(slot: number): boolean, move(game: Game, slot: number, auto: boolean): object,
+ *   isAway(slot: number): boolean, // disconnected human: their turn waits (the Room's grace timer decides)
+ *   move(game: Game, slot: number, auto: boolean): object,
  *   over(result: object): void,
  * }} Hooks
  */
@@ -34,10 +38,7 @@ export class Game {
     this.hooks = hooks;
     this.options = { ...options };
     this.trips = options.trips ?? 30.5;
-    this.seats = slots.map((slot) => ({
-      slot, lives: options.lives, hand: [], inHand: false, out: false, left: false, outHand: 0,
-      knocks: 0, thirtyOnes: 0, lowHands: 0, bestTotal: 0,
-    }));
+    this.seats = slots.map((slot) => this._newSeat(slot, options.lives));
     this.handNo = 0;
     this.dealer = Math.floor(random() * this.seats.length);
     this.phase = 'deal'; // deal | turn | showdown | over
@@ -57,6 +58,34 @@ export class Game {
     this.handTurns = 0;
     this.time = 0;
     this.log = [];
+  }
+
+  _newSeat(slot, lives) {
+    return {
+      slot, lives, hand: [], inHand: false, out: false, left: false, joining: false, outHand: 0, joinedHand: 0,
+      knocks: 0, thirtyOnes: 0, lowHands: 0, bestTotal: 0,
+    };
+  }
+
+  /**
+   * A late joiner takes the next seat now and is dealt in at the next hand (lives decided then).
+   * @returns {boolean} false if they're already seated or the game is over
+   */
+  addPlayer(slot) {
+    if (this.phase === 'over' || this.seatOf(slot) >= 0) return false;
+    const s = this._newSeat(slot, 0);
+    s.joining = true;
+    this.seats.push(s);
+    this.hooks.emit({ k: 'joined', slot });
+    this.hooks.changed();
+    return true;
+  }
+
+  /** Lives for someone joining now: the lowest count at the table, but at least 1. */
+  joinLives() {
+    const sitting = this.seats.filter((s) => !s.out && !s.left && !s.joining);
+    if (!sitting.length) return this.options.lives;
+    return Math.max(1, Math.min(...sitting.map((s) => s.lives)));
   }
 
   // ---------------------------------------------------------------- queries
@@ -96,6 +125,14 @@ export class Game {
     for (const s of this.seats) {
       s.hand = [];
       s.inHand = false;
+    }
+    const joinAt = this.joinLives();
+    for (const s of this.seats) {
+      if (!s.joining || s.left) continue;
+      s.joining = false;
+      s.lives = joinAt;
+      s.joinedHand = this.handNo + 1;
+      this.hooks.emit({ k: 'seated', slot: s.slot, lives: joinAt });
     }
     const alive = this.alive;
     if (alive.length < 2) return this.finish();
@@ -182,7 +219,7 @@ export class Game {
         this.tookDiscard = from === 'discard' ? card : null;
         this.step = 'discard';
         this.timer = Math.max(this.timer, AFTER_DRAW_MIN);
-        this.botTimer = rand(0.7, 1.4);
+        this.botTimer = rand(BOT_DISCARD[0], BOT_DISCARD[1]);
         this.hooks.emit({ k: 'draw', slot, from, card: from === 'discard' ? card : null });
         this.hooks.changed();
         return null;
@@ -269,6 +306,7 @@ export class Game {
     this.phase = 'over';
     this.turn = -1;
     const standings = this.seats
+      .filter((s) => !s.joining)
       .map((s) => ({ slot: s.slot, lives: s.lives, out: s.out, left: s.left, outHand: s.outHand, knocks: s.knocks, thirtyOnes: s.thirtyOnes, lowHands: s.lowHands, bestTotal: s.bestTotal }))
       .sort((a, b) => (a.left - b.left) || (b.lives - a.lives) || ((b.outHand || 1e9) - (a.outHand || 1e9)));
     let winners = standings.filter((s) => !s.out && !s.left).map((s) => s.slot);
@@ -293,8 +331,9 @@ export class Game {
       const s = this.seats[this.turn];
       if (this.hooks.isBot(s.slot)) {
         if (this.botTimer <= 0) this._auto(false);
-      } else if (this.hooks.isAway(s.slot) && this.turnMax - this.timer >= AWAY_TURN_TIME) {
-        this._auto(true);
+      } else if (this.hooks.isAway(s.slot)) {
+        // disconnected: hold their turn (and its clock) until they're back or removed
+        this.timer += dt;
       } else if (this.timer <= 0) {
         this.hooks.emit({ k: 'timeout', slot: s.slot });
         this._auto(true);
@@ -332,6 +371,11 @@ export class Game {
     if (!wasIn) return this.hooks.changed();
     this.discard.unshift(...s.hand); // their cards go under the discard pile
     s.hand = [];
+    if ((this.phase === 'deal' || this.phase === 'turn') && this.inHand.length < 2) {
+      // only one player left in this hand (others are waiting to be dealt in): call it off
+      this.hooks.emit({ k: 'void' });
+      return this.startHand();
+    }
     if (this.phase === 'turn') {
       if (this.knocker >= 0 && this.finalPending.size === 0) return this._showdown('knock');
       if (this.turn === j) {
@@ -364,7 +408,8 @@ export class Game {
       discard: this.discardTop,
       discardCount: this.discard.length,
       stock: this.stock.length,
-      seats: this.seats.map((s) => ({ slot: s.slot, lives: s.lives, inHand: s.inHand, cards: s.hand.length, out: s.out, left: s.left })),
+      seats: this.seats.map((s) => ({ slot: s.slot, lives: s.lives, inHand: s.inHand, cards: s.hand.length, out: s.out, left: s.left, joining: s.joining })),
+      joinLives: this.joinLives(),
       you: me && me.inHand ? { hand: [...me.hand], drawn: mine && this.step === 'discard' ? this.drawnCard : null, took: mine ? this.tookDiscard : null } : null,
       result: this.phase === 'showdown' ? this.result : null,
     };

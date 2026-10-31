@@ -10,6 +10,14 @@ function el(cls, parent, html) {
   return d;
 }
 
+/** Full hearts for lives left, dark ones for lives lost (out of the table's starting lives). */
+export function hearts(lives, max) {
+  const m = Math.max(lives, max || lives);
+  let out = '';
+  for (let i = 0; i < m; i++) out += `<i class="${i < lives ? 'h-full' : 'h-lost'}">${i < lives ? '❤️' : '🖤'}</i>`;
+  return out;
+}
+
 const place = (e, p, dy = 0) => {
   e.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y + dy).toFixed(1)}px) translate(-50%, -100%)`;
 };
@@ -32,20 +40,23 @@ export class Labels {
     this.bubbles = [];
   }
 
-  /** info: {name, lives, status, me, turn, frac, host, bot, dim, winner} */
+  /** info: {name, lives, maxLives, status, me, turn, frac, host, bot, dim, winner} */
   tag(slot, pos, info) {
     let t = this.tags.get(slot);
     if (!t) {
       const e = el('tag', this.root);
-      t = { el: e, name: el('tag-name', e), line: el('tag-line', e), ring: el('tag-ring', e), key: '' };
+      t = { el: e, name: el('tag-name', e), lives: el('tag-lives', e), line: el('tag-line', e), ring: el('tag-ring', e), key: '' };
       this.tags.set(slot, t);
     }
-    const key = [info.name, info.lives, info.status, info.me, info.turn, info.host, info.bot, info.dim, info.winner, info.dealer].join('|');
+    const key = [info.name, info.lives, info.maxLives, info.status, info.me, info.turn, info.host, info.bot, info.dim, info.winner, info.dealer].join('|');
     if (key !== t.key) {
       t.key = key;
       t.el.className = 'tag' + (info.me ? ' me' : '') + (info.turn ? ' turn' : '') + (info.dim ? ' dim' : '') + (info.winner ? ' winner' : '');
       t.name.innerHTML = `${info.dealer ? '<span class="tag-d" title="Dealer">D</span>' : ''}${info.host ? '👑 ' : ''}${esc(info.name)}${info.bot ? ' <span class="tag-bot">🤖</span>' : ''}`;
-      t.line.innerHTML = (info.lives != null && info.lives > 0 ? `<span class="tag-lives">${'❤️'.repeat(Math.min(info.lives, 5))}</span>` : '') + (info.status ? `<span class="tag-status">${info.status}</span>` : '');
+      t.lives.innerHTML = info.lives != null && info.lives > 0 ? hearts(info.lives, info.maxLives) : '';
+      t.lives.classList.toggle('hidden', !(info.lives > 0));
+      t.line.innerHTML = info.status ? `<span class="tag-status">${info.status}</span>` : '';
+      t.line.classList.toggle('hidden', !info.status);
     }
     t.ring.style.setProperty('--frac', info.turn && info.frac != null ? info.frac.toFixed(3) : 0);
     t.ring.classList.toggle('hidden', !(info.turn && info.frac != null));

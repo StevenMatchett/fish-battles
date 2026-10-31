@@ -4,7 +4,7 @@
 // Usage: node server/sim-test.js [--seeds N] [--quiet]
 import { Room } from './room.js';
 import { seedRandom } from './util.js';
-import { MAX_PLAYERS, HAND_SIZE } from '../shared/constants.js';
+import { MAX_PLAYERS, HAND_SIZE, RECONNECT_GRACE } from '../shared/constants.js';
 import { evaluate, cardFace } from '../shared/cards.js';
 
 const args = process.argv.slice(2);
@@ -118,6 +118,92 @@ console.log('showdown reasons across all games:', tallies);
   room._removePlayer(room.players[0], 'x');
   room._removePlayer(room.players[1], 'x');
   if (room.phase !== 'gameover') fail('last player left alone should win');
+}
+
+// ------------------------------------------------------------ late joiners & disconnects
+const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
+// Joining lives: the lowest at the table, but at least 1.
+{
+  seedRandom(11);
+  const room = new Room('LIVE', { headless: true });
+  room.addBots(4);
+  room.options.lives = 3;
+  room.startGame();
+  const g = room.game;
+  g.seats[0].lives = 2;
+  g.seats[1].lives = 1;
+  eq(g.joinLives(), 1, 'join with the lowest lives at the table');
+  g.seats[1].lives = 0; // on the county
+  eq(g.joinLives(), 1, 'at least 1 life even if the lowest is on the county');
+  g.seats[1].out = true; // someone out
+  g.seats[0].lives = 3; g.seats[2].lives = 2; g.seats[3].lives = 3;
+  eq(g.joinLives(), 2, 'players who are out don\'t count');
+}
+// A late joiner sits down at once and is dealt in at the next hand with joinLives().
+{
+  seedRandom(12);
+  const room = new Room('LATE', { headless: true });
+  room.addBots(3);
+  room.options.lives = 3;
+  room.startGame();
+  for (let i = 0; i < 4000 && !(room.game.result && room.game.phase === 'showdown'); i++) room.tick(0.1); // after a hand's losses
+  const handBefore = room.game.handNo;
+  const r = room.join(fakeWs(), { name: 'Latecomer', avatar: {} });
+  const slot = r.player.slot;
+  const seat = room.game.seat(slot);
+  if (!seat || !seat.joining || seat.inHand) fail('late joiner should be seated and waiting for the next hand');
+  if (!room.lobbyMsg().players.find((p) => p.slot === slot).seated) fail('late joiner should show as seated');
+  let want = null;
+  for (let i = 0; i < 2000 && room.game.handNo === handBefore; i++) {
+    want = room.game.joinLives();
+    room.tick(0.1);
+  }
+  const s2 = room.game.seat(slot);
+  if (!s2 || s2.joining || !s2.inHand) fail('late joiner should be dealt in at the next hand');
+  else eq(s2.lives, want, 'late joiner lives');
+  // a bot added mid-game is seated the same way
+  room.addBots(1);
+  const bot = room.players.find((p) => p && p.bot && !room.game.seat(p.slot)?.inHand && room.game.seat(p.slot)?.joining);
+  if (!bot) fail('a bot added mid-game should be waiting for the next hand');
+}
+// Disconnect: their turn waits (no auto-play), then after the grace period they're removed and play goes on.
+{
+  seedRandom(13);
+  const room = new Room('GONE', { headless: true });
+  const human = room.join(fakeWs(), { name: 'Flaky', avatar: {} }).player;
+  room.addBots(3);
+  room.startGame();
+  for (let i = 0; i < 3000 && room.game.turnSlot !== human.slot; i++) room.tick(0.1);
+  if (room.game.turnSlot !== human.slot) fail('never reached the human\'s turn');
+  room.onDisconnect(human, human.ws);
+  const t0 = room.clockMs;
+  let held = 0;
+  while (room.players[human.slot] && room.clockMs - t0 < (RECONNECT_GRACE + 5) * 1000) {
+    room.tick(0.1);
+    if (room.players[human.slot] && room.game.turnSlot === human.slot) held = room.clockMs - t0;
+  }
+  if (room.players[human.slot]) fail('disconnected player should be removed after the grace period');
+  if (held < (RECONNECT_GRACE - 1) * 1000) fail(`their turn should wait ~${RECONNECT_GRACE}s, waited ${(held / 1000).toFixed(1)}s`);
+  const removedAt = (room.clockMs - t0) / 1000;
+  if (removedAt > RECONNECT_GRACE + 1.5) fail(`removed after ${removedAt}s (grace ${RECONNECT_GRACE}s)`);
+  const turnBefore = room.game.turnSlot;
+  for (let i = 0; i < 100; i++) room.tick(0.1);
+  if (room.phase === 'playing' && room.game.phase === 'turn' && room.game.turnSlot === human.slot) fail('turn still on a removed player');
+  if (turnBefore === human.slot) fail('turn should move on after removal');
+}
+// Reconnecting within the grace period keeps the seat and the turn.
+{
+  seedRandom(14);
+  const room = new Room('BACK', { headless: true });
+  const human = room.join(fakeWs(), { name: 'Wifi', avatar: {} }).player;
+  room.addBots(2);
+  room.startGame();
+  for (let i = 0; i < 3000 && room.game.turnSlot !== human.slot; i++) room.tick(0.1);
+  room.onDisconnect(human, human.ws);
+  for (let i = 0; i < 150; i++) room.tick(0.1); // 15 s away
+  const r = room.join(fakeWs(), { name: 'Wifi', avatar: {}, token: human.token });
+  if (r.player !== human) fail('reconnect with token should reclaim the seat');
+  if (room.game.turnSlot !== human.slot) fail('reconnected player should still have their turn');
 }
 seedRandom(null);
 if (failures) {

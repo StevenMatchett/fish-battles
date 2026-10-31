@@ -1,14 +1,16 @@
 // A room: players (humans + bots), host, reconnect tokens, the lobby -> playing -> gameover
 // state machine, message handling and broadcasting. The card game lives in game.js.
 import { WebSocket } from 'ws';
-import { MAX_PLAYERS, OPTIONS, DEFAULT_OPTIONS, EMOTES, EMOTE_COOLDOWN, BOT_NAMES } from '../shared/constants.js';
+import { MAX_PLAYERS, OPTIONS, DEFAULT_OPTIONS, EMOTES, EMOTE_COOLDOWN, BOT_NAMES, RECONNECT_GRACE } from '../shared/constants.js';
 import { sanitizeAvatar, randomAvatar } from '../shared/avatar.js';
 import { Game } from './game.js';
 import { botMove, makePersona } from './bot.js';
 import { clamp, isNum, makeToken, sanitizeName, pick, random } from './util.js';
 
 export const TICK_RATE = 10;
-export const RECONNECT_GRACE_MS = 90_000; // keep a disconnected player's seat this long
+// A disconnected player's seat (and turn) is held this long, on the room clock (so it pauses
+// while nobody at all is connected, and TIME_SCALE speeds it up in tests).
+export const RECONNECT_GRACE_MS = RECONNECT_GRACE * 1000;
 export const EMPTY_ROOM_TTL_MS = 60_000; // destroy rooms with no connected human after this
 const SYNC_EVERY = TICK_RATE; // resend table state once a second (turn timer drift)
 
@@ -85,9 +87,15 @@ export class Room {
       players: this.players.filter(Boolean).map((p) => ({
         slot: p.slot, name: p.name, avatar: p.avatar, connected: p.connected, bot: p.bot,
         seated: this.phase === 'lobby' || this.seated.has(p.slot),
+        graceLeft: !p.bot && !p.connected ? this.graceLeft(p) : undefined,
       })),
     };
   }
+  /** Seconds a disconnected player has left to come back. */
+  graceLeft(p) {
+    return Math.max(0, Math.ceil((RECONNECT_GRACE_MS - (this.clockMs - p.disconnectedAt)) / 1000));
+  }
+
   sendLobby() {
     this.broadcast(this.lobbyMsg());
   }
@@ -131,6 +139,7 @@ export class Room {
     const p = new Player(slot, sanitizeName(msg.name, slot), sanitizeAvatar(msg.avatar));
     p.ws = ws;
     this.players[slot] = p;
+    this._seatLate(p);
     this._afterJoin(p, false);
     return { player: p };
   }
@@ -147,11 +156,20 @@ export class Room {
     }
   }
 
+  /** Someone arriving mid-game takes a seat now and is dealt in at the next hand. */
+  _seatLate(p) {
+    if (!this.game || this.phase !== 'playing' || this.seated.has(p.slot)) return;
+    if (this.game.addPlayer(p.slot)) {
+      this.seated.add(p.slot);
+      console.log(`[room ${this.code}] slot ${p.slot} "${p.name}" joins mid-game (next hand, ${this.game.joinLives()} lives)`);
+    }
+  }
+
   onDisconnect(p, ws) {
     if (p.ws !== ws) return;
     p.ws = null;
     p.connected = false;
-    p.disconnectedAt = Date.now();
+    p.disconnectedAt = this.clockMs;
     if (this.humansConnected === 0) this.emptySince = Date.now();
     this._updateHost();
     console.log(`[room ${this.code}] disconnect slot=${p.slot} "${p.name}" (${this.humansConnected} humans connected)`);
@@ -188,6 +206,7 @@ export class Room {
       const free = BOT_NAMES.filter((nm) => !used.has(nm));
       const p = new Player(slot, free.length ? pick(free) : `Bot ${slot + 1}`, randomAvatar(random), true);
       this.players[slot] = p;
+      this._seatLate(p);
       added++;
     }
     if (added) {
@@ -308,10 +327,9 @@ export class Room {
   // ---------------------------------------------------------------- tick
   tick(dt) {
     this.tickNo++;
-    if (!this.headless && this.tickNo % TICK_RATE === 0) {
-      const now = Date.now();
+    if (this.tickNo % TICK_RATE === 0) {
       for (const p of this.players) {
-        if (p && !p.bot && !p.connected && now - p.disconnectedAt >= RECONNECT_GRACE_MS) this._removePlayer(p);
+        if (p && !p.bot && !p.connected && this.clockMs - p.disconnectedAt >= RECONNECT_GRACE_MS) this._removePlayer(p, `didn't reconnect within ${RECONNECT_GRACE}s`);
       }
     }
     if (!this.headless && this.humansConnected === 0) return; // nobody watching: freeze

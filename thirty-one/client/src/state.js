@@ -27,12 +27,20 @@ export const state = {
   hostSlot: -1,
   options: null,
   players: new Map(), // slot -> { slot, name, avatar, connected, bot, seated }
+  lobbyAt: 0, // performance.now() when the last 'lobby' message arrived (reconnect countdowns)
   table: null, // last 'table' message
   tableAt: 0, // performance.now() when it arrived
   gameover: null,
   ping: 0,
   connected: false,
 };
+
+/** Seconds a disconnected player has left to reconnect (null if they're connected or a bot). */
+export function graceLeft(slot) {
+  const p = state.players.get(slot);
+  if (!p || p.bot || p.connected || p.graceLeft == null) return null;
+  return Math.max(0, Math.ceil(p.graceLeft - (performance.now() - state.lobbyAt) / 1000));
+}
 
 export const isHost = () => state.you >= 0 && state.you === state.hostSlot;
 export const me = () => state.players.get(state.you) || null;

@@ -64,9 +64,16 @@ The 🔊 button (top-left, every screen) has music and effects volume, mute and 
 the lounge-jazz soundtrack and all sound effects are synthesized live with WebAudio
 (`client/src/music.js`, `client/src/audio.js`), so there are no audio files.
 
-Turns time out after 30 s (5 s for disconnected players) and are auto-played. Players who join
-mid-game sit at the bar until the next game; disconnected players keep their seat for 90 s and
-rejoin automatically.
+Turns time out after 30 s and are auto-played.
+
+**Joining late:** someone who opens the invite link mid-game takes a seat right away and is
+dealt in at the next hand with the **lowest number of lives anyone at the table has** (at
+least 1, so it still works if the lowest player is on the county). Bots added mid-game join
+the same way.
+
+**Disconnects:** a player who drops has **30 seconds** to come back (reloading the page
+rejoins automatically). Their seat is held and, if it's their turn, the table waits for them
+with a countdown. If they don't make it back in time they leave the table and play moves on.
 
 ## 3D models (Blender)
 

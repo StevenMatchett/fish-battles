@@ -13,8 +13,10 @@ export const HAND_SIZE = 3;
 export const KNOCKER_PENALTY = 2; // lives lost by a knocker caught with the lowest hand
 
 export const TURN_TIME = 30; // seconds a connected human gets before their turn is auto-played
-export const AWAY_TURN_TIME = 5; // disconnected humans are auto-played after this
-export const BOT_THINK = [1.0, 2.4]; // bot "thinking" delay range per action
+export const RECONNECT_GRACE = 30; // seconds a disconnected player has to come back before losing their seat
+                                  // (their turn waits for them meanwhile)
+export const BOT_THINK = [0.4, 0.9]; // bot "thinking" delay range before drawing / knocking
+export const BOT_DISCARD = [0.3, 0.6]; // bot pause between drawing and throwing a card away
 export const DEAL_TIME = 2.6; // dealing animation before the first turn
 export const SHOWDOWN_TIME = 8.5; // hands stay revealed this long before the next deal
 export const COUNTDOWN = 3;

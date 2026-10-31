@@ -163,7 +163,9 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 .tag-d { display: inline-block; background: #fff; color: #222; border-radius: 50%; width: 18px; height: 18px; line-height: 18px; text-align: center; font-size: 11px; font-weight: 700; margin-right: 4px; }
 .tag-bot { font-size: 12px; }
 .tag-line { display: flex; gap: 8px; font-size: 13px; font-weight: 600; opacity: 0.9; }
-.tag-lives { font-size: 11px; letter-spacing: -1px; }
+.tag-lives { font-size: 16px; line-height: 1.15; letter-spacing: -1px; display: flex; gap: 1px; }
+.tag-lives i, .hl-hearts i { font-style: normal; display: inline-block; }
+.tag-lives .h-lost, .hl-hearts .h-lost { opacity: 0.55; filter: grayscale(0.4); transform: scale(0.85); }
 .tag-ring { position: absolute; left: 6px; right: 6px; bottom: -6px; height: 4px; border-radius: 3px; background: linear-gradient(90deg, #ffd84a calc(var(--frac) * 100%), rgba(0,0,0,0.4) 0); }
 .bubble {
   position: absolute; left: 0; top: 0; pointer-events: none; background: var(--cream); color: var(--ink); border-radius: 16px;
@@ -298,3 +300,27 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 .snd-now { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .snd-now > span:first-child { opacity: 0.6; }
 .snd-song { flex: 1; font-family: var(--font); font-weight: 600; color: #ffd98a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------------------------------------------------------------- your lives */
+.hud-lives {
+  position: absolute; top: 62px; left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  background: rgba(30, 16, 10, 0.82); border: 3px solid rgba(255, 120, 140, 0.55); border-radius: 18px; padding: 6px 14px 8px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45); pointer-events: none;
+}
+.hl-title { font-family: var(--font); font-weight: 600; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #ffb3c1; }
+.hl-hearts { font-size: 34px; line-height: 1.1; display: flex; gap: 3px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45)); }
+.hl-hearts .h-full { animation: beat 1.6s ease-in-out infinite; }
+.hl-note { font-family: var(--font); font-weight: 600; font-size: 14px; color: #ffd9a0; max-width: 220px; }
+.hud-lives.county { border-color: #ff5a5a; animation: countyPulse 1.2s ease-in-out infinite; }
+.hud-lives.county .hl-note { color: #ff9a9a; }
+.hud-lives.out { border-color: rgba(255, 255, 255, 0.25); opacity: 0.85; }
+.hud-lives.joining { border-color: #3ddc97; }
+.hud-lives.hurt { animation: hurt 0.9s ease-out; }
+@keyframes beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(1); } }
+@keyframes countyPulse { 50% { box-shadow: 0 0 0 4px rgba(255, 90, 90, 0.45), 0 8px 22px rgba(0, 0, 0, 0.45); } }
+@keyframes hurt {
+  0% { transform: scale(1.25); background: rgba(200, 30, 50, 0.95); }
+  15% { transform: translateX(-8px) scale(1.15); } 30% { transform: translateX(8px) scale(1.1); }
+  45% { transform: translateX(-5px); } 60% { transform: translateX(4px); } 100% { transform: none; }
+}
+@media (max-width: 900px) { .hud-lives { top: 60px; } .hl-hearts { font-size: 26px; } }

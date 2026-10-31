@@ -22,11 +22,14 @@
 //   { t:'error', message } / { t:'toast', message }
 //   { t:'lobby', room, hostSlot, phase:'lobby'|'playing'|'gameover', options,
 //       players:[{ slot, name, avatar, connected, bot, seated }] }
-//       seated=false: joined mid-game, sitting at the bar until the next game.
+//       seated: at the table (late joiners are seated at once and dealt in next hand).
+//       graceLeft: seconds a disconnected human has left to reconnect (then they're removed;
+//       if it's their turn the table waits meanwhile).
 //   { t:'table', phase:'deal'|'turn'|'showdown'|'over', hand, lives, trips, decks, dealer,
 //       turn, step:'draw'|'discard', turnLeft, turnMax, knocker, owed:[slots],
 //       discard:cardId|null (top), discardCount, stock,
-//       seats:[{ slot, lives, inHand, cards, out, left }],
+//       seats:[{ slot, lives, inHand, cards, out, left, joining }],  joining = dealt in next hand
+//       joinLives,                                     lives a joiner would get right now
 //       you:{ hand:[cardIds], drawn, took }|null,     only YOUR cards; took = picked up from
 //                                                     the discard pile this turn (can't throw it back)
 //       result:{ reason:'knock'|'31', hand, knocker, blitz:[slots],
@@ -37,6 +40,9 @@
 //   { t:'ev', k:'draw', slot, from, card|null }        card only when taken from the discard pile
 //   { t:'ev', k:'discard', slot, hi, card }
 //   { t:'ev', k:'knock', slot } / { t:'ev', k:'timeout', slot } / { t:'ev', k:'reshuffle', count }
+//   { t:'ev', k:'joined', slot }                       a late joiner sat down
+//   { t:'ev', k:'seated', slot, lives }                ...and is dealt in with this many lives
+//   { t:'ev', k:'void' }                               hand called off (one player left), redeal
 //   { t:'ev', k:'showdown', ...result }
 //   { t:'gameover', hands, winners:[slots],
 //       standings:[{ slot, name, bot, lives, out, left, outHand, knocks, thirtyOnes, lowHands, bestTotal }] }
