@@ -106,13 +106,15 @@ const GESTURES = {
 };
 
 export class Avatar {
-  constructor(look, { seed = 0 } = {}) {
+  /** standing: use the body_<outfit>_stand models (podium) instead of the seated ones. */
+  constructor(look, { seed = 0, standing = false } = {}) {
+    this.standing = standing;
     this.root = new THREE.Group();
     this.look = null;
     this.parts = null;
     this.seed = seed;
     this.phase = seed * 1.7;
-    this.pose = 'hold'; // hold | rest | slump | happy
+    this.pose = 'hold'; // hold | rest | slump | happy | stand | champ
     this.gesture = null; // { kind, t }
     this.lookAt = null; // world point to turn the head toward
     this.headYaw = 0;
@@ -126,7 +128,7 @@ export class Avatar {
     if (this.look && JSON.stringify(look) === JSON.stringify(this.look)) return false;
     this.look = look;
     if (this.parts) this.root.remove(this.parts.body);
-    const body = dress(cloneModel('body_' + look.outfit) || fallbackBody(look), look);
+    const body = dress((this.standing && cloneModel(`body_${look.outfit}_stand`)) || cloneModel('body_' + look.outfit) || fallbackBody(look), look);
     const neckA = findPart(body, 'Neck') || body;
     const cardsA = findPart(body, 'Cards');
     const armL = findPart(body, 'ArmL');
@@ -191,6 +193,12 @@ export class Avatar {
       bodyY = Math.abs(Math.sin(t * 5)) * 0.02;
     } else if (this.pose === 'rest') {
       lx = rx = 0.25;
+    } else if (this.pose === 'stand' || this.pose === 'champ') {
+      // standing: arms relaxed at the sides (the champ bounces on their toes)
+      lx = rx = 0.95;
+      lz = 0.12;
+      rz = -0.12;
+      if (this.pose === 'champ') bodyY = Math.abs(Math.sin(t * 4)) * 0.025;
     }
     const g = this.gesture;
     if (g) {

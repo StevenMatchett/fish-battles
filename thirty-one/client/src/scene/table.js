@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { Avatar } from './avatar.js';
 import { Card3D, CARD_H } from './cards.js';
-import { cloneModel } from '../models.js';
+import { cloneModel, findPart } from '../models.js';
 import { tween, ease } from './tween.js';
 import { TABLE_Y } from './world.js';
 import layout from '@shared/layout.json';
@@ -32,9 +32,9 @@ const CHIP_COLORS = ['#e04848', '#3a6fd8', '#2f9e5a', '#1f2026', '#f0b43c'];
 const DRINKS = ['mug', 'cocktail', 'soda'];
 export const DRESSING = { pos: new THREE.Vector3(-4.7, 0, 1.4), yaw: Math.PI / 2 };
 // The winners' podium stands on the open floor by the neon wall, facing the table.
-const PODIUM = { pos: new THREE.Vector3(-4.8, 0, 1.6), yaw: Math.PI / 6 }; // faces the open south floor: no chairs in the shot
-// block tops in podium space (blocks along x, front = +z): 1st in the middle, 2nd left, 3rd right
-const PODIUM_SPOTS = [{ x: 0, h: 0.86 }, { x: -0.74, h: 0.6 }, { x: 0.74, h: 0.42 }];
+const PODIUM = { pos: new THREE.Vector3(-4.8, 0, 1.15), yaw: Math.PI / 6 }; // faces the open south floor: no chairs in the shot
+// fallback stand spots (podium space, front = +z) if the model's podium__Spot anchors are missing
+const PODIUM_SPOTS = [new THREE.Vector3(0, 0.72, 0.05), new THREE.Vector3(-0.84, 0.52, 0.05), new THREE.Vector3(0.84, 0.38, 0.05)];
 const MEDALS = ['🥇', '🥈', '🥉'];
 const CONFETTI_COLORS = ['#ff4d6d', '#ffd23f', '#3ddc97', '#5fe0ff', '#b48be0', '#ff9f43', '#ffffff'];
 
@@ -797,9 +797,13 @@ export class TableView {
 
   _podiumCamera() {
     const fwd = new THREE.Vector3(Math.sin(PODIUM.yaw), 0, Math.cos(PODIUM.yaw));
-    const pos = PODIUM.pos.clone().addScaledVector(fwd, 4.3).setY(2.1);
-    const look = PODIUM.pos.clone().setY(0.9);
-    this.world.setCamera(pos, look, { fov: 48, viewOffsetX: window.innerWidth > 900 ? -0.18 : 0 });
+    const pos = PODIUM.pos.clone().addScaledVector(fwd, 4.7).setY(2.0);
+    // never let the camera leave the room (the south wall is close behind it)
+    const r = layout.room;
+    pos.x = THREE.MathUtils.clamp(pos.x, r.minX + 0.3, r.maxX - 0.3);
+    pos.z = THREE.MathUtils.clamp(pos.z, -r.maxY + 0.3, -r.minY - 0.3);
+    const look = PODIUM.pos.clone().setY(1.4);
+    this.world.setCamera(pos, look, { fov: 50, viewOffsetX: window.innerWidth > 900 ? -0.18 : 0 });
   }
 
   // ---------------------------------------------------------------- game over podium
@@ -823,13 +827,13 @@ export class TableView {
     const top = g.standings.filter((s) => !s.left && players.has(s.slot)).slice(0, 3);
     const onPodium = top.map((s, i) => {
       const p = players.get(s.slot);
-      const avatar = new Avatar(p.avatar, { seed: 50 + i });
+      const avatar = new Avatar(p.avatar, { seed: 50 + i, standing: true });
       avatar.showHeld = false;
-      avatar.pose = i === 0 ? 'happy' : 'hold';
+      avatar.pose = i === 0 ? 'champ' : 'stand';
       const holder = new THREE.Group();
-      const spot = PODIUM_SPOTS[i];
-      // seated models: the seat (0.44 up) sits on the block, legs dangle over the front
-      const rest = new THREE.Vector3(spot.x, spot.h - 0.44 + 0.03, 0.06);
+      // standing on top of their block (anchors come from the Blender model)
+      const anchorNode = model && findPart(model, `Spot${i + 1}`);
+      const rest = anchorNode ? anchorNode.position.clone() : PODIUM_SPOTS[i].clone();
       holder.position.copy(rest).setY(rest.y + 2.5);
       holder.add(avatar.root);
       group.add(holder);

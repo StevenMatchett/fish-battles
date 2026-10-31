@@ -323,7 +323,19 @@ def neck(b):
     b.limb("Skin", (0, 0.0, 0.83), (0, 0.0, 0.93), 0.055, 0.05, seg=12, smooth=True)
 
 
+STANCE = {'standing': False}  # body builders run twice: seated (the table) and standing (the podium)
+
+
 def legs(b, m="Pants"):
+    if STANCE['standing']:
+        # straight legs down to the floor (same hips/torso, so every head and accessory fits)
+        for s in (1, -1):
+            x = s * 0.1
+            b.limb(m, (x, 0.02, 0.5), (x, 0.0, 0.27), 0.08, 0.068, seg=12, smooth=True)
+            b.sphere(m, (x, 0.0, 0.27), 0.068, seg=12, rings=8)
+            b.limb(m, (x, 0.0, 0.27), (x, 0.0, 0.09), 0.064, 0.056, seg=12, smooth=True)
+            b.rbox("Shoe", (x, -0.045, 0.045), (0.115, 0.21, 0.09), r=0.04)
+        return
     for s in (1, -1):
         x = s * 0.095
         b.limb(m, (x, 0.0, 0.48), (x, -0.36, 0.47), 0.078, 0.07, seg=12, smooth=True)
@@ -493,6 +505,21 @@ def jersey():
 
 BODIES = {f"body_{f.__name__}": f for f in [tee, hoodie, vest, suit, hawaiian, overalls, sweater, tank, jersey]}
 
+
+def _standing(fn):
+    def build():
+        STANCE['standing'] = True
+        try:
+            return fn()
+        finally:
+            STANCE['standing'] = False
+    return build
+
+
+# body_<outfit>_stand: the same outfits standing up (podium)
+BODIES_STAND = {f"{k}_stand": _standing(f) for k, f in BODIES.items()}
+
 if __name__ == "__main__":
     run_group("heads", HEADS)
     run_group("bodies", BODIES)
+    run_group("bodies_stand", BODIES_STAND)

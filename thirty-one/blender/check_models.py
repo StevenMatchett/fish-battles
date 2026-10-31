@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 d = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'client', 'public', 'models')
 want = json.loads(subprocess.check_output(['node', '--input-type=module', '-e',
     "import { allAvatarModels } from './shared/avatar.js'; console.log(JSON.stringify(allAvatarModels()))"], cwd=os.path.join(HERE, '..')))
-want += ['table', 'room_shell', 'lamp', 'bar', 'decor', 'chair', 'stool', 'chip', 'dealer', 'mug', 'cocktail', 'soda']
+want += ['table', 'room_shell', 'lamp', 'bar', 'decor', 'chair', 'stool', 'chip', 'dealer', 'mug', 'cocktail', 'soda', 'podium']
 
 roots, nodes, sizes = {}, set(), {}
 files = json.load(open(os.path.join(d, 'manifest.json')))['files']
@@ -29,9 +29,13 @@ for n in want:
 for n in [r for r in roots if r.startswith('head_')]:
     for a in ('Hat', 'Face', 'Mouth'):
         if f'{n}__{a}' not in nodes: print(f'{n}: no {a} anchor'); ok = False
+for n in [r for r in roots if r.startswith('body_') and not r.endswith('_stand')]:
+    if f'{n}_stand' not in roots: print(f'{n}: no standing version ({n}_stand, used on the podium)'); ok = False
 for n in [r for r in roots if r.startswith('body_')]:
     for a in ('Neck', 'Cards', 'ArmL', 'ArmR'):
         if f'{n}__{a}' not in nodes: print(f'{n}: no {a} node'); ok = False
+for i in (1, 2, 3):
+    if f'podium__Spot{i}' not in nodes: print(f'podium: no Spot{i} anchor'); ok = False
 lights = [n for n in nodes if re.search(r'__Light_lamp_\d$', n)]
 if len(lights) < 1: print('no lamp light anchors'); ok = False
 for f, s in sorted(sizes.items()): print(f'{f:12} {s / 1024:7.0f} KB')

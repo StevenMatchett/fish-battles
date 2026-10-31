@@ -456,18 +456,58 @@ def soda():
 
 
 def podium():
-    """Winners' podium: 2nd | 1st | 3rd blocks with big numbers on the front (-Y)."""
+    """Winners' podium: classic white tiered blocks (2nd | 1st | 3rd) with gold/silver/bronze tops
+    and big numbers on the front (-Y), a red carpet, and a lit WINNERS marquee arch behind.
+    Anchors podium__Spot1/2/3 mark where each winner stands (top centre of their block)."""
     b = B("podium")
-    mat("PodiumGold", "#f2c14e", rough=0.35, metal=0.6)
-    mat("PodiumSilver", "#c9d1d9", rough=0.35, metal=0.6)
-    mat("PodiumBronze", "#cd7f45", rough=0.4, metal=0.5)
-    for x, h, m, n in ((-0.74, 0.6, "PodiumSilver", "2"), (0.0, 0.86, "PodiumGold", "1"), (0.74, 0.42, "PodiumBronze", "3")):
-        b.rbox("DarkWood", (x, 0, h / 2), (0.72, 0.66, h), r=0.03)
-        b.rbox("Rug", (x, 0, h + 0.012), (0.66, 0.6, 0.03), r=0.012)
-        b.rbox(m, (x, -0.335, h - 0.06), (0.62, 0.02, 0.07), r=0.01)
-        text_mesh(b, m, n, (x, -0.345, h * 0.5), min(0.34, h * 0.55), rot=(90, 0, 0), extrude=0.02)
-    b.rbox("Rug", (0, -0.05, 0.01), (2.5, 1.0, 0.02), r=0.01)
-    return b.build()
+    mat("PodiumWhite", "#f5f1e8", rough=0.45)
+    mat("PodiumGold", "#f2c14e", rough=0.3, metal=0.7)
+    mat("PodiumSilver", "#d3dae2", rough=0.3, metal=0.7)
+    mat("PodiumBronze", "#d08a4e", rough=0.35, metal=0.6)
+    mat("Banner", "#8c1c2c", rough=0.6)
+    mat("Marquee", "#fff2c8", rough=0.3, emit="#ffe2a0", emit_strength=1.6)
+    W, D = 0.84, 0.8
+    blocks = ((-W, 0.42, "PodiumSilver", "2"), (0.0, 0.62, "PodiumGold", "1"), (W, 0.28, "PodiumBronze", "3"))
+    # plinth under everything
+    b.rbox("DarkWood", (0, 0.02, 0.03), (W * 3 + 0.24, D + 0.24, 0.06), r=0.02)
+    for x, h, m, n in blocks:
+        z0 = 0.06
+        b.rbox("PodiumWhite", (x, 0, z0 + h / 2), (W - 0.02, D, h), r=0.035, seg=3)
+        b.rbox(m, (x, 0, z0 + h + 0.018), (W - 0.06, D - 0.06, 0.036), r=0.015)  # metal top plate
+        b.rbox(m, (x, -D / 2 - 0.004, z0 + 0.05), (W - 0.06, 0.012, 0.035), r=0.006)  # kick stripe
+        num = min(0.3, h * 0.62)
+        text_mesh(b, m, n, (x, -D / 2 - 0.01, z0 + h * 0.52), num, rot=(90, 0, 0), extrude=0.025)
+        for sx in (-1, 1):  # side pinstripes
+            b.rbox(m, (x + sx * (W / 2 - 0.035), -D / 2 - 0.004, z0 + h / 2), (0.018, 0.01, h - 0.12), r=0.004)
+    # red carpet runway to the front
+    b.rbox("Rug", (0, -D / 2 - 0.75, 0.012), (1.1, 1.5, 0.024), r=0.01)
+    b.rbox("RugTrim", (-0.55, -D / 2 - 0.75, 0.014), (0.04, 1.5, 0.026), r=0.006)
+    b.rbox("RugTrim", (0.55, -D / 2 - 0.75, 0.014), (0.04, 1.5, 0.026), r=0.006)
+    # WINNERS marquee arch behind, high enough to clear the winners' heads
+    by = D / 2 + 0.3
+    top = 2.75
+    bz = 2.5  # banner centre
+    for sx in (-1, 1):
+        px = sx * (W * 1.5 + 0.12)
+        b.lathe("Brass", [(0.09, 0), (0.09, 0.05), (0.04, 0.08), (0.035, top), (0.0, top)], seg=14, loc=(px, by, 0), smooth=True)
+        b.sphere("PodiumGold", (px, by, top + 0.07), 0.07, seg=12, rings=8)
+    b.rbox("Banner", (0, by, bz), (W * 3 + 0.1, 0.06, 0.42), r=0.03)
+    b.rbox("Brass", (0, by - 0.035, bz), (W * 3 + 0.18, 0.02, 0.5), r=0.02)
+    b.rbox("Banner", (0, by - 0.05, bz), (W * 3 + 0.06, 0.02, 0.4), r=0.02)
+    text_mesh(b, "PodiumGold", "WINNERS", (0, by - 0.07, bz - 0.02), 0.24, rot=(90, 0, 0), extrude=0.02)
+    nb = 18
+    for i in range(nb):  # marquee bulbs along top and bottom edges
+        x = -W * 1.5 + (i + 0.5) * (W * 3 / nb)
+        for z in (bz + 0.23, bz - 0.23):
+            b.sphere("Marquee", (x, by - 0.07, z), 0.02, seg=8, rings=6)
+    # a trophy on the banner
+    b.lathe("PodiumGold", [(0.07, 0), (0.07, 0.025), (0.02, 0.05), (0.018, 0.13), (0.06, 0.16), (0.1, 0.3), (0.095, 0.31), (0.0, 0.2)], seg=18, loc=(0, by, bz + 0.22), smooth=True)
+    for sx in (-1, 1):
+        b.torus("PodiumGold", 0.045, 0.01, loc=(sx * 0.11, by, bz + 0.45), rot=(90, 0, 0), seg=14, rseg=5)
+    root = b.build()
+    for i, (x, h, _m, n) in enumerate((blocks[1], blocks[0], blocks[2])):
+        anchor(root, f"Spot{i + 1}", (x, -0.05, 0.06 + h + 0.036))
+    return root
 
 
 PROPS = {"podium": podium, "chair": chair, "stool": stool, "chip": chip, "dealer": dealer, "mug": mug, "cocktail": cocktail, "soda": soda}
