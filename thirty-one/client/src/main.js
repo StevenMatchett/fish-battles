@@ -389,7 +389,7 @@ function updateHint() {
   const t = state.table;
   if (!t || !myTurn()) {
     const seat = t?.seats.find((x) => x.slot === state.you);
-    hud.setHint(seat?.out ? '💀 You\'re out — cheer on the others!' : seat && !seat.joining && seat.lives === 0 && t.phase !== 'over' ? '🫣 You\'re on the county — one more loss and you\'re out!' : '');
+    hud.setHint(seat?.out ? '💀 You\'re out — cheer on the others!' : '');
     return;
   }
   if (t.step === 'discard') hud.setHint(t.you?.took != null ? 'Click a card to throw away (not the one you just took)' : 'Click a card to throw away');
@@ -515,7 +515,6 @@ function updateTags() {
     else if (inGame && !s) status = '🍺 at the bar';
     else if (s?.joining) status = '🪑 joins next hand';
     else if (s?.out) status = '💀 out';
-    else if (s && s.lives === 0) status = '🫣 on the county';
     else if (turn) status = '🤔 thinking…';
     else if (inGame && t.knocker === slot) status = '👊 knocked';
     let frac = null;

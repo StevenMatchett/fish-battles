@@ -9,7 +9,7 @@
 // Showdown: the lowest hand (best one-suit total, three of a kind = 30½ or 30) loses a life;
 // ties for lowest all lose one, and a knocker caught lowest loses 2. Holding exactly 31 (after a
 // discard, or straight off the deal) ends the hand at once and everyone else loses a life.
-// At 0 lives you're "on the county": still playing, but the next loss puts you out.
+// Lose your last life and you're out.
 // Late joiners take a seat right away and are dealt in at the next hand with the lowest life
 // count at the table (at least 1). A disconnected player's turn waits for them; the Room
 // removes them if they don't come back in time.
@@ -274,7 +274,7 @@ export class Game {
       lost[s.slot] = dmg;
       s.lives -= dmg;
       s.lowHands++;
-      if (s.lives < 0) {
+      if (s.lives <= 0) {
         s.lives = 0;
         s.out = true;
         s.outHand = this.handNo;

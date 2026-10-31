@@ -110,7 +110,7 @@ export class LobbyScreen {
     seg(this.optDecks, o.decks);
     seg(this.optTrips, o.trips);
     const decks = o.decks || autoDecks(players.length);
-    this.optNote.textContent = `Lowest hand loses a life (knocker loses 2) · at 0 you're on the county, next loss you're out · ${decks} deck${decks > 1 ? 's' : ''}${o.decks ? '' : ' (auto)'}`;
+    this.optNote.textContent = `Lowest hand loses a life (knocker loses 2) · lose your last life and you're out · ${decks} deck${decks > 1 ? 's' : ''}${o.decks ? '' : ' (auto)'}`;
     this.el.querySelector('.host-only').classList.toggle('hidden', host);
     const inLobby = state.phase === 'lobby';
     this.hostBox.classList.toggle('hidden', !host || !inLobby);

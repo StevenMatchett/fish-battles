@@ -133,8 +133,8 @@ const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
   g.seats[0].lives = 2;
   g.seats[1].lives = 1;
   eq(g.joinLives(), 1, 'join with the lowest lives at the table');
-  g.seats[1].lives = 0; // on the county
-  eq(g.joinLives(), 1, 'at least 1 life even if the lowest is on the county');
+  g.seats[1].lives = 0; // never happens in play (0 lives = out), but the floor holds
+  eq(g.joinLives(), 1, 'never join with fewer than 1 life');
   g.seats[1].out = true; // someone out
   g.seats[0].lives = 3; g.seats[2].lives = 2; g.seats[3].lives = 3;
   eq(g.joinLives(), 2, 'players who are out don\'t count');

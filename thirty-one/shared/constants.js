@@ -2,8 +2,8 @@
 // card lies face up on the discard pile next to the deck. On your turn draw (deck or discard)
 // and throw one away, or knock instead; after a knock everyone else gets one more draw. The
 // lowest hand loses a life (a knocker who's lowest loses 2); holding 31 costs everyone else a
-// life on the spot. Three of a kind counts 30½ (or 30, house rule). At 0 lives you're "on the
-// county" — the next loss puts you out (so with 3 lives, the 4th loss). Last one standing wins.
+// life on the spot. Three of a kind counts 30½ (or 30, house rule). Lose your last life and
+// you're out. Last one standing wins.
 
 export const MAX_PLAYERS = 12;
 export const ROOM_CODE_LENGTH = 4;

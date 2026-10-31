@@ -116,10 +116,10 @@ export class Hud {
     } else {
       key = 'l' + seat.lives;
       heartsEl.innerHTML = seat.lives > 0 ? hearts(seat.lives, t.lives) : hearts(0, t.lives);
-      if (seat.lives === 0) {
-        note = '🫣 On the county! Next loss = out';
-        cls = 'county';
-      } else if (seat.lives === 1) note = 'Last heart — careful!';
+      if (seat.lives === 1) {
+        note = 'Last heart — lose it and you\'re out!';
+        cls = 'last';
+      }
     }
     noteEl.textContent = note;
     noteEl.classList.toggle('hidden', !note);

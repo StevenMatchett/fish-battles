@@ -45,8 +45,8 @@ Get your hand as close to **31** as you can — and don't be the lowest!
 - **Losing lives:** the **lowest hand loses a life** (ties all lose one); a **knocker** caught
   with the lowest hand loses **2**. Hit **exactly 31** and the hand ends on the spot —
   **everyone else** loses a life.
-- **Out:** you start with 3 lives. At 0 you're **on the county** — the next loss puts you out
-  (the 4th loss). **Last player standing wins.**
+- **Out:** you start with 3 lives; lose your last one and you're out. **Last player standing
+  wins.**
 - **House rules (host):** lives (1/2/3/5), decks (Auto = 1 deck up to 6 players, 2 for 7–12,
   or force 1–3), three of a kind 30½ or 30.
 
@@ -68,7 +68,7 @@ Turns time out after 30 s and are auto-played.
 
 **Joining late:** someone who opens the invite link mid-game takes a seat right away and is
 dealt in at the next hand with the **lowest number of lives anyone at the table has** (at
-least 1, so it still works if the lowest player is on the county). Bots added mid-game join
+least 1). Bots added mid-game join
 the same way.
 
 **Disconnects:** a player who drops has **30 seconds** to come back (reloading the page

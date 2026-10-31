@@ -32,7 +32,7 @@ export class EndScreen {
         h('span.st-rank', {}, ['🥇', '🥈', '🥉'][i] || `${i + 1}.`),
         icon ? h('img.st-ava', { src: icon, alt: '' }) : h('span.st-ava'),
         h('span.st-name', { html: esc(s.name) + (s.bot ? ' 🤖' : '') + (s.left ? ' <small>(left)</small>' : s.out ? ` <small>(out in hand ${s.outHand})</small>` : '') }),
-        h('span.st-chips', {}, s.out || s.left ? '💀' : s.lives > 0 ? '❤️'.repeat(Math.min(5, s.lives)) : '🫣'),
+        h('span.st-chips', {}, s.out || s.left ? '💀' : '❤️'.repeat(Math.max(1, Math.min(5, s.lives)))),
         h('span.st-wins', {}, `${s.lowHands} loss${s.lowHands === 1 ? '' : 'es'}`)));
     });
     this.body.appendChild(table);

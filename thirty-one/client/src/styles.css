@@ -311,13 +311,13 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 .hl-hearts { font-size: 34px; line-height: 1.1; display: flex; gap: 3px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45)); }
 .hl-hearts .h-full { animation: beat 1.6s ease-in-out infinite; }
 .hl-note { font-family: var(--font); font-weight: 600; font-size: 14px; color: #ffd9a0; max-width: 220px; }
-.hud-lives.county { border-color: #ff5a5a; animation: countyPulse 1.2s ease-in-out infinite; }
-.hud-lives.county .hl-note { color: #ff9a9a; }
+.hud-lives.last { border-color: #ff5a5a; animation: lastPulse 1.2s ease-in-out infinite; }
+.hud-lives.last .hl-note { color: #ff9a9a; }
 .hud-lives.out { border-color: rgba(255, 255, 255, 0.25); opacity: 0.85; }
 .hud-lives.joining { border-color: #3ddc97; }
 .hud-lives.hurt { animation: hurt 0.9s ease-out; }
 @keyframes beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.12); } 24% { transform: scale(1); } }
-@keyframes countyPulse { 50% { box-shadow: 0 0 0 4px rgba(255, 90, 90, 0.45), 0 8px 22px rgba(0, 0, 0, 0.45); } }
+@keyframes lastPulse { 50% { box-shadow: 0 0 0 4px rgba(255, 90, 90, 0.45), 0 8px 22px rgba(0, 0, 0, 0.45); } }
 @keyframes hurt {
   0% { transform: scale(1.25); background: rgba(200, 30, 50, 0.95); }
   15% { transform: translateX(-8px) scale(1.15); } 30% { transform: translateX(8px) scale(1.1); }
