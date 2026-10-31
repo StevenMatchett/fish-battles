@@ -818,11 +818,10 @@ export class TableView {
     const group = new THREE.Group();
     group.position.copy(PODIUM.pos);
     group.rotation.y = PODIUM.yaw;
-    const model = cloneModel('podium');
-    if (model) {
-      model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      group.add(model);
-    }
+    // the Blender podium, or a simple stand-in so the winners never stand on thin air
+    const model = cloneModel('podium') || fallbackPodium();
+    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    group.add(model);
     this.scene.add(group);
     const top = g.standings.filter((s) => !s.left && players.has(s.slot)).slice(0, 3);
     const onPodium = top.map((s, i) => {
@@ -944,6 +943,22 @@ export class TableView {
   spinPreview(dx) {
     this.previewSpin += dx;
   }
+}
+
+/** Plain podium blocks at the PODIUM_SPOTS heights (used only if the podium model is missing). */
+function fallbackPodium() {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: '#f5f1e8', roughness: 0.5 });
+  const tops = ['#f2c14e', '#d3dae2', '#d08a4e'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.6 }));
+  PODIUM_SPOTS.forEach((p, i) => {
+    const h = p.y - 0.04;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.82, h, 0.8), white);
+    block.position.set(p.x, h / 2, 0);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.04, 0.76), tops[i]);
+    top.position.set(p.x, h + 0.02, 0);
+    g.add(block, top);
+  });
+  return g;
 }
 
 function myTurnOf(t, you) {

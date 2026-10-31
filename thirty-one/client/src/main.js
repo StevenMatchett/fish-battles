@@ -464,6 +464,8 @@ function wireInput() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
+    // the podium shot is framed to fit inside the room: no zooming there
+    if (table.mode === 'podium') return;
     // line/page wheel modes (Firefox) report small numbers: scale to pixels
     const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     const z = world.addZoom(dy);

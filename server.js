@@ -50,10 +50,11 @@ function sendText(res, code, text, headers = {}) {
   res.end(text);
 }
 
-function sendFile(req, res, file, st) {
+function sendFile(req, res, file, st, versioned = false) {
   const ext = path.extname(file).toLowerCase();
   const isHtml = ext === '.html';
-  const cache = file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : isHtml ? 'no-cache' : 'public, max-age=3600';
+  // hashed build assets and ?v=<content hash> URLs never change; everything else revalidates hourly
+  const cache = versioned || file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : isHtml ? 'no-cache' : 'public, max-age=3600';
   const lastMod = st.mtime.toUTCString();
   const ims = req.headers['if-modified-since'];
   if (ims && !isHtml && Date.parse(ims) >= Math.floor(st.mtimeMs / 1000) * 1000) {
@@ -88,11 +89,11 @@ function sendFile(req, res, file, st) {
 }
 
 /** Serve `rel` from directory `dir`; unknown extension-less paths fall back to dir/index.html. */
-function serveFrom(req, res, dir, rel, notBuilt) {
+function serveFrom(req, res, dir, rel, notBuilt, versioned = false) {
   const file = path.join(dir, path.normalize('/' + rel));
   if (file !== dir && !file.startsWith(dir + path.sep)) return sendText(res, 403, 'Forbidden');
   fs.stat(file, (err, st) => {
-    if (!err && st.isFile()) return sendFile(req, res, file, st);
+    if (!err && st.isFile()) return sendFile(req, res, file, st, versioned);
     if (path.extname(rel)) return sendText(res, 404, 'Not found');
     const index = path.join(dir, 'index.html');
     fs.stat(index, (e2, st2) => {
@@ -119,7 +120,7 @@ function handleHttp(req, res) {
   if (game) {
     // /thirty-one -> /thirty-one/ so relative asset URLs resolve
     if (p === '/' + first) return sendText(res, 301, 'Moved', { Location: `/${first}/${url.search}` });
-    return serveFrom(req, res, game.dist, rest.join('/'), `${first} isn't built yet. Run \`npm run build\` (or use \`npm run dev:${first}\`).`);
+    return serveFrom(req, res, game.dist, rest.join('/'), `${first} isn't built yet. Run \`npm run build\` (or use \`npm run dev:${first}\`).`, url.searchParams.has('v'));
   }
   if (p === '/' && url.searchParams.has('room')) {
     // invite links from before the games moved under their own paths were all Fish Battles

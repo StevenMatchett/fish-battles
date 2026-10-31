@@ -8,5 +8,15 @@
     "heads.glb",
     "props.glb",
     "room.glb"
-  ]
+  ],
+  "hashes": {
+    "bodies.glb": "63a5781a63",
+    "bodies_stand.glb": "3da87736c8",
+    "extras.glb": "4b44c10b91",
+    "hair.glb": "d9a8a81d9b",
+    "hats.glb": "4e89392ccc",
+    "heads.glb": "4ab372e6ce",
+    "props.glb": "cc537f6dfd",
+    "room.glb": "5704016a8a"
+  }
 }

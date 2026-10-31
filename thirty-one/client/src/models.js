@@ -11,9 +11,14 @@ function withTimeout(p, ms) {
 
 export async function loadModels(onProgress = () => {}) {
   let files = [];
+  let hashes = {};
   try {
     const res = await withTimeout(fetch(import.meta.env.BASE_URL + 'models/manifest.json', { cache: 'no-cache' }), 5000);
-    if (res.ok) files = (await res.json()).files || [];
+    if (res.ok) {
+      const m = await res.json();
+      files = m.files || [];
+      hashes = m.hashes || {};
+    }
   } catch (err) {
     console.warn('[models] no manifest', err);
   }
@@ -22,7 +27,9 @@ export async function loadModels(onProgress = () => {}) {
   let done = 0;
   await Promise.all(files.map(async (f) => {
     try {
-      const gltf = await withTimeout(loader.loadAsync(import.meta.env.BASE_URL + 'models/' + f), 60000);
+      // ?v=<content hash>: a rebuilt model gets a new URL, so no cache can hand out a stale one
+      const v = hashes[f] ? `?v=${hashes[f]}` : '';
+      const gltf = await withTimeout(loader.loadAsync(import.meta.env.BASE_URL + 'models/' + f + v), 60000);
       for (const child of [...gltf.scene.children]) registry.set(child.name, child);
       modelStatus.loaded++;
     } catch (err) {

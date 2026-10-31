@@ -10,10 +10,4 @@ for s in avatar accessories room; do
   echo "== $s.py"
   blender -b --factory-startup -P "$HERE/$s.py" -- "$OUT" 2>&1 | grep -E "^\[(export|group|FAIL)\]|Traceback|Error" || true
 done
-python3 - "$OUT" <<'PY'
-import json, os, sys
-out = sys.argv[1]
-files = sorted(f for f in os.listdir(out) if f.endswith(".glb"))
-json.dump({"files": files}, open(os.path.join(out, "manifest.json"), "w"), indent=2)
-print("manifest:", ", ".join(files))
-PY
+python3 "$HERE/write_manifest.py" "$OUT"
