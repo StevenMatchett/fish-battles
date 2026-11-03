@@ -205,7 +205,7 @@ class SeatView {
     this.held = [0, 1, 2, 3].map((i) => {
       const c = new Card3D({ shadows: true });
       c.scale.setScalar(HELD_SCALE);
-      c.position.set((i - 1) * 0.06, 0.1 + (i === 1 ? 0.012 : 0), 0.02 + i * 0.004);
+      c.position.set((i - 1) * 0.06, 0.035 + (i === 1 ? 0.012 : 0), -0.016 + i * 0.004);
       c.rotation.set(-0.5, Math.PI, (i - 1) * -0.2, 'YXZ');
       c.visible = false;
       c.userData.pending = 0;
@@ -416,7 +416,6 @@ export class TableView {
         this.seats.set(p.slot, sv);
       } else sv.avatar.setLook(p.avatar);
       sv.place(frames.get(p.slot), fresh);
-      sv.avatar.showHeld = p.slot !== you;
       sv.mine = p.slot === you;
     }
     this.frames = frames;
@@ -807,6 +806,16 @@ export class TableView {
       // your own hat would block your view from right behind your head
       if (sv.avatar.parts.hat) sv.avatar.parts.hat.visible = !(sv.mine && this.mode === 'seat');
       sv.avatar.lookAt = sv.slot === turnSlot ? CENTER.clone() : lookTarget;
+      // the cards in your character's hands follow your on-screen hand, flights and all
+      // (seen from behind, their left to right is reversed)
+      if (sv.mine) {
+        const n = Math.max(3, t?.you?.hand.length || 3);
+        sv.held.forEach((c, i) => {
+          const shown = this.fan[n - 1 - i];
+          c.visible = !!shown?.visible;
+          if (c.visible) c.setFace(shown.face);
+        });
+      }
       sv.avatar.update(dt, time);
     }
     // pile highlights when it's your turn to draw

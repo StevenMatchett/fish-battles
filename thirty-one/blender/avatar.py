@@ -509,16 +509,24 @@ def arm(side, sleeve, fore, cuff, cuff_at=0.84, sleeve_to=0.72):
     return s, sh
 
 
+# Where each hand grips the fan: the card's bottom edge, on its way up the card and out toward its
+# owner (matches the cards placed in SeatView, client/src/scene/table.js).
+GRIP = (0.115, -0.31, 0.784)
+CARD_UP = (-0.48, 0.88)  # (y, z)
+CARD_OUT = (0.88, 0.48)  # (y, z)
+
+
 def hand(s, sg, P):
-    """A relaxed grip around the card fan: palm, four curled fingers, a thumb on top."""
-    s.add(ell(P(-0.116, -0.33, -0.012), (0.04, 0.047, 0.033), rot=(0, sg * 20, sg * 30)), "Skin", k=0.012, grow=0.003)
-    s.add(cap(P(-0.098, -0.305, -0.03), P(-0.112, -0.325, -0.016), 0.029, 0.034), "Skin", k=0.012, grow=0.006)
-    for i, dz in enumerate((0.026, 0.008, -0.01, -0.027)):
-        r = (0.0102, 0.0108, 0.0102, 0.009)[i]
-        L = (1.0, 1.08, 1.0, 0.85)[i]
-        s.add(path([P(-0.138, -0.348, -0.012 + dz), P(-0.138 - 0.03 * L, -0.372 - 0.006 * L, -0.012 + dz * 1.05),
-                    P(-0.15 - 0.038 * L, -0.402 - 0.012 * L, -0.012 + dz * 1.05), P(-0.137 - 0.04 * L, -0.416 - 0.018 * L, -0.012 + dz)], r, r * 0.86), "Skin", k=0.006, grow=0.002)
-    s.add(path([P(-0.1, -0.348, 0.006), P(-0.118, -0.386, 0.026), P(-0.142, -0.408, 0.036)], 0.0135, 0.0105), "Skin", k=0.012, grow=0.002)
+    """Holding a fan of cards: palm and fingers behind them, the thumb over the bottom edge onto their faces."""
+    def G(a, b, c):  # a toward the middle, b up the card, c toward its owner
+        return P(GRIP[0] - SHOULDER - a, GRIP[1] - 0.02 + b * CARD_UP[0] + c * CARD_OUT[0], GRIP[2] - SH_Z + b * CARD_UP[1] + c * CARD_OUT[1])
+    s.add(cap(P(-0.098, -0.305, -0.03), G(-0.004, -0.008, -0.024), 0.029, 0.027), "Skin", k=0.014, grow=0.006)
+    s.add(cap(G(-0.012, 0.0, -0.029), G(0.022, 0.018, -0.029), 0.024), "Skin", k=0.012, grow=0.003)
+    for off, L in ((-0.027, 0.85), (-0.009, 1.0), (0.009, 1.08), (0.027, 1.0)):  # little finger to index
+        ba, bb = 0.005 + 0.55 * 0.026 + 0.83 * off, 0.01 + 0.83 * 0.026 - 0.55 * off
+        at = lambda d, c: G(ba + 0.55 * d * L, bb + 0.83 * d * L, c)
+        s.add(path([at(0, -0.024), at(0.03, -0.025), at(0.052, -0.016)], 0.0108, 0.009), "Skin", k=0.006, grow=0.002)
+    s.add(path([G(0.03, -0.014, -0.016), G(0.046, -0.01, 0.012), G(0.058, 0.03, 0.016)], 0.0135, 0.0105), "Skin", k=0.012, grow=0.002)
 
 
 def arms(root, sleeve, fore, cuff):
