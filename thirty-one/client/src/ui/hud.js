@@ -1,12 +1,19 @@
 // In-game HUD: hand / pot bar, whose turn (with timer), your best total, the action buttons,
 // a feed of what happened, emotes, and big center banners.
 import { EMOTES, RECONNECT_GRACE } from '@shared/constants.js';
-import { evaluate, SUITS, SUIT_NAMES, isRed, fmtScore } from '@shared/cards.js';
+import { evaluate, SUITS, SUIT_NAMES, isRed, fmtScore, cardLabel, cardSuit } from '@shared/cards.js';
 import { h, esc } from './dom.js';
 import { hearts } from '../scene/labels.js';
 import { state, playerName, myTurn, graceLeft } from '../state.js';
+import { Puzzles } from './puzzles.js';
 
 export const EMOTE_KEYS = ['z', 'x', 'c', 'v', 'b', 'n', 'm', ','];
+
+/** A hand's score; holding 4 mid-turn, the score it keeps after throwing the worst card. */
+function bestHand(hand, trips) {
+  if (hand.length <= 3) return evaluate(hand, trips);
+  return hand.map((_, i) => evaluate(hand.filter((_, j) => j !== i), trips)).reduce((a, b) => (b.total > a.total ? b : a));
+}
 
 export class Hud {
   constructor(root, a) {
@@ -20,7 +27,9 @@ export class Hud {
     this.knockBtn = h('button.btn.knock', { onclick: () => a.onKnock(), title: 'Knock instead of drawing (K)' }, '👊 Knock');
     this.deckBtn = h('button.btn.secondary', { onclick: () => a.onDraw('stock'), title: 'Draw from the deck (D)' }, '🂠 Draw from deck');
     this.takeBtn = h('button.btn.secondary', { onclick: () => a.onDraw('discard'), title: 'Take the face-up card (F)' }, '⤴ Take discard');
-    this.actions = h('div.hud-actions', {}, this.deckBtn, this.takeBtn, this.knockBtn);
+    this.puzzles = new Puzzles();
+    this.puzzleBtn = h('button.btn.secondary', { onclick: () => this.puzzles.toggle(), title: 'Play a puzzle while you wait' }, '🧩 Puzzles');
+    this.actions = h('div.hud-actions', {}, this.deckBtn, this.takeBtn, this.knockBtn, this.puzzleBtn);
     this.dock = h('div.hud-dock', {}, this.total, this.hint, this.actions);
     this.feedEl = h('div.hud-feed');
     this.emotes = h('div.hud-emotes', {}, ...EMOTES.map((e, i) => h('button.emote-btn', { title: `Emote (${EMOTE_KEYS[i].toUpperCase()})`, onclick: () => a.onEmote(i) }, e)));
@@ -30,8 +39,10 @@ export class Hud {
       h('button.icon-btn', { onclick: a.onLeave, title: 'Leave the table' }, '🚪'));
     this.livesEl = h('div.hud-lives.hidden', {}, h('div.hl-title', {}, 'Your lives'), h('div.hl-hearts'), h('div.hl-note'));
     this.spect = h('div.hud-spect.hidden', {}, '🍺 You\'re at the bar — you\'ll be dealt in next game.');
+    this.peekBody = h('div.peek-body');
+    this.peekEl = h('div.hud-peek.hidden', {}, h('div.peek-title', {}, '👀 Everyone\'s cards'), this.peekBody);
     this.bannerEl = h('div.banner.hidden');
-    this.el = h('div.hud', {}, this.livesEl, this.top, this.dock, this.feedEl, this.emotes, this.corner, this.spect, this.bannerEl, this.lookHint);
+    this.el = h('div.hud', {}, this.livesEl, this.top, this.dock, this.feedEl, this.emotes, this.corner, this.spect, this.peekEl, this.puzzles.el, this.bannerEl, this.lookHint);
     root.appendChild(this.el);
     this.feedItems = [];
   }
@@ -50,6 +61,11 @@ export class Hud {
     if (!t) return;
     const seat = t.seats.find((s) => s.slot === state.you);
     this.renderLives(seat, t);
+    this.renderPeek(t);
+    // anyone sitting this hand out can pass the time; being dealt in closes the puzzles
+    const idle = t.phase !== 'over' && (!seat || seat.out || seat.joining);
+    this.puzzleBtn.classList.toggle('hidden', !idle);
+    if (!idle) this.puzzles.close();
     const waiting = seat?.joining;
     this.spect.textContent = waiting ? `🪑 You've got a seat — you'll be dealt in next hand with ${t.joinLives} ❤️` : '🍺 You\'re at the bar — you\'ll be dealt in next game.';
     this.spect.classList.toggle('hidden', (!!seat && !waiting) || t.phase === 'over');
@@ -106,7 +122,7 @@ export class Hud {
     if (seat.out) {
       key = 'out';
       heartsEl.innerHTML = '💀';
-      note = 'You\'re out — cheer them on!';
+      note = 'You\'re out — but now you can see every hand!';
       cls = 'out';
     } else if (seat.joining) {
       key = 'join' + t.joinLives;
@@ -131,6 +147,20 @@ export class Hud {
     }
     this._livesSeen = seat.joining ? null : seat.lives;
     this._livesKey = key;
+  }
+
+  /** Once you're out: every hand still in play, with its score (the lowest is in trouble). */
+  renderPeek(t) {
+    this.peekEl.classList.toggle('hidden', !t.peek);
+    if (!t.peek) return;
+    const scored = t.peek.map((p) => ({ ...p, e: bestHand(p.hand, t.trips) }));
+    const low = Math.min(...scored.map((p) => p.e.total));
+    const html = scored.map((p) => {
+      const cards = p.hand.map((id) => `<span class="card-chip ${isRed(cardSuit(id)) ? 'red' : 'blk'}${p.e.trips || cardSuit(id) === p.e.suit ? '' : ' off'}">${cardLabel(id)}</span>`).join('');
+      const cls = (p.slot === t.turn ? ' turn' : '') + (p.e.total === low ? ' low' : '');
+      return `<div class="peek-row${cls}"><span class="peek-name">${esc(playerName(p.slot))}</span><span class="peek-cards">${cards}</span><b class="peek-total">${fmtScore(p.e.total)}</b></div>`;
+    }).join('');
+    if (html !== this._peekHtml) this.peekBody.innerHTML = this._peekHtml = html;
   }
 
   tick() {

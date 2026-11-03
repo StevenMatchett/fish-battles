@@ -4,10 +4,11 @@
 // players share materials whenever their colors match.
 import * as THREE from 'three';
 import { cloneModel, findPart } from '../models.js';
-import { SKIN, CLOTH, HAIR, sanitizeAvatar } from '@shared/avatar.js';
+import { SKIN, CLOTH, HAIR, EYES, sanitizeAvatar } from '@shared/avatar.js';
 
 const TINT = {
   Skin: (a) => SKIN[a.skin],
+  Iris: (a) => EYES[a.eye],
   Skin2: (a) => SKIN[a.skin2],
   Shirt: (a) => CLOTH[a.shirt],
   Trim: (a) => CLOTH[a.trim],
@@ -25,6 +26,8 @@ function tinted(base, hex) {
   if (!m) {
     m = base.clone();
     m.color.set(hex);
+    // the sheen follows the fabric's own color (a white sheen washes dark clothes out to gray)
+    if (m.sheen) m.sheenColor.set(hex).multiplyScalar(0.7);
     m.side = THREE.DoubleSide;
     tintCache.set(key, m);
   }
@@ -44,11 +47,12 @@ function plain(base) {
 
 function dress(obj, look) {
   obj.traverse((o) => {
+    if (o.name.endsWith('__Blink')) o.visible = false; // closed lids: only shown mid-blink
     if (!o.isMesh) return;
     const f = TINT[o.material.name];
     o.material = f ? tinted(o.material, f(look)) : plain(o.material);
     o.castShadow = true;
-    o.receiveShadow = false;
+    o.receiveShadow = false; // overhead lamps would put every face in its own shadow; creases are baked in
   });
   return obj;
 }
@@ -92,6 +96,10 @@ function fallbackHead(look) {
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 
+// Heads are modeled large; this keeps the proportions of a person rather than a bobblehead.
+const HEAD_SCALE = 0.88;
+const EYE_RANGE = 0.42;
+
 /** One-shot gestures layered on the base pose. */
 const GESTURES = {
   knock: { dur: 1.0 },
@@ -119,6 +127,10 @@ export class Avatar {
     this.lookAt = null; // world point to turn the head toward
     this.headYaw = 0;
     this.headPitch = 0;
+    this.eyeYaw = 0;
+    this.eyePitch = 0;
+    this.glance = { yaw: 0, pitch: 0, next: 0 };
+    this.blink = { next: 1 + seed % 4, left: 0 };
     this.showHeld = true;
     this.setLook(look);
   }
@@ -137,6 +149,7 @@ export class Avatar {
     neckA.add(headPivot);
     const head = dress(cloneModel('head_' + look.species) || fallbackHead(look), look);
     headPivot.add(head);
+    headPivot.scale.setScalar(HEAD_SCALE);
     const hatA = findPart(head, 'Hat');
     const faceA = findPart(head, 'Face');
     const mouthA = findPart(head, 'Mouth');
@@ -150,6 +163,9 @@ export class Avatar {
     (cardsA || body).add(held);
     this.parts = {
       body, head, headPivot, armL, armR, held, hat,
+      eyeL: findPart(head, 'EyeL'),
+      eyeR: findPart(head, 'EyeR'),
+      lids: findPart(head, 'Blink'),
       spin: hat ? findPart(hat, 'Spin') : null,
       armLRest: armL ? armL.quaternion.clone() : null,
       armRRest: armR ? armR.quaternion.clone() : null,
@@ -289,8 +305,35 @@ export class Avatar {
     this.headYaw += (yaw - this.headYaw) * Math.min(1, dt * 4);
     this.headPitch += (pitch - this.headPitch) * Math.min(1, dt * 5);
     P.headPivot.rotation.set(this.headPitch, this.headYaw, Math.sin(t * 0.8) * 0.04);
+    this._eyes(dt, time, yaw, pitch, g);
     if (P.spin) P.spin.rotation.y += dt * 9;
     P.held.visible = this.showHeld;
+  }
+
+  /** The eyes lead the head toward what it's turning to, with small darts and blinks. */
+  _eyes(dt, time, yaw, pitch, g) {
+    const P = this.parts;
+    if (!P.eyeL || !P.eyeR) return;
+    const G = this.glance;
+    if (time > G.next) {
+      G.next = time + 0.6 + Math.random() * 2.6;
+      G.yaw = (Math.random() - 0.5) * 0.24;
+      G.pitch = (Math.random() - 0.5) * 0.1;
+    }
+    const wantYaw = THREE.MathUtils.clamp(yaw - this.headYaw + G.yaw, -EYE_RANGE, EYE_RANGE);
+    const wantPitch = THREE.MathUtils.clamp(pitch - this.headPitch + G.pitch, -EYE_RANGE * 0.6, EYE_RANGE * 0.6);
+    const s = Math.min(1, dt * 22); // eyes snap, heads drift
+    this.eyeYaw += (wantYaw - this.eyeYaw) * s;
+    this.eyePitch += (wantPitch - this.eyePitch) * s;
+    P.eyeL.rotation.set(this.eyePitch, this.eyeYaw, 0);
+    P.eyeR.rotation.set(this.eyePitch, this.eyeYaw, 0);
+    const B = this.blink;
+    if (time > B.next) {
+      B.next = time + 1.8 + Math.random() * 4.5;
+      B.left = 0.13;
+    }
+    B.left -= dt;
+    if (P.lids) P.lids.visible = B.left > 0 || this.pose === 'slump' || (g != null && (g.kind === 'cry' || g.kind === 'facepalm'));
   }
 
   dispose() {

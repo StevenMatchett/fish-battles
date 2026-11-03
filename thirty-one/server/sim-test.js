@@ -139,6 +139,38 @@ const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
   g.seats[0].lives = 3; g.seats[2].lives = 2; g.seats[3].lives = 3;
   eq(g.joinLives(), 2, 'players who are out don\'t count');
 }
+// Hands stay secret until you're out: then you see every hand still in play, and only then.
+{
+  seedRandom(21);
+  const room = new Room('PEEK', { headless: true });
+  room.addBots(5);
+  room.options.lives = 1;
+  room.startGame();
+  let sawOut = false;
+  for (let i = 0; i < 60000 && room.phase === 'playing'; i++) {
+    room.tick(0.1);
+    const g = room.game;
+    if (!g || room.phase !== 'playing') break;
+    for (const s of g.seats) {
+      const view = g.stateFor(s.slot);
+      if (!s.out) {
+        if (view.peek) fail(`seat ${s.slot} is still playing but can see other hands`);
+        continue;
+      }
+      sawOut = true;
+      const want = g.seats.filter((q) => q.inHand);
+      eq(view.peek.length, want.length, 'an eliminated player sees every hand in play');
+      for (const p of view.peek) eq(p.hand.join(), g.seat(p.slot).hand.join(), `peek at seat ${p.slot} shows their real hand`);
+    }
+  }
+  if (!sawOut) fail('peek test: nobody was ever eliminated');
+  const g = new Room('PEEK2', { headless: true });
+  g.addBots(3);
+  g.startGame();
+  const w = g.join(fakeWs(), { name: 'Latecomer', avatar: {} });
+  if (g.game.stateFor(w.player.slot).peek) fail('a player waiting to be dealt in must not see hands');
+  if (g.game.stateFor(-1).peek) fail('someone at the bar must not see hands');
+}
 // A late joiner sits down at once and is dealt in at the next hand with joinLives().
 {
   seedRandom(12);

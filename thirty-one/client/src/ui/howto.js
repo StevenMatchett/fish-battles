@@ -24,7 +24,7 @@ export function openHowTo(parent) {
           h('li', {}, 'Knocked and came out lowest? You lose ', h('b', {}, '2'), '.'),
           h('li', {}, 'Hit ', h('b', {}, 'exactly 31'), ' and the hand ends at once — ', h('b', {}, 'everyone else'), ' loses a life!'))),
         h('div', {}, h('h3', {}, 'Winning'), h('ul', {},
-          h('li', {}, 'You start with 3 lives (❤️❤️❤️). Lose them all and you\'re out.'),
+          h('li', {}, 'You start with 3 lives (❤️❤️❤️). Lose them all and you\'re out — but you get to see everyone\'s cards and play puzzles until the next game.'),
           h('li', {}, h('b', {}, 'Last player standing wins.')),
           h('li', {}, 'Keys: ', h('kbd', {}, 'D'), ' draw deck, ', h('kbd', {}, 'F'), ' take face-up card, ', h('kbd', {}, '1'), '–', h('kbd', {}, '4'), ' throw a card, ', h('kbd', {}, 'K'), ' knock, ', h('kbd', {}, 'Z'), '–', h('kbd', {}, ','), ' emotes.')))),
 

@@ -11,6 +11,7 @@ Tinted materials: Hat (hatColor), Hair (hairColor), Neck (neckColor).
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
+from hair import HAIRS, beard, fullbeard
 
 
 def mats():
@@ -478,137 +479,6 @@ HATS = {f"hat_{f.__name__}": f for f in [visor, cowboy, tophat, fedora, cap, cap
                                          mushroom, headband, catears, unicorn]}
 
 
-# ================================================================== hair (head frame)
-HC = (0, 0, 0.2)
-HS = (0.214, 0.205, 0.21)
-
-
-HAIRLINE = ((0, 0.6, 1), 0.22)
-
-
-def _hairline(x, y, z):
-    return z + 0.6 * y > 0.22
-
-
-def _base(b, plane=HAIRLINE, sc=1.0):
-    n, d = plane
-    nl = Vector(n).length
-    b.shell("Hair", HC, (HS[0] * sc, HS[1] * sc, HS[2] * sc), planes=[(n, d / nl)], seg=28, rings=18)
-
-
-def short():
-    b = new()
-    _base(b)
-    for i, x in enumerate((-0.07, -0.02, 0.03, 0.075)):
-        b.sphere("Hair", (x, -0.16, 0.33 - abs(x) * 0.3), (0.035, 0.03, 0.025), rot=(20, 0, 0), seg=8, rings=6)
-    return b.build()
-
-
-def buzz():
-    b = new()
-    _base(b, ((0, 0.55, 1), 0.3), sc=0.97)
-    return b.build()
-
-
-def long():
-    b = new()
-    _base(b)
-    b.sphere("Hair", (0, 0.1, 0.06), (0.19, 0.1, 0.24), seg=16, rings=10)
-    for s in (1, -1):
-        b.sphere("Hair", (s * 0.175, -0.01, 0.07), (0.055, 0.09, 0.19), seg=12, rings=8)
-    return b.build()
-
-
-def ponytail():
-    b = new()
-    _base(b)
-    b.torus("Dark", 0.03, 0.01, loc=(0, 0.205, 0.27), rot=(80, 0, 0), seg=12, rseg=5)
-    chain(b, "Hair", [(0, 0.21, 0.27), (0, 0.27, 0.22), (0, 0.3, 0.12), (0, 0.29, 0.02)], 0.05, 0.02, seg=10)
-    return b.build()
-
-
-def bun():
-    b = new()
-    _base(b)
-    b.sphere("Hair", (0, 0.08, 0.42), 0.085, seg=14, rings=10)
-    b.torus("Dark", 0.06, 0.01, loc=(0, 0.06, 0.37), rot=(-20, 0, 0), seg=14, rseg=5)
-    return b.build()
-
-
-def afro():
-    b = new()
-    b.shell("Hair", (0, 0.03, 0.28), (0.3, 0.29, 0.26), planes=[((0, 0.7, 1), -0.2 / 1.2207), ((0, 0, 1), -0.55)], seg=28, rings=18)
-    return b.build()
-
-
-def mohawk():
-    b = new()
-    _base(b, ((0, 0.55, 1), 0.3), sc=0.97)
-    for i in range(7):
-        a = math.radians(-60 + i * 22)
-        d = Vector((0, math.sin(a), math.cos(a)))
-        p = Vector(HC) + Vector((0, d.y * 0.2, d.z * 0.2))
-        b.cone("Hair", tuple(p + d * 0.06), 0.045, 0.004, 0.14 - abs(i - 3) * 0.012, rot=(math.degrees(a), 0, 0), seg=6, sc=(0.35, 1, 1))
-    return b.build()
-
-
-def curly():
-    b = new()
-    _base(b)
-    import random as _r
-    rnd = _r.Random(3)
-    for i in range(46):
-        th = rnd.uniform(0, 2 * math.pi)
-        z = rnd.uniform(-0.2, 1.0)
-        k = (1 - z * z) ** 0.5
-        d = Vector((k * math.cos(th), k * math.sin(th), z))
-        if not _hairline(d.x, d.y, d.z):
-            continue
-        b.sphere("Hair", (d.x * 0.215, d.y * 0.205, 0.2 + d.z * 0.21), 0.04, seg=8, rings=6)
-    return b.build()
-
-
-def spiky():
-    b = new()
-    _base(b)
-    for i, (th, el) in enumerate([(0, 80), (40, 55), (110, 50), (180, 55), (250, 50), (320, 55), (75, 30), (145, 30), (215, 30), (285, 30), (0, 30)]):
-        t, e = math.radians(th), math.radians(el)
-        d = Vector((math.cos(t) * math.cos(e), math.sin(t) * math.cos(e), math.sin(e)))
-        if d.y < -0.6:
-            continue
-        p = Vector(HC) + Vector((d.x * 0.2, d.y * 0.19, d.z * 0.2))
-        M = Vector((0, 0, 1)).rotation_difference(d).to_euler()
-        b.cone("Hair", tuple(p + d * 0.05), 0.045, 0.003, 0.11, rot=tuple(math.degrees(v) for v in M), seg=6)
-    return b.build()
-
-
-def pigtails():
-    b = new()
-    _base(b)
-    for s in (1, -1):
-        b.torus("Red", 0.025, 0.009, loc=(s * 0.2, 0.04, 0.26), rot=(0, 90, 0), seg=10, rseg=5)
-        chain(b, "Hair", [(s * 0.2, 0.04, 0.26), (s * 0.27, 0.05, 0.22), (s * 0.29, 0.06, 0.12), (s * 0.27, 0.06, 0.05)], 0.045, 0.02, seg=10)
-    return b.build()
-
-
-def bob():
-    b = new()
-    b.shell("Hair", HC, (0.225, 0.218, 0.222), planes=[((0, 0.5, 1), -0.1 / 1.118)], seg=28, rings=18)
-    b.sphere("Hair", (0, -0.15, 0.32), (0.15, 0.06, 0.05), rot=(25, 0, 0), seg=14, rings=8)
-    return b.build()
-
-
-def pompadour():
-    b = new()
-    _base(b)
-    b.sphere("Hair", (0, -0.08, 0.4), (0.14, 0.13, 0.08), rot=(-15, 0, 0), seg=16, rings=10)
-    b.sphere("Hair", (0, -0.17, 0.39), (0.1, 0.06, 0.06), rot=(-25, 0, 0), seg=12, rings=8)
-    return b.build()
-
-
-HAIRS = {f"hair_{f.__name__}": f for f in [short, buzz, long, ponytail, bun, afro, mohawk, curly, spiky, pigtails, bob, pompadour]}
-
-
 # ================================================================== glasses (Face anchor frame)
 EX = 0.075
 
@@ -761,26 +631,6 @@ def goatee():
     for s in (1, -1):
         b.sphere("Hair", (s * 0.028, -0.006, 0.028), (0.026, 0.012, 0.011), rot=(0, s * 14, 0), seg=8, rings=5)
     return b.build()
-
-
-def beard():
-    b = new()
-    b.shell("Hair", MC, (0.214, 0.205, 0.215), planes=[((0, 0, -1), 0.42), ((0, -1, 0), -0.35)], seg=28, rings=18)
-    b.sphere("Hair", (0, 0.03, -0.06), (0.07, 0.05, 0.045), seg=12, rings=8)
-    return mustache_into(b)
-
-
-def mustache_into(b):
-    for s in (1, -1):
-        b.sphere("Hair", (s * 0.03, -0.006, 0.028), (0.034, 0.016, 0.015), rot=(0, s * 14, 0), seg=10, rings=6)
-    return b.build()
-
-
-def fullbeard():
-    b = new()
-    b.shell("Hair", MC, (0.222, 0.212, 0.222), planes=[((0, 0, -1), 0.08), ((0, -1, 0), -0.45)], seg=28, rings=18)
-    b.sphere("Hair", (0, 0.05, -0.1), (0.13, 0.1, 0.1), seg=14, rings=10)
-    return mustache_into(b)
 
 
 def soulpatch():

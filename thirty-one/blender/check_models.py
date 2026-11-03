@@ -37,7 +37,7 @@ for n in want:
     if n not in roots:
         print('MISSING model', n); ok = False
 for n in [r for r in roots if r.startswith('head_')]:
-    for a in ('Hat', 'Face', 'Mouth'):
+    for a in ('Hat', 'Face', 'Mouth', 'EyeL', 'EyeR', 'Blink'):
         if f'{n}__{a}' not in nodes: print(f'{n}: no {a} anchor'); ok = False
 for n in [r for r in roots if r.startswith('body_') and not r.endswith('_stand')]:
     if f'{n}_stand' not in roots: print(f'{n}: no standing version ({n}_stand, used on the podium)'); ok = False

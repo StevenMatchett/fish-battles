@@ -387,7 +387,7 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- wire
-  /** Table state as seen by `slot` (only your own hand is included). */
+  /** Table state as seen by `slot` (your own hand; everyone's once you're out of the game). */
   stateFor(slot) {
     const me = this.seat(slot);
     const mine = this.turnSlot === slot && slot >= 0;
@@ -411,6 +411,7 @@ export class Game {
       seats: this.seats.map((s) => ({ slot: s.slot, lives: s.lives, inHand: s.inHand, cards: s.hand.length, out: s.out, left: s.left, joining: s.joining })),
       joinLives: this.joinLives(),
       you: me && me.inHand ? { hand: [...me.hand], drawn: mine && this.step === 'discard' ? this.drawnCard : null, took: mine ? this.tookDiscard : null } : null,
+      peek: me?.out && this.phase !== 'over' ? this.seats.filter((s) => s.inHand).map((s) => ({ slot: s.slot, hand: [...s.hand] })) : null,
       result: this.phase === 'showdown' ? this.result : null,
     };
   }

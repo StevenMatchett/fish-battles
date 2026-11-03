@@ -1,6 +1,6 @@
 // The wardrobe: every avatar option, grouped in tabs, with live 3D thumbnails.
 import { h } from './dom.js';
-import { SPECIES, SKIN, CLOTH, HAIR, OUTFITS, HATS, HAIRS, GLASSES, FACIAL, MOUTHS, NECKS, sanitizeAvatar, randomAvatar } from '@shared/avatar.js';
+import { SPECIES, SKIN, EYES, CLOTH, HAIR, OUTFITS, HATS, HAIRS, GLASSES, FACIAL, MOUTHS, NECKS, sanitizeAvatar, randomAvatar } from '@shared/avatar.js';
 import { iconFor } from '../scene/icons.js';
 import { sfx } from '../audio.js';
 
@@ -11,6 +11,7 @@ const TABS = [
     { field: 'species', title: 'Who are you?', opts: SPECIES, icon: 'species' },
     { field: 'skin', title: 'Skin / fur', palette: SKIN },
     { field: 'skin2', title: 'Markings', palette: SKIN, hint: 'muzzle, ears, spots, mane' },
+    { field: 'eye', title: 'Eyes', palette: EYES },
   ] },
   { key: 'outfit', label: '👕 Outfit', sections: [
     { field: 'outfit', title: 'Outfit', opts: OUTFITS, icon: 'outfit' },

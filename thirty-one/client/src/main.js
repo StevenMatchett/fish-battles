@@ -53,9 +53,10 @@ async function boot() {
   // shared models + only the location we'll start in (other rooms load when someone picks them)
   const startLoc = locationOf('lounge'); // everyone starts in the lounge
   await Promise.all([
-    loadModels((p) => { bootMsg.textContent = `Setting up the table… ${Math.round(p * 100)}%`; }, Object.values(LOCATIONS).map((l) => l.file)),
+    loadModels((p) => { bootMsg.textContent = `Setting up the table… ${Math.round(p * 100)}%`; }, [...Object.values(LOCATIONS).map((l) => l.file), 'bodies_stand.glb']),
     loadFile(startLoc.file),
   ]);
+  loadFile('bodies_stand.glb'); // only the podium needs these, so they don't hold up the first screen
   try {
     await document.fonts.load('700 40px "Fredoka"');
   } catch { /* fine */ }
@@ -383,17 +384,20 @@ function onEvent(ev) {
     case 'showdown': {
       const r = ev;
       const iLost = r.losers.includes(state.you);
+      const iPlayed = r.reveal.some((x) => x.slot === state.you); // out or waiting: only watching
       const names = (list) => list.map((s) => (s === state.you ? 'You' : esc(playerName(s)))).join(' & ');
       if (r.reason === '31') {
         sfx('blitz');
         const me31 = r.blitz.includes(state.you);
-        hud.banner(`🎯 31!<small>${me31 ? 'Everyone else loses a life!' : `${names(r.blitz)} — you lose a life`}</small>`, 'blitz', 2.8);
+        hud.banner(`🎯 31!<small>${me31 ? 'Everyone else loses a life!' : `${names(r.blitz)} — ${iPlayed ? 'you lose' : 'everyone else loses'} a life`}</small>`, 'blitz', 2.8);
         hud.feed(`🎯 ${names(r.blitz)} hit 31!`);
       } else {
         const low = r.reveal.find((x) => x.slot === r.losers[0]);
-        setTimeout(() => sfx(iLost ? 'lose' : 'win'), 800);
+        if (iPlayed) setTimeout(() => sfx(iLost ? 'lose' : 'win'), 800);
         const knockerLost = r.knocker >= 0 && r.losers.includes(r.knocker);
-        hud.banner(iLost ? `💔 You lose ${r.lost[state.you] > 1 ? '2 lives' : 'a life'}` + `<small>lowest hand${low ? ` (${fmtScore(low.total)})` : ''}${knockerLost && r.knocker === state.you ? ' — knocker pays double!' : ''}</small>` : `😅 Safe!<small>${names(r.losers)} ${r.losers.length > 1 ? 'lose' : 'loses'} ${knockerLost && r.losers.length === 1 ? '2 lives' : 'a life'}</small>`, iLost ? 'lose' : 'win', 2.4);
+        const verdict = `${names(r.losers)} ${r.losers.length > 1 ? 'lose' : 'loses'} ${knockerLost && r.losers.length === 1 ? '2 lives' : 'a life'}`;
+        if (!iPlayed) hud.banner(`💔 Hand over<small>${verdict}</small>`, '', 2.4);
+        else hud.banner(iLost ? `💔 You lose ${r.lost[state.you] > 1 ? '2 lives' : 'a life'}` + `<small>lowest hand${low ? ` (${fmtScore(low.total)})` : ''}${knockerLost && r.knocker === state.you ? ' — knocker pays double!' : ''}</small>` : `😅 Safe!<small>${verdict}</small>`, iLost ? 'lose' : 'win', 2.4);
         hud.feed(`💔 ${names(r.losers)} had the lowest hand${low ? ` (${fmtScore(low.total)})` : ''}`);
       }
       for (const s of r.eliminated) hud.feed(`💀 ${nameHtml(s)} ${s === state.you ? 'are' : 'is'} out of the game`);
@@ -427,7 +431,7 @@ function updateHint() {
   const t = state.table;
   if (!t || !myTurn()) {
     const seat = t?.seats.find((x) => x.slot === state.you);
-    hud.setHint(seat?.out ? '💀 You\'re out — cheer on the others!' : '');
+    hud.setHint(seat?.out ? '💀 You\'re out — watch every hand, or pass the time with a puzzle' : '');
     return;
   }
   if (t.step === 'discard') hud.setHint(t.you?.took != null ? 'Click a card to throw away (not the one you just took)' : 'Click a card to throw away');
@@ -512,6 +516,7 @@ function wireInput() {
     const k = e.key.toLowerCase();
     if (k === 'escape') {
       if (isHowToOpen()) closeHowTo();
+      else hud.puzzles.close();
       return;
     }
     if (k === 'h') return isHowToOpen() ? closeHowTo() : openHowTo(overlaysEl);

@@ -22,10 +22,10 @@ function init() {
   target.texture.colorSpace = THREE.SRGBColorSpace;
   canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
-  ctx2d = canvas.getContext('2d');
+  ctx2d = canvas.getContext('2d', { willReadFrequently: true }); // software canvases: a burst of GPU ones can hand back stale images
   big = document.createElement('canvas');
   big.width = big.height = RS;
-  bigCtx = big.getContext('2d');
+  bigCtx = big.getContext('2d', { willReadFrequently: true });
   pixels = new Uint8Array(RS * RS * 4);
   scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#fff6e8', '#5a4030', 1.5));
@@ -35,6 +35,8 @@ function init() {
   camera = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
   return true;
 }
+
+let lastUrl = '';
 
 function snapshot() {
   const prev = renderer.getRenderTarget();
@@ -106,8 +108,10 @@ export function iconFor(kind, key, look, colorKey = '') {
   camera.lookAt(c);
   const url = snapshot();
   scene.remove(obj);
-  // A blank render (programs still compiling on the very first frames) is retried next time.
-  if (url.length < 1500) return '';
+  // A blank render (programs still compiling on the very first frames) or a repeat of the last
+  // icon (a stale read) is retried next time.
+  if (url.length < 1500 || url === lastUrl) return '';
+  lastUrl = url;
   cache.set(ck, url);
   return url;
 }

@@ -38,6 +38,8 @@ export const HAIR = [
   '#ffffff', '#f27bb5', '#4f8df0', '#4fc76a', '#9b5de5',
 ];
 
+export const EYES = ['#5b3a1e', '#2a1a10', '#3f6fb5', '#4d8c57', '#7c8a94', '#b08a3c', '#7a4fc7', '#c0392b'];
+
 export const OUTFITS = [
   { key: 'tee', name: 'T-shirt' },
   { key: 'hoodie', name: 'Hoodie' },
@@ -96,6 +98,7 @@ export const AVATAR_FIELDS = {
   species: { opts: SPECIES, models: 'head' },
   skin: { palette: SKIN },
   skin2: { palette: SKIN },
+  eye: { palette: EYES },
   outfit: { opts: OUTFITS, models: 'body' },
   shirt: { palette: CLOTH },
   trim: { palette: CLOTH },
@@ -112,7 +115,7 @@ export const AVATAR_FIELDS = {
 };
 
 export const DEFAULT_AVATAR = {
-  species: 'human', skin: 1, skin2: 0, outfit: 'vest', shirt: 7, trim: 12, pants: 15,
+  species: 'human', skin: 1, skin2: 0, eye: 0, outfit: 'vest', shirt: 7, trim: 12, pants: 15,
   hat: 'visor', hatColor: 4, hair: 'short', hairColor: 1, glasses: 'none', facial: 'none',
   mouth: 'none', neck: 'bowtie', neckColor: 0,
 };
@@ -141,6 +144,7 @@ export function randomAvatar(r = Math.random) {
     species: sp.key,
     skin: furry && r() < 0.7 ? sp.skin : randInt(SKIN.length, r),
     skin2: furry && r() < 0.7 ? sp.skin2 : randInt(SKIN.length, r),
+    eye: randInt(EYES.length, r),
     outfit: OUTFITS[randInt(OUTFITS.length, r)].key,
     shirt: randInt(CLOTH.length, r),
     trim: randInt(CLOTH.length, r),

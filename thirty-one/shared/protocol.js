@@ -34,6 +34,7 @@
 //       joinLives,                                     lives a joiner would get right now
 //       you:{ hand:[cardIds], drawn, took }|null,     only YOUR cards; took = picked up from
 //                                                     the discard pile this turn (can't throw it back)
+//       peek:[{ slot, hand:[cardIds] }]|null,         every hand still in play; only for players who are out
 //       result:{ reason:'knock'|'31', hand, knocker, blitz:[slots],
 //                reveal:[{ slot, cards, total, suit, trips }], losers:[slots],
 //                lost:{ [slot]: livesLost }, eliminated:[slots] }|null }   (showdown only)

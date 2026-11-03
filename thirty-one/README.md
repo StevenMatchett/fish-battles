@@ -47,6 +47,8 @@ Get your hand as close to **31** as you can — and don't be the lowest!
   **everyone else** loses a life.
 - **Out:** you start with 3 lives; lose your last one and you're out. **Last player standing
   wins.**
+- **While you're out:** every hand still in play is face up for you, and 🧩 puzzles (Stack 31,
+  Pairs, Last Call, Chip Merge) pass the time. Anyone waiting to be dealt in gets the puzzles, but not the cards.
 - **Location (voted):** everyone waits in the 🛋️ **Game Night Lounge** (round blue-felt table,
   arcade, bean bags) and votes where to play — 🍸 **The Bar**, 🍝 **Kitchen Table**, 🌭 **Backyard
   BBQ**, 🏴‍☠️ **Pirate Ship**, 🚀 **Space Station**, 🔥 **Cozy Cabin** or 🎰 **High Rollers Casino**.
@@ -92,8 +94,10 @@ npm run models:31  # from the repo root: build_all.sh + check_models.py
 
 | Script | GLB | Contents |
 |---|---|---|
-| `avatar.py` | `heads.glb`, `bodies.glb` | 14 species heads (Hat/Face/Mouth anchors), 9 seated outfits (animated arms) |
-| `accessories.py` | `hats.glb`, `hair.glb`, `extras.glb` | 35 hats, 12 hairdos, glasses, facial hair, mouth items, neckwear |
+| `avatar.py` | `heads.glb`, `bodies.glb`, `bodies_stand.glb` | 14 species heads (Hat/Face/Mouth anchors, aimable eyes, blink lids), 9 outfits seated and standing (animated arms) |
+| `hair.py` | `hair.glb` (via `accessories.py`) | 12 hairdos |
+| `accessories.py` | `hats.glb`, `extras.glb` | 35 hats, glasses, facial hair, mouth items, neckwear |
+| `sculpt.py` | — | the character toolkit: smooth-blended distance fields meshed with surface nets, decimated; normals from the field's gradient, color regions cut into the mesh, ambient occlusion and blush baked to vertex colors |
 | `room.py` | `room.glb`, `props.glb` | the bar, the oval green-felt table, lamps (light anchors), chairs, stools, chips, drinks, podium |
 | `kitchen.py` | `kitchen.glb` | the kitchen location: dinner table, counter, fridge, island, decor, cat, its chairs/stools/drinks |
 | `lounge.py` | `lounge.glb` | the starting lobby: round table, snack bar, couch, bean bags, arcade, location posters |

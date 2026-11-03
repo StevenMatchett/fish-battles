@@ -346,3 +346,87 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 @media (max-width: 900px) {
   .end { align-items: flex-end; justify-content: center; }
   .end-panel { max-height: 50vh; } .hud-lives { top: 60px; } .hl-hearts { font-size: 26px; } }
+
+/* ---------------------------------------------------------------- out of the game: every hand */
+.hud-peek {
+  position: absolute; top: 186px; left: 12px; width: 300px; max-height: calc(100vh - 340px); overflow-y: auto; pointer-events: auto;
+  background: rgba(30, 16, 10, 0.86); border: 2px solid var(--line); border-radius: 14px; padding: 6px 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+.peek-title { font-family: var(--font); font-weight: 600; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--brass); margin: 0 2px 4px; }
+.peek-row { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 8px; font-family: var(--font); font-size: 14px; }
+.peek-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.peek-cards { display: flex; gap: 2px; }
+.peek-cards .card-chip { min-width: 32px; text-align: center; font-size: 13px; }
+.peek-cards .card-chip.off { opacity: 0.5; }
+.peek-total { width: 28px; text-align: right; color: #ffd98a; }
+.peek-row.turn { background: rgba(61, 220, 151, 0.22); }
+.peek-row.low .peek-total { color: #ff8a8a; }
+
+/* ---------------------------------------------------------------- puzzles */
+.puzzles { position: absolute; right: 12px; bottom: 14px; width: 390px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 10px 12px; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
+.pz-head { display: flex; gap: 4px; align-items: center; }
+.pz-tab { flex: 1; font-size: 13px; font-weight: 600; color: var(--cream); padding: 6px 2px; border-radius: 10px; border: 2px solid transparent; background: rgba(0, 0, 0, 0.25); white-space: nowrap; }
+.pz-tab.on { border-color: var(--brass); color: #ffd98a; }
+.pz-close { width: 30px; height: 30px; flex: none; font-size: 14px; border-radius: 10px; border: 0; background: rgba(0, 0, 0, 0.25); color: var(--cream); }
+.pz-rules { font-size: 13px; line-height: 1.3; opacity: 0.85; margin: 0; }
+.pz-stats { display: flex; justify-content: space-between; font-family: var(--font); font-weight: 600; font-size: 15px; }
+.pz-stats b { color: #ffd98a; }
+.pz-done { font-family: var(--font); font-weight: 600; font-size: 17px; text-align: center; color: #9dffbe; }
+.pz-actions { display: flex; justify-content: center; gap: 8px; }
+.pz-actions .btn { font-size: 14px; padding: 6px 14px; }
+.pz-card { display: flex; align-items: center; justify-content: center; background: var(--cream); border-radius: 8px; font-family: var(--font); font-weight: 700; color: #1d1f2a; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4); }
+.pz-card.red { color: var(--red); }
+
+.st-deal { display: flex; align-items: flex-end; justify-content: center; gap: 12px; }
+.st-deal .pz-card { width: 62px; height: 84px; font-size: 24px; }
+.st-deal .pz-card.next { width: 38px; height: 52px; font-size: 15px; opacity: 0.75; }
+.st-stacks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.st-stack { display: flex; flex-direction: column; align-items: center; gap: 2px; height: 180px; padding: 6px 4px; overflow: hidden; color: var(--cream); border-radius: 12px; border: 2px dashed var(--line); background: rgba(0, 0, 0, 0.25); }
+.st-stack:hover:not(:disabled) { border-color: var(--brass); background: rgba(227, 180, 83, 0.15); }
+.st-stack .st-sum { font-size: 24px; font-weight: 700; color: #ffd98a; }
+.st-stack .pz-card { width: 46px; height: 21px; font-size: 13px; border-radius: 5px; flex: none; }
+
+.pr-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pr-card { aspect-ratio: 5 / 6; border: 0; font-size: 24px; padding: 0; }
+.pr-card.down { color: transparent; background: repeating-linear-gradient(45deg, #a3313d, #a3313d 5px, #8a2632 5px, #8a2632 10px); }
+.pr-card.found { opacity: 0.45; }
+
+.lc-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.lc-cell { aspect-ratio: 1; border-radius: 10px; border: 2px solid rgba(0, 0, 0, 0.4); background: #2b1a12; padding: 0; transition: background 0.12s, box-shadow 0.12s; }
+.lc-cell.on { background: #ffcf5c; box-shadow: 0 0 12px rgba(255, 207, 92, 0.75); }
+
+.cm-board { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); aspect-ratio: 1; touch-action: none; cursor: grab; background: var(--felt-dark); border-radius: 12px; }
+.cm-slot { margin: 6%; border-radius: 50%; background: rgba(0, 0, 0, 0.2); }
+.cm-chips { position: absolute; inset: 0; pointer-events: none; }
+.cm-tile { position: absolute; width: 25%; height: 25%; padding: 1.5%; transform: translate(calc(var(--x) * 100%), calc(var(--y) * 100%)); transition: transform 0.11s ease-out; z-index: 1; }
+.cm-tile.gone { z-index: 0; }
+.cm-chip {
+  --chip: #e8e2d4; --chip-ink: #1d1f2a;
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  font-family: var(--font); font-weight: 700; font-size: 25px; color: var(--chip-ink);
+  background: radial-gradient(circle, var(--cream) 0 52%, transparent 53%), repeating-conic-gradient(var(--chip) 0 30deg, #fff 30deg 45deg);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(0, 0, 0, 0.25);
+}
+.cm-chip.long { font-size: 18px; }
+.cm-chip.pop { animation: chipPop 0.16s ease-out; }
+.cm-chip[data-tier="2"] { --chip: #d9a441; }
+.cm-chip[data-tier="3"] { --chip: #d4283b; }
+.cm-chip[data-tier="4"] { --chip: #2e8048; }
+.cm-chip[data-tier="5"] { --chip: #2c6fc4; }
+.cm-chip[data-tier="6"] { --chip: #1d1f2a; }
+.cm-chip[data-tier="7"] { --chip: #7b3fb5; }
+.cm-chip[data-tier="8"] { --chip: #e0702c; }
+.cm-chip[data-tier="9"] { --chip: #d6478f; }
+.cm-chip[data-tier="10"] { --chip: #17a3a3; }
+.cm-chip[data-tier="11"], .cm-chip[data-tier="12"] { --chip: #e3b453; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 0 14px #ffd84a; }
+@keyframes chipPop { 0% { transform: scale(0.6); } 70% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+@media (max-width: 900px) {
+  .pz-tab { font-size: 12px; }
+  .cm-chip { font-size: 20px; }
+  .puzzles { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 72vh; }
+  .hud-peek { width: min(290px, calc(100vw - 24px)); top: 172px; }
+  .st-stack { height: 150px; }
+  /* the sheet fills the phone: it replaces the card list and the hint rather than covering them */
+  .hud:has(.puzzles:not(.hidden)) .hud-peek, .hud:has(.puzzles:not(.hidden)) .look-hint { display: none; }
+}

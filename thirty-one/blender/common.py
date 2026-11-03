@@ -20,7 +20,7 @@ def rgb(h):
     return tuple(_lin(int(h[i:i + 2], 16) / 255.0) for i in (0, 2, 4))
 
 
-def mat(name, hexcol, rough=0.7, metal=0.0, alpha=1.0, emit=None, emit_strength=1.0):
+def mat(name, hexcol, rough=0.7, metal=0.0, alpha=1.0, emit=None, emit_strength=1.0, sheen=0.0, sheen_rough=0.5, coat=0.0, coat_rough=0.1):
     if name in _mats:
         return name
     m = bpy.data.materials.new(name)
@@ -37,6 +37,12 @@ def mat(name, hexcol, rough=0.7, metal=0.0, alpha=1.0, emit=None, emit_strength=
             m.blend_method = 'BLEND'
         except Exception:
             pass
+    if sheen:
+        b.inputs["Sheen Weight"].default_value = sheen
+        b.inputs["Sheen Roughness"].default_value = sheen_rough
+    if coat:
+        b.inputs["Coat Weight"].default_value = coat
+        b.inputs["Coat Roughness"].default_value = coat_rough
     if emit:
         b.inputs["Emission Color"].default_value = (*rgb(emit), 1)
         b.inputs["Emission Strength"].default_value = emit_strength
@@ -371,7 +377,7 @@ def export(name, out=None):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=True, export_yup=True,
                               use_selection=False, export_cameras=False, export_lights=False,
                               export_materials='EXPORT', export_image_format='NONE',
-                              export_animations=False, export_extras=False)
+                              export_animations=False, export_extras=False, export_vertex_color='ACTIVE')
     print(f"[export] {name}: {os.path.getsize(path)} bytes, {total_tris()} tris")
 
 
