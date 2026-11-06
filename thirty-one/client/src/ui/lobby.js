@@ -1,6 +1,6 @@
 // Lobby panel (you're already seated at the table): invite link, who's here, house rules,
-// bots, the wardrobe, and the host's big Deal button.
-import { MAX_PLAYERS, OPTIONS, autoDecks } from '@shared/constants.js';
+// bots, your name and the wardrobe, puzzles while you wait, and the host's big Deal button.
+import { MAX_PLAYERS, OPTIONS, NAME_MAX, autoDecks } from '@shared/constants.js';
 import { h, esc } from './dom.js';
 import { state, isHost } from '../state.js';
 import { LOCATIONS, VOTABLE } from '../locations.js';
@@ -36,6 +36,8 @@ export class LobbyScreen {
     this.hostBox = h('div.host-box', {}, h('div.bot-row', {}, this.addBtn, this.fillBtn), this.dealBtn);
     this.waitBox = h('div.wait-box', {}, '⏳ Waiting for the host to deal…');
     this.note = h('div.lobby-note.hidden');
+    this.nameIn = h('input.input.lobby-name', { type: 'text', maxlength: NAME_MAX, placeholder: 'Your name', autocomplete: 'off', spellcheck: false,
+      title: 'Your name (Enter to save)', onchange: () => this.rename(), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); } });
     this.el = h('div.screen.lobby.hidden', {},
       h('div.panel.lobby-panel', {},
         h('div.lobby-head', {},
@@ -45,7 +47,11 @@ export class LobbyScreen {
             h('button.btn.ghost.small', { onclick: a.onLeave }, 'Leave'))),
         h('div.lobby-sub', {}, this.countEl, h('span.lbl-hint', {}, 'Send the link to friends — up to 12 at the table.')),
         this.list,
-        h('button.btn.ghost.wardrobe-btn', { onclick: a.onWardrobe }, '👗 Change my look'),
+        h('div.lobby-me', {},
+          h('label.lbl', {}, 'Your name'), this.nameIn,
+          h('div.lobby-me-btns', {},
+            h('button.btn.ghost.wardrobe-btn', { onclick: a.onWardrobe }, '👗 Change my look'),
+            h('button.btn.ghost', { onclick: a.onPuzzles, title: 'Play a puzzle while you wait' }, '🧩 Puzzles'))),
         this.note,
         h('div.rules-box', {},
           h('div.lbl', {}, 'Location', this.locLabel),
@@ -57,6 +63,17 @@ export class LobbyScreen {
         h('button.btn.ghost.small', { onclick: a.onHelp }, '❓ How to play'),
       ));
     parent.appendChild(this.el);
+  }
+
+  rename() {
+    const me = state.players.get(state.you);
+    const name = this.nameIn.value.trim().slice(0, NAME_MAX);
+    if (!name || name === me?.name) {
+      this.nameIn.value = me?.name || '';
+      return;
+    }
+    sfx('click');
+    this.a.onRename(name);
   }
 
   voteLoc(key) {
@@ -100,6 +117,8 @@ export class LobbyScreen {
     const humans = players.filter((p) => !p.bot).length;
     this.countEl.textContent = `${players.length}/${MAX_PLAYERS} at the table · ${humans} human${humans === 1 ? '' : 's'}`;
     const host = isHost();
+    const mine = state.players.get(state.you);
+    if (mine && document.activeElement !== this.nameIn) this.nameIn.value = mine.name;
     this.list.innerHTML = '';
     let missing = false;
     for (const p of players) {

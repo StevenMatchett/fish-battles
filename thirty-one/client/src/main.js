@@ -1,7 +1,7 @@
 // Thirty-One client entry: boot, screens, network wiring, input.
 import { cardLabel, cardSuit, isRed, fmtScore } from '@shared/cards.js';
 import { sanitizeAvatar } from '@shared/avatar.js';
-import { state, on, prefs, isHost, myTurn, playerName, seatOrder, graceLeft } from './state.js';
+import { state, on, prefs, isHost, myTurn, playerName, seatOrder, graceLeft, canPause, turnElapsed } from './state.js';
 import { createConnection, send, getConnection } from './net.js';
 import { loadModels, loadFile } from './models.js';
 import { LOCATIONS, locationOf } from './locations.js';
@@ -17,7 +17,7 @@ import { EndScreen } from './ui/end.js';
 import { Wardrobe } from './ui/wardrobe.js';
 import { openHowTo, closeHowTo, isHowToOpen } from './ui/howto.js';
 import { sfx, toggleMute, audioCtx, musicOut } from './audio.js';
-import { startMusic, setMusicLocation } from './music.js';
+import { startMusic, setMusicLocation, setMusicIntense } from './music.js';
 import { SoundControl } from './ui/sound.js';
 import { h, esc } from './ui/dom.js';
 
@@ -87,6 +87,11 @@ async function boot() {
     onSetOptions: (o) => send({ t: 'set_options', ...o }),
     onVoteLocation: (location) => send({ t: 'vote_location', location }),
     onWardrobe: () => openWardrobe(true),
+    onPuzzles: () => hud.puzzles.toggle(),
+    onRename: (name) => {
+      prefs.set('name', name);
+      send({ t: 'set_look', name });
+    },
     onHelp: () => openHowTo(overlaysEl),
     toast: (m) => toast(esc(m)),
   });
@@ -96,6 +101,7 @@ async function boot() {
     onEmote: (i) => emote(i),
     onHelp: () => openHowTo(overlaysEl),
     onLeave: () => { if (confirm('Leave the table?')) leaveRoom(); },
+    onPause: (on) => send({ t: 'pause', on }),
   });
   endScreen = new EndScreen(screensEl, { onAgain: () => send({ t: 'restart' }), onLeave: leaveRoom });
   wardrobe = new Wardrobe({ onChange: (look) => {
@@ -162,6 +168,8 @@ function leaveRoom() {
   state.table = null;
   state.gameover = null;
   state.phase = 'lobby';
+  state.paused = false;
+  setMusicIntense(false);
   table.sync(null);
   table.setPlayers(new Map(), [], -1);
   labels.clear();
@@ -181,6 +189,12 @@ function showReconnect(v, msg) {
 // ------------------------------------------------------------------ screens
 function setScreen(s) {
   state.screen = s;
+  // one puzzle panel (games in progress carry over): it sits in the lobby or the HUD
+  const pzHome = s === 'lobby' ? lobbyScreen.el : hud.el;
+  if (hud.puzzles.el.parentNode !== pzHome) {
+    hud.puzzles.close();
+    pzHome.appendChild(hud.puzzles.el);
+  }
   joinScreen.show(s === 'join');
   lobbyScreen.show(s === 'lobby' && !wardrobeOpen);
   hud.show(s === 'game');
@@ -259,6 +273,7 @@ function wireNet() {
         state.options = m.options;
         state.locVotes = m.locVotes || {};
         state.phase = m.phase;
+        state.paused = !!m.paused;
         state.players = new Map(m.players.map((p) => [p.slot, p]));
         state.lobbyAt = performance.now();
         if (state.screen !== 'join' || state.room) {
@@ -282,11 +297,13 @@ function wireNet() {
         if (m.phase === 'lobby') {
           state.table = null;
           state.gameover = null;
+          setMusicIntense(false);
           if (prevPhase !== 'lobby') table.sync(null);
         }
         if (m.options?.location && m.options.location !== locKey) switchLocation(m.options.location);
         relayout();
         lobbyScreen.render();
+        hud.renderPause();
         if (state.room) setScreen(screenForPhase());
         break;
       }
@@ -296,6 +313,7 @@ function wireNet() {
         state.tableAt = performance.now();
         if (!prev || prev.seats.length !== m.seats.length || prev.seats.some((s, i) => s.slot !== m.seats[i].slot)) relayout();
         table.sync(m);
+        setMusicIntense(m.phase === 'turn' && m.knocker >= 0); // last draws: the band gets tense
         const mine = myTurn();
         if (mine && !lastTurnMine) {
           sfx('turn');
@@ -364,6 +382,7 @@ function onEvent(ev) {
       break;
     case 'knock':
       sfx('knock');
+      setMusicIntense(true);
       hud.feed(`👊 ${nameHtml(ev.slot)} knocked!`);
       hud.banner(`👊 ${ev.slot === state.you ? 'You knocked!' : esc(playerName(ev.slot)) + ' knocked!'}<small>${ev.slot === state.you ? 'everyone else gets one last draw' : 'one last draw each'}</small>`, 'knock', 2.2);
       break;
@@ -408,6 +427,7 @@ function onEvent(ev) {
 
 function act(msg) {
   if (!myTurn()) return;
+  if (state.paused) return toast('The game is paused — resume to play.');
   sfx('click');
   send(msg);
 }
@@ -525,6 +545,7 @@ function wireInput() {
       return;
     }
     if (!state.room) return;
+    if (k === 'p' && state.screen === 'game' && canPause()) return hud.a.onPause(!state.paused);
     const ei = EMOTE_KEYS.indexOf(k);
     if (ei >= 0) return emote(ei);
     if (state.screen !== 'game' || !myTurn()) return;
@@ -578,7 +599,7 @@ function updateTags() {
     else if (turn) status = '🤔 thinking…';
     else if (inGame && t.knocker === slot) status = '👊 knocked';
     let frac = null;
-    if (turn) frac = Math.max(0, t.turnLeft - (performance.now() - state.tableAt) / 1000) / (t.turnMax || 1);
+    if (turn) frac = Math.max(0, t.turnLeft - turnElapsed()) / (t.turnMax || 1);
     labels.tag(slot, sv.avatar.headTop(), {
       maxLives: t?.lives ?? state.options?.lives,
       name: p.name, lives: s ? (s.out || s.joining ? null : s.lives) : state.phase === 'lobby' ? state.options?.lives : null, status, me: slot === state.you, turn, frac,

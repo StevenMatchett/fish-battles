@@ -22,6 +22,7 @@ export function emit(evt, data) {
 export const state = {
   screen: 'boot', // boot | join | lobby | game
   phase: 'lobby', // server room phase: lobby | playing | gameover
+  paused: false, // the lone human at a table of bots stopped the clock
   you: -1,
   room: '',
   hostSlot: -1,
@@ -46,6 +47,10 @@ export function graceLeft(slot) {
 export const isHost = () => state.you >= 0 && state.you === state.hostSlot;
 export const me = () => state.players.get(state.you) || null;
 export const playerName = (slot) => state.players.get(slot)?.name ?? 'Someone';
+/** You're the only human here (everyone else is a bot) and a game is on: you may pause it. */
+export const canPause = () => state.phase === 'playing' && [...state.players.values()].filter((p) => !p.bot).length === 1;
+/** Seconds the turn clock has run since the last table update (stopped while paused). */
+export const turnElapsed = () => (state.paused ? 0 : (performance.now() - state.tableAt) / 1000);
 export const myTurn = () => !!state.table && state.table.phase === 'turn' && state.table.turn === state.you;
 
 /** Slots sitting at the table, in seat order. */

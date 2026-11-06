@@ -49,6 +49,7 @@ export class Room {
     this.clockMs = 0;
     this.gameoverMsg = null;
     this.lastResult = null;
+    this.paused = false; // the lone human at a table of bots can stop the clock
     this.emptySince = Date.now();
   }
 
@@ -57,6 +58,10 @@ export class Room {
     let n = 0;
     for (const p of this.players) if (p && !p.bot && p.connected) n++;
     return n;
+  }
+  /** Exactly one human at the table, the rest bots: they're allowed to pause. */
+  get soloWithBots() {
+    return this.players.filter((p) => p && !p.bot).length === 1;
   }
   get playerCount() {
     return this.players.filter(Boolean).length;
@@ -84,7 +89,7 @@ export class Room {
   }
   lobbyMsg() {
     return {
-      t: 'lobby', room: this.code, hostSlot: this.hostSlot, phase: this.phase, options: this.options,
+      t: 'lobby', room: this.code, hostSlot: this.hostSlot, phase: this.phase, options: this.options, paused: this.paused,
       locVotes: Object.fromEntries(this.locVotes),
       players: this.players.filter(Boolean).map((p) => ({
         slot: p.slot, name: p.name, avatar: p.avatar, connected: p.connected, bot: p.bot,
@@ -109,6 +114,7 @@ export class Room {
   setPhase(phase) {
     if (this.phase === phase) return;
     this.phase = phase;
+    this.paused = false;
     this.sendLobby();
   }
   _updateHost() {
@@ -147,6 +153,7 @@ export class Room {
   }
 
   _afterJoin(p, reconnect) {
+    if (this.paused && !this.soloWithBots) this.paused = false; // someone else sat down: play on
     this._updateHost();
     console.log(`[room ${this.code}] ${reconnect ? 'reconnect' : 'join'} slot=${p.slot} "${p.name}" (${this.humansConnected} humans connected)`);
     this.send(p, { t: 'welcome', you: p.slot, token: p.token, room: this.code });
@@ -287,10 +294,22 @@ export class Room {
         if (b && b.bot) this._removePlayer(b, 'removed (bot)');
         break;
       }
+      case 'pause': {
+        if (this.phase !== 'playing' || !this.game) return;
+        const on = !!msg.on;
+        if (on && !this.soloWithBots) return this.toast(p, 'You can only pause when everyone else is a bot.');
+        if (on === this.paused) return;
+        this.paused = on;
+        console.log(`[room ${this.code}] ${on ? 'paused' : 'resumed'}`);
+        this.sendTables(); // fresh turn clocks
+        this.sendLobby();
+        break;
+      }
       case 'draw':
       case 'discard':
       case 'knock': {
         if (!this.game || this.phase !== 'playing') return;
+        if (this.paused) return this.toast(p, 'The game is paused.');
         const a = msg.t === 'draw' ? { type: 'draw', from: msg.from } : msg.t === 'discard' ? { type: 'discard', hi: msg.hi } : { type: 'knock' };
         const err = this.game.act(p.slot, a);
         if (err) {
@@ -392,6 +411,7 @@ export class Room {
     if (!this.headless && this.humansConnected === 0) return; // nobody watching: freeze
     this.clockMs += dt * 1000;
     if (!this.game || this.phase !== 'playing') return;
+    if (this.paused) return; // the turn clock and the bots wait
     this.game.tick(dt);
     if (this.game && (this.dirty || this.tickNo % SYNC_EVERY === 0)) this.sendTables();
   }

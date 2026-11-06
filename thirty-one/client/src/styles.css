@@ -138,6 +138,11 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 .pl-tag.host { background: rgba(227, 180, 83, 0.35); }
 .pl-x { border: 0; background: transparent; color: var(--cream); font-size: 16px; opacity: 0.7; }
 .wardrobe-btn { align-self: flex-start; }
+.lobby-me { display: flex; flex-direction: column; gap: 6px; }
+.lobby-me .lbl { margin: 0; }
+.lobby-me .input { font-size: 17px; padding: 5px 12px; }
+.lobby-me-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.lobby > .puzzles { right: auto; left: 12px; top: 16px; bottom: auto; }
 .rules-box .lbl { margin-top: 4px; }
 .seg { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .seg-btn { font-weight: 600; font-size: 14px; color: var(--cream); background: rgba(255, 230, 190, 0.1); border: 2px solid transparent; border-radius: 10px; padding: 4px 9px; }
@@ -253,6 +258,10 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 .look-hint { position: absolute; left: 12px; bottom: 120px; font-family: var(--font); font-weight: 600; font-size: 14px; background: rgba(30, 16, 10, 0.7); padding: 3px 12px; border-radius: 999px; opacity: 0.85; transition: opacity 1s; }
 .look-hint.gone { opacity: 0; }
 .hud-spect { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); font-family: var(--font); font-weight: 600; background: rgba(30, 16, 10, 0.85); border: 2px solid var(--line); padding: 6px 16px; border-radius: 999px; }
+.paused-veil { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 5, 2, 0.55); pointer-events: auto; }
+.paused-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 32px; text-align: center; }
+.paused-title { font-family: var(--font); font-weight: 700; font-size: 40px; color: var(--brass); }
+.paused-sub { font-weight: 600; opacity: 0.85; }
 .banner {
   position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%); font-family: var(--font); font-weight: 700; font-size: 54px;
   color: #fff; text-align: center; text-shadow: 0 4px 0 rgba(0,0,0,0.45), 0 0 30px rgba(0,0,0,0.5); pointer-events: none; white-space: nowrap;
@@ -424,7 +433,7 @@ select.bot-sel { font-family: var(--font); font-size: 16px; font-weight: 600; pa
 @media (max-width: 900px) {
   .pz-tab { font-size: 12px; }
   .cm-chip { font-size: 20px; }
-  .puzzles { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 72vh; }
+  .puzzles, .lobby > .puzzles { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 72vh; }
   .hud-peek { width: min(290px, calc(100vw - 24px)); top: 172px; }
   .st-stack { height: 150px; }
   /* the sheet fills the phone: it replaces the card list and the hint rather than covering them */

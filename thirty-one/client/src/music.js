@@ -42,6 +42,9 @@ export const SONGS = [
   { loc: 'casino', name: 'High Roller', bpm: 88, chords: [ch('C', 'm9'), ch('F', 'dom13'), ch('Bb', 'maj9'), ch('G', 'dom7b9')] },
   { loc: 'casino', name: 'Velvet Rope', bpm: 76, chords: [ch('Eb', 'maj9'), ch('C', 'm9'), ch('F', 'm9'), ch('Bb', 'dom13')] },
 ];
+// Someone knocked: everyone's on their last draw, so the band kicks into a tense, driving
+// minor groove (straight 16ths, four-on-the-floor, pulsing bass) until the showdown.
+const KNOCK_SONG = { name: 'Last Draw!', bpm: 138, chords: [ch('D', 'm9'), ch('Bb', 'maj9'), ch('G', 'm9'), ch('A', 'dom7b9')] };
 const BARS_PER_SONG = 48; // then drift to the next tune
 const LOOKAHEAD = 0.6;
 
@@ -57,6 +60,11 @@ let timer = null;
 let playing = false;
 let noiseBuf = null;
 let tremolo = null;
+let lfoDepth = null;
+let secDry = null; // current section's dry + reverb-send inputs (see newSection)
+let secWet = null;
+let intense = false;
+let intenseBar = 0;
 
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -90,27 +98,47 @@ function setup() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  // shared tremolo for the electric piano
-  tremolo = ctx.createGain();
-  tremolo.gain.value = 0.85;
+  // tremolo LFO for the electric piano (each section gets its own tremolo gain)
   const lfo = ctx.createOscillator();
   lfo.frequency.value = 4.2;
-  const depth = ctx.createGain();
-  depth.gain.value = 0.15;
-  lfo.connect(depth).connect(tremolo.gain);
+  lfoDepth = ctx.createGain();
+  lfoDepth.gain.value = 0.15;
+  lfo.connect(lfoDepth);
   lfo.start();
-  tremolo.connect(out);
-  tremolo.connect(verb);
+  newSection();
   crackle();
   return true;
 }
 
+/**
+ * Notes are queued well ahead (a whole bar), so to change the mood at once every note goes
+ * through the current section's gains: switching fades the old section out and starts a new one.
+ */
+function newSection() {
+  const t = ctx.currentTime;
+  for (const g of [secDry, secWet]) {
+    if (!g) continue;
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(0, t + 0.15);
+    setTimeout(() => g.disconnect(), 4000);
+  }
+  secDry = ctx.createGain();
+  secDry.connect(out);
+  secWet = ctx.createGain();
+  secWet.connect(verb);
+  tremolo = ctx.createGain();
+  tremolo.gain.value = 0.85;
+  lfoDepth.connect(tremolo.gain);
+  tremolo.connect(secDry);
+  tremolo.connect(secWet);
+}
+
 function send(node, wet = 0.5) {
-  node.connect(out);
+  node.connect(secDry);
   if (wet > 0) {
     const w = ctx.createGain();
     w.gain.value = wet;
-    node.connect(w).connect(verb);
+    node.connect(w).connect(secWet);
   }
 }
 
@@ -213,6 +241,82 @@ function kick(t) {
   o.stop(t + 0.3);
 }
 
+/** Gritty synth bass for the knock groove (sawtooth through a plucky lowpass). */
+function synthBass(midi, t, dur) {
+  const o = ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.value = mtof(midi);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.Q.value = 6;
+  lp.frequency.setValueAtTime(1400, t);
+  lp.frequency.exponentialRampToValueAtTime(220, t + dur * 0.8);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.13, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(lp).connect(g);
+  send(g, 0.05);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+/** Short, bright staccato pluck for the ticking ostinato. */
+function pluck(midi, t, vel = 1) {
+  const o = ctx.createOscillator();
+  o.type = 'square';
+  o.frequency.value = mtof(midi);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(3200, t);
+  lp.frequency.exponentialRampToValueAtTime(600, t + 0.12);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.03 * vel, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  o.connect(lp).connect(g);
+  send(g, 0.25);
+  o.start(t);
+  o.stop(t + 0.18);
+}
+
+function punchKick(t) {
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.2, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  o.connect(g);
+  send(g, 0.03);
+  o.start(t);
+  o.stop(t + 0.35);
+}
+
+const snare = (t, v = 1) => noiseHit(t, { dur: 0.16, vol: 0.09 * v, freq: 1900, q: 0.7, wet: 0.35, attack: 0.002 });
+const hat = (t, v = 1) => noiseHit(t, { dur: 0.05, vol: 0.022 * v, freq: 9000, type: 'highpass', q: 0.5, wet: 0.1, attack: 0.001 });
+
+/** A rising noise sweep into the next phrase. */
+function riser(t, dur) {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = 3;
+  f.frequency.setValueAtTime(400, t);
+  f.frequency.exponentialRampToValueAtTime(6000, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.05, t + dur * 0.95);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.02);
+  src.connect(f).connect(g);
+  send(g, 0.3);
+  src.start(t);
+  src.stop(t + dur + 0.05);
+}
+
 /** Vinyl crackle: sparse clicks, forever (quietly). */
 function crackle() {
   const tick = () => {
@@ -271,8 +375,40 @@ function scheduleBar(song, bar, t0, spb) {
   }
 }
 
+function scheduleIntenseBar(song, bar, t0, spb) {
+  const c = song.chords[bar % song.chords.length];
+  const s16 = spb / 4;
+  // four on the floor, a hard backbeat, driving 16th hats with accents on the beat
+  for (let b = 0; b < 4; b++) punchKick(t0 + b * spb);
+  if (bar % 2 === 1) punchKick(t0 + 3.5 * spb);
+  snare(t0 + spb);
+  snare(t0 + spb * 3);
+  for (let i = 0; i < 16; i++) hat(t0 + i * s16, i % 4 === 0 ? 1 : i % 2 ? 0.5 : 0.75);
+  // pulsing 8th-note bass: root, with an octave jump on the offbeats
+  for (let i = 0; i < 8; i++) synthBass(c.root + (i % 2 ? 12 : 0), t0 + i * spb * 0.5, spb * 0.45);
+  // a tense chord stab on 1 and the "and" of 2
+  const v = voicing(c);
+  for (const b of [0, 1.5]) v.forEach((m, i) => epiano(m, t0 + b * spb + i * 0.004, spb * 0.35, 0.9));
+  // ticking arpeggio over the top, like a clock running out
+  const arp = [c.root + 36, c.root + 36 + c.q.v[0], c.root + 36 + c.q.v[1], c.root + 36 + c.q.v[2]];
+  for (let i = 0; i < 16; i++) pluck(arp[i % 4] + (i >= 8 && bar % 4 === 3 ? 12 : 0), t0 + i * s16, i % 4 === 0 ? 1 : 0.6);
+  // every fourth bar: snare roll and a riser into the next phrase
+  if (bar % 4 === 3) {
+    for (let i = 12; i < 16; i++) snare(t0 + i * s16, 0.5 + (i - 12) * 0.15);
+    riser(t0 + spb * 2, spb * 2);
+  }
+}
+
 function pump() {
   if (!playing || !ctx) return;
+  if (intense) {
+    const spb = 60 / KNOCK_SONG.bpm;
+    while (nextTime < ctx.currentTime + LOOKAHEAD) {
+      scheduleIntenseBar(KNOCK_SONG, intenseBar++, nextTime, spb);
+      nextTime += spb * 4;
+    }
+    return;
+  }
   const song = SONGS[songIdx];
   const spb = 60 / song.bpm;
   while (nextTime < ctx.currentTime + LOOKAHEAD) {
@@ -297,7 +433,7 @@ export function startMusic() {
     clearInterval(timer);
     timer = setInterval(pump, 120);
     pump();
-    emit('music:song', SONGS[songIdx]);
+    emit('music:song', currentSong());
   });
 }
 
@@ -308,6 +444,7 @@ export function stopMusic() {
 
 /** Skip to the next tune (a short gap, like a jukebox flipping records). */
 export function nextSong(auto = false) {
+  if (intense && !auto) return; // the knock groove plays until the showdown
   const list = playlist();
   songIdx = list[(list.indexOf(songIdx) + 1) % list.length];
   beat = 0;
@@ -315,7 +452,21 @@ export function nextSong(auto = false) {
   emit('music:song', SONGS[songIdx]);
 }
 
-export const currentSong = () => SONGS[songIdx];
+export const currentSong = () => (intense ? KNOCK_SONG : SONGS[songIdx]);
+
+/** Knock mode on/off: the tense groove starts almost at once and the playlist resumes after. */
+export function setMusicIntense(on) {
+  on = !!on;
+  if (on === intense) return;
+  intense = on;
+  intenseBar = 0;
+  if (!on) beat = 0;
+  if (ctx && out) {
+    newSection();
+    nextTime = ctx.currentTime + (on ? 0.12 : 0.9);
+  }
+  emit('music:song', currentSong());
+}
 
 /** Switch to a location's playlist (a random tune from it, after a short pause). */
 export function setMusicLocation(loc) {

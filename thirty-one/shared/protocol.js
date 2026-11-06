@@ -17,12 +17,14 @@
 //   { t:'draw', from:'stock'|'discard' }                  your turn, before drawing
 //   { t:'discard', hi:number }                            your turn, after drawing (0..3)
 //   { t:'knock' }                                         your turn, instead of drawing
+//   { t:'pause', on:boolean }                             playing, only when you're the one human
+//        (the rest bots); the turn clock and bots stop. Another human sitting down resumes it.
 //   { t:'emote', id:number } / { t:'leave' } / { t:'ping', ts }
 //
 // Server -> Client
 //   { t:'welcome', you, token, room }
 //   { t:'error', message } / { t:'toast', message }
-//   { t:'lobby', room, hostSlot, phase:'lobby'|'playing'|'gameover', options, locVotes:{ [slot]: location },
+//   { t:'lobby', room, hostSlot, phase:'lobby'|'playing'|'gameover', options, paused, locVotes:{ [slot]: location },
 //       players:[{ slot, name, avatar, connected, bot, seated }] }
 //       seated: at the table (late joiners are seated at once and dealt in next hand).
 //       graceLeft: seconds a disconnected human has left to reconnect (then they're removed;
