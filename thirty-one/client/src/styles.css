@@ -25,6 +25,12 @@ a { color: var(--brass); }
 
 #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; touch-action: none; }
 #labels, #hud { position: fixed; inset: 0; pointer-events: none; }
+/* someone knocked: a red vignette that throbs in time with the knock music (160 bpm, every 2 beats) */
+#knock-veil { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.6s;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(200, 0, 0, 0.35) 75%, rgba(150, 0, 0, 0.8) 100%); }
+#knock-veil.on { opacity: 1; animation: knockPulse 0.75s ease-out infinite; }
+@keyframes knockPulse { 0% { opacity: 1; } 18% { opacity: 0.95; } 100% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { #knock-veil.on { animation: none; opacity: 0.8; } }
 #screens { position: fixed; inset: 0; pointer-events: none; }
 #screens > .screen { pointer-events: none; }
 #screens > .screen > * { pointer-events: auto; }

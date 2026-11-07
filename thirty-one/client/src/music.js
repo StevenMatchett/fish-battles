@@ -43,8 +43,10 @@ export const SONGS = [
   { loc: 'casino', name: 'Velvet Rope', bpm: 76, chords: [ch('Eb', 'maj9'), ch('C', 'm9'), ch('F', 'm9'), ch('Bb', 'dom13')] },
 ];
 // Someone knocked: everyone's on their last draw, so the band kicks into a tense, driving
-// minor groove (straight 16ths, four-on-the-floor, pulsing bass) until the showdown.
-const KNOCK_SONG = { name: 'Last Draw!', bpm: 138, chords: [ch('D', 'm9'), ch('Bb', 'maj9'), ch('G', 'm9'), ch('A', 'dom7b9')] };
+// minor groove (straight 16ths, four-on-the-floor, distorted 16th-note bass, brass stabs) that
+// climbs a semitone every eight bars until the showdown. The ♭II (Eb over D) is the dread.
+const KNOCK_SONG = { name: 'Last Draw!', bpm: 160, chords: [ch('D', 'm9'), ch('Eb', 'maj9'), ch('Bb', 'maj9'), ch('A', 'dom7b9')] };
+const KNOCK_GAIN = 1.3; // the knock groove plays louder than the lounge tunes
 const BARS_PER_SONG = 48; // then drift to the next tune
 const LOOKAHEAD = 0.6;
 
@@ -123,6 +125,7 @@ function newSection() {
     setTimeout(() => g.disconnect(), 4000);
   }
   secDry = ctx.createGain();
+  secDry.gain.value = intense ? KNOCK_GAIN : 1;
   secDry.connect(out);
   secWet = ctx.createGain();
   secWet.connect(verb);
@@ -241,24 +244,117 @@ function kick(t) {
   o.stop(t + 0.3);
 }
 
-/** Gritty synth bass for the knock groove (sawtooth through a plucky lowpass). */
-function synthBass(midi, t, dur) {
-  const o = ctx.createOscillator();
-  o.type = 'sawtooth';
-  o.frequency.value = mtof(midi);
+let driveCurve = null;
+/** Soft-clipping curve for the knock groove's grit. */
+function drive() {
+  if (!driveCurve) {
+    driveCurve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) {
+      const x = (i / 1023) * 2 - 1;
+      driveCurve[i] = Math.tanh(x * 4);
+    }
+  }
+  const ws = ctx.createWaveShaper();
+  ws.curve = driveCurve;
+  ws.oversample = '2x';
+  return ws;
+}
+
+/** Distorted synth bass for the knock groove (detuned saws + a sine sub, overdriven). */
+function synthBass(midi, t, dur, vel = 1) {
+  const f = mtof(midi);
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
-  lp.Q.value = 6;
-  lp.frequency.setValueAtTime(1400, t);
-  lp.frequency.exponentialRampToValueAtTime(220, t + dur * 0.8);
+  lp.Q.value = 8;
+  lp.frequency.setValueAtTime(2200 * vel, t);
+  lp.frequency.exponentialRampToValueAtTime(260, t + dur * 0.8);
+  const pre = ctx.createGain();
+  pre.gain.value = 0.5;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.13, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.12 * vel, t + 0.004);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(lp).connect(g);
-  send(g, 0.05);
+  const oscs = [-9, 9].map((cents) => {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = f;
+    o.detune.value = cents;
+    o.connect(pre);
+    return o;
+  });
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.value = f / 2;
+  const sg = ctx.createGain();
+  sg.gain.value = 0.6;
+  sub.connect(sg).connect(g);
+  pre.connect(drive()).connect(lp).connect(g);
+  send(g, 0.04);
+  for (const o of [...oscs, sub]) {
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+}
+
+/** Brassy stab: a stack of detuned saws, quick filter blat, a little drive. */
+function brass(midis, t, dur, vel = 1) {
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.Q.value = 2;
+  lp.frequency.setValueAtTime(600, t);
+  lp.frequency.exponentialRampToValueAtTime(4200, t + 0.04);
+  lp.frequency.exponentialRampToValueAtTime(1100, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.05 * vel, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.02 * vel, t + dur * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
+  const pre = ctx.createGain();
+  pre.gain.value = 0.35;
+  pre.connect(drive()).connect(lp).connect(g);
+  send(g, 0.35);
+  for (const m of midis) {
+    for (const cents of [-12, 12]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = mtof(m);
+      o.detune.value = cents;
+      o.connect(pre);
+      o.start(t);
+      o.stop(t + dur + 0.12);
+    }
+  }
+}
+
+function tom(t, midi, v = 1) {
+  const o = ctx.createOscillator();
+  const f = mtof(midi);
+  o.frequency.setValueAtTime(f * 1.6, t);
+  o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.16 * v, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+  o.connect(g);
+  send(g, 0.3);
   o.start(t);
-  o.stop(t + dur + 0.05);
+  o.stop(t + 0.4);
+}
+
+/** Cinematic hit at the top of a phrase: a sub drop plus a long crash. */
+function impact(t) {
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(110, t);
+  o.frequency.exponentialRampToValueAtTime(30, t + 1.2);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.28, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+  o.connect(g);
+  send(g, 0.2);
+  o.start(t);
+  o.stop(t + 1.5);
+  noiseHit(t, { dur: 1.6, vol: 0.05, freq: 6000, type: 'highpass', q: 0.3, wet: 0.6, attack: 0.002 });
 }
 
 /** Short, bright staccato pluck for the ticking ostinato. */
@@ -294,7 +390,10 @@ function punchKick(t) {
   o.stop(t + 0.35);
 }
 
-const snare = (t, v = 1) => noiseHit(t, { dur: 0.16, vol: 0.09 * v, freq: 1900, q: 0.7, wet: 0.35, attack: 0.002 });
+const snare = (t, v = 1) => {
+  noiseHit(t, { dur: 0.18, vol: 0.12 * v, freq: 1900, q: 0.6, wet: 0.4, attack: 0.002 });
+  tom(t, 50, 0.35 * v); // body
+};
 const hat = (t, v = 1) => noiseHit(t, { dur: 0.05, vol: 0.022 * v, freq: 9000, type: 'highpass', q: 0.5, wet: 0.1, attack: 0.001 });
 
 /** A rising noise sweep into the next phrase. */
@@ -376,26 +475,38 @@ function scheduleBar(song, bar, t0, spb) {
 }
 
 function scheduleIntenseBar(song, bar, t0, spb) {
-  const c = song.chords[bar % song.chords.length];
+  const up = Math.floor(bar / 8) % 4; // climb a semitone every 8 bars (then start over)
+  const base = song.chords[bar % song.chords.length];
+  const c = { ...base, root: base.root + up };
   const s16 = spb / 4;
-  // four on the floor, a hard backbeat, driving 16th hats with accents on the beat
+  const phraseEnd = bar % 4 === 3;
+  if (bar % 4 === 0) impact(t0);
+  // four on the floor (doubled into the next beat now and then), hard backbeat, 16th hats
   for (let b = 0; b < 4; b++) punchKick(t0 + b * spb);
+  punchKick(t0 + 2.75 * spb);
   if (bar % 2 === 1) punchKick(t0 + 3.5 * spb);
   snare(t0 + spb);
-  snare(t0 + spb * 3);
-  for (let i = 0; i < 16; i++) hat(t0 + i * s16, i % 4 === 0 ? 1 : i % 2 ? 0.5 : 0.75);
-  // pulsing 8th-note bass: root, with an octave jump on the offbeats
-  for (let i = 0; i < 8; i++) synthBass(c.root + (i % 2 ? 12 : 0), t0 + i * spb * 0.5, spb * 0.45);
-  // a tense chord stab on 1 and the "and" of 2
+  if (!phraseEnd) snare(t0 + spb * 3);
+  for (let i = 0; i < 16; i++) hat(t0 + i * s16, i % 4 === 2 ? 1.3 : i % 2 ? 0.55 : 0.8);
+  // relentless 16th-note distorted bass: root, octave jumps on the accents
+  for (let i = 0; i < 16; i++) {
+    const accent = [0, 3, 6, 10, 12].includes(i);
+    synthBass(c.root + (i === 6 || i === 14 ? 12 : 0), t0 + i * s16, s16 * 0.9, accent ? 1 : 0.65);
+  }
+  // brass stabs: on 1, the "a" of 2 and the "and" of 3, with the root doubled up top
   const v = voicing(c);
-  for (const b of [0, 1.5]) v.forEach((m, i) => epiano(m, t0 + b * spb + i * 0.004, spb * 0.35, 0.9));
-  // ticking arpeggio over the top, like a clock running out
+  const stack = [...v, c.root + 36];
+  brass(stack, t0, spb * 0.5, 1);
+  brass(stack, t0 + spb * 1.75, spb * 0.3, 0.8);
+  brass(stack, t0 + spb * 2.5, spb * 0.6, 0.9);
+  // ticking arpeggio over the top, like a clock running out (an octave up for the last half bar)
   const arp = [c.root + 36, c.root + 36 + c.q.v[0], c.root + 36 + c.q.v[1], c.root + 36 + c.q.v[2]];
-  for (let i = 0; i < 16; i++) pluck(arp[i % 4] + (i >= 8 && bar % 4 === 3 ? 12 : 0), t0 + i * s16, i % 4 === 0 ? 1 : 0.6);
-  // every fourth bar: snare roll and a riser into the next phrase
-  if (bar % 4 === 3) {
-    for (let i = 12; i < 16; i++) snare(t0 + i * s16, 0.5 + (i - 12) * 0.15);
-    riser(t0 + spb * 2, spb * 2);
+  for (let i = 0; i < 16; i++) pluck(arp[i % 4] + (i >= 8 && phraseEnd ? 12 : 0), t0 + i * s16, i % 4 === 0 ? 1.2 : 0.7);
+  // end of every phrase: a tom run down into a snare roll, with a riser under it
+  if (phraseEnd) {
+    [62, 59, 55, 52, 48, 45].forEach((m, k) => tom(t0 + spb * 2 + k * s16, m, 0.9));
+    for (let i = 14; i < 16; i++) snare(t0 + i * s16, 0.7 + (i - 14) * 0.3);
+    riser(t0 + spb, spb * 3);
   }
 }
 

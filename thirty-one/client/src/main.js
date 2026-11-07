@@ -169,7 +169,7 @@ function leaveRoom() {
   state.gameover = null;
   state.phase = 'lobby';
   state.paused = false;
-  setMusicIntense(false);
+  setKnockMode(false);
   table.sync(null);
   table.setPlayers(new Map(), [], -1);
   labels.clear();
@@ -297,7 +297,7 @@ function wireNet() {
         if (m.phase === 'lobby') {
           state.table = null;
           state.gameover = null;
-          setMusicIntense(false);
+          setKnockMode(false);
           if (prevPhase !== 'lobby') table.sync(null);
         }
         if (m.options?.location && m.options.location !== locKey) switchLocation(m.options.location);
@@ -313,7 +313,7 @@ function wireNet() {
         state.tableAt = performance.now();
         if (!prev || prev.seats.length !== m.seats.length || prev.seats.some((s, i) => s.slot !== m.seats[i].slot)) relayout();
         table.sync(m);
-        setMusicIntense(m.phase === 'turn' && m.knocker >= 0); // last draws: the band gets tense
+        setKnockMode(m.phase === 'turn' && m.knocker >= 0); // the last draws
         const mine = myTurn();
         if (mine && !lastTurnMine) {
           sfx('turn');
@@ -382,7 +382,7 @@ function onEvent(ev) {
       break;
     case 'knock':
       sfx('knock');
-      setMusicIntense(true);
+      setKnockMode(true);
       hud.feed(`👊 ${nameHtml(ev.slot)} knocked!`);
       hud.banner(`👊 ${ev.slot === state.you ? 'You knocked!' : esc(playerName(ev.slot)) + ' knocked!'}<small>${ev.slot === state.you ? 'everyone else gets one last draw' : 'one last draw each'}</small>`, 'knock', 2.2);
       break;
@@ -423,6 +423,12 @@ function onEvent(ev) {
       break;
     }
   }
+}
+
+/** Someone knocked, so these are the last draws: the band gets tense and the screen edges throb red. */
+function setKnockMode(on) {
+  setMusicIntense(on);
+  $('knock-veil').classList.toggle('on', on);
 }
 
 function act(msg) {
