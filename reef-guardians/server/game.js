@@ -3,7 +3,7 @@
 // Pure game logic: the Room feeds it player actions and ships its state over the wire.
 import {
   ROLES, ROLE, TOWERS, ENEMIES, ENEMY, FINAL_WAVE, FIRST_BUILD_TIME, BUILD_TIME, START_PEARLS, SELL_REFUND, DIFFICULTY,
-  WALL, CHARGE, WHIRL, PAYDAY, MEND, RALLY, WAVE_BONUS, BOUNTY_SHARE, CARDS, BOONS, STINGER_SLOW_BONUS, hpScale, NUM_ROLES,
+  WALL, CHARGE, WHIRL, PAYDAY, MEND, RALLY, WAVE_BONUS, BOUNTY_SHARE, CARDS, BOONS, STINGER_SLOW_BONUS, hpScale, NUM_ROLES, MAPS,
 } from '../shared/constants.js';
 import { buildMap, tileAt, TILE, pathPos, towerStats, buildCost, upgradeCost, emptyMods, emptyTeam, applyCard, applyBoon, cardAvailable } from '../shared/rules.js';
 import { composeWave, waveTypes } from './waves.js';
@@ -25,6 +25,7 @@ export class Game {
     this.hooks = hooks;
     this.map = buildMap(opts.map);
     this.diff = DIFFICULTY[opts.difficulty] || DIFFICULTY.normal;
+    this.hpMult = this.diff.hp * (MAPS[opts.map]?.hp || 1);
     this.heartMax = this.diff.heart;
     this.heart = this.heartMax;
     this.shieldLeft = 0;
@@ -344,7 +345,7 @@ export class Game {
   spawn(type, pathIdx, d = 0) {
     const def = ENEMIES[type];
     const path = this.map.paths[pathIdx] || this.map.paths[0];
-    const hp = def.hp * hpScale(this.wave, this.seatCount, this.diff.hp);
+    const hp = def.hp * hpScale(this.wave, this.seatCount, this.hpMult);
     const e = {
       id: this.nextId++, type, def, path, pi: pathIdx, d, hp, maxHp: hp, x: 0, y: 0,
       slow: 0, frozen: 0, stun: 0, ccImmune: 0, knockImmune: 0, heal: 0, mark: 0, markT: 0, actCd: 1 + random() * 1.5, summonCd: def.summon ? def.summon.cd : 0, blocked: false,
@@ -380,7 +381,7 @@ export class Game {
     if (e.def.splits) {
       for (let i = 0; i < e.def.splits; i++) {
         const c = this.spawn(ENEMY.jellyling, e.pi, Math.max(0, e.d + (i ? 0.25 : -0.25)));
-        c.hp = c.maxHp = ENEMIES[ENEMY.jellyling].hp * hpScale(this.wave, this.seatCount, this.diff.hp);
+        c.hp = c.maxHp = ENEMIES[ENEMY.jellyling].hp * hpScale(this.wave, this.seatCount, this.hpMult);
       }
     }
     if (e.def.key === 'leviathan' || e.def.key === 'shark' || e.def.key === 'kraken') this.hooks.emit({ k: 'boss_down', type: e.type });

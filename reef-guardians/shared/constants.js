@@ -140,7 +140,8 @@ const TEAM_HP = [0.17, 0.17, 0.5, 0.85, 2.4, 3.1, 4.8];
 /** Enemy HP multiplier for a wave and team size (seats in play, 1..6). */
 export function hpScale(wave, seats, diff = 1) {
   const w = wave - 1;
-  return 6.2 * (1 + 0.15 * w + 0.05 * w * w) * TEAM_HP[Math.max(1, Math.min(6, seats))] * diff;
+  const warmup = Math.min(1, 0.55 + 0.15 * wave); // waves 1-2 go easy while people learn to build
+  return 6.2 * warmup * (1 + 0.15 * w + 0.05 * w * w) * TEAM_HP[Math.max(1, Math.min(6, seats))] * diff;
 }
 
 export const WALL = { hp: 140, hpPerWave: 30, dur: 12, chew: 18 }; // chew = dps per enemy biting it
@@ -224,13 +225,14 @@ export const BOONS = {
 // Maps: a W x H tile grid. Each path is a list of waypoints (tile coords), walked in straight
 // horizontal/vertical lines; the last waypoint of every path is the Coral Heart. Everything
 // else is buildable seabed except a few decor tiles (rocks, coral, kelp) scattered by seed.
+// hp: enemy HP multiplier so every map lands near the same win rate (tuned with sim-test.js).
 export const MAP_W = 24;
 export const MAP_H = 14;
 export const MAPS = {
   shallows: {
     name: 'Kelp Shallows', blurb: 'One long winding trench. Great first map.',
     paths: [[[0, 2], [5, 2], [5, 10], [11, 10], [11, 3], [17, 3], [17, 11], [21, 11], [21, 6]]],
-    decor: 26, seed: 7,
+    decor: 26, seed: 7, hp: 0.92,
   },
   twin: {
     name: 'Twin Trenches', blurb: 'Two tunnels that meet in the middle. Watch both!',
@@ -238,12 +240,12 @@ export const MAPS = {
       [[0, 2], [8, 2], [8, 6], [14, 6], [14, 10], [19, 10], [19, 4], [22, 4]],
       [[0, 11], [5, 11], [5, 8], [11, 8], [11, 6], [14, 6], [14, 10], [19, 10], [19, 4], [22, 4]],
     ],
-    decor: 24, seed: 21,
+    decor: 24, seed: 21, hp: 1,
   },
   grotto: {
     name: 'Spiral Grotto', blurb: 'A long spiral into the heart of the reef.',
     paths: [[[0, 1], [22, 1], [22, 12], [1, 12], [1, 4], [19, 4], [19, 9], [4, 9], [4, 6], [15, 6]]],
-    decor: 18, seed: 5,
+    decor: 18, seed: 5, hp: 1,
   },
 };
 export const MAP_KEYS = Object.keys(MAPS);
