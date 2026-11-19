@@ -167,7 +167,7 @@ function setScreen(s) {
   endScreen.show(s === 'game' && state.phase === 'gameover' && !!state.gameover);
   $('labels').classList.toggle('hidden', s !== 'game');
   // the map sits between the HUD bars in game; centered behind the menus otherwise
-  if (s === 'game') world.setInsets(64, 150);
+  if (s === 'game') world.setInsets(64, 150, 10, window.innerWidth > 760 ? 235 : 0);
   else world.setInsets(0, 0);
   if (s !== 'game') setMode({ kind: 'idle' });
 }

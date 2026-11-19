@@ -26,6 +26,7 @@ class Player {
     this.connected = true;
     this.disconnectedAt = 0;
     this.emoteAt = -1e9;
+    this.markAt = -1e9;
     this.cursor = null; // [x, y] in tiles
     this.cursorDirty = false;
   }
@@ -354,8 +355,8 @@ export class Room {
       }
       case 'mark': {
         if (!isNum(msg.x) || !isNum(msg.y)) return;
-        if (this.clockMs - p.emoteAt < 600) return;
-        p.emoteAt = this.clockMs;
+        if (this.clockMs - p.markAt < 600) return;
+        p.markAt = this.clockMs;
         this.broadcast({ t: 'mark', slot: p.slot, x: clamp(msg.x, 0, 24), y: clamp(msg.y, 0, 14) });
         break;
       }

@@ -35,7 +35,7 @@ export class World {
     this.scene.fog = new THREE.Fog('#0d4a6b', 26, 60);
     this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 200);
     this.clock = 0;
-    this.insets = { top: 70, bottom: 150 }; // HUD space (px) the map should avoid
+    this.insets = { top: 0, bottom: 0, left: 0, right: 0 }; // HUD space (px) the map should avoid
     this.raycaster = new THREE.Raycaster();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.mapGroup = new THREE.Group();
@@ -84,9 +84,11 @@ export class World {
       }
     }, true);
     tex.repeat.set(10, 10);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: tex, color: '#b9a780', roughness: 1 }));
+    // well below the play area (with a raised rim around it): huge triangles a few cm under the
+    // transparent map plane lose the depth test on some GPUs and blank half the map
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120, 24, 24), new THREE.MeshStandardMaterial({ map: tex, color: '#b9a780', roughness: 1 }));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.02;
+    ground.position.y = -0.4;
     ground.receiveShadow = true;
     this.scene.add(ground);
     // distant rock silhouettes around the play area so it feels like a reef basin
@@ -223,14 +225,14 @@ export class World {
         g.fill();
       }
     });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false }));
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h, 12, 7), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 1, depthWrite: false }));
     plane.rotation.x = -Math.PI / 2;
     plane.position.y = 0.01;
     plane.receiveShadow = true;
     this.mapGroup.add(plane);
     // a low sandy rim around the play area
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(map.w + 0.6, 0.12, map.h + 0.6), new THREE.MeshStandardMaterial({ color: '#c2a56f', roughness: 1 }));
-    rim.position.y = -0.07;
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(map.w + 0.6, 0.4, map.h + 0.6, 12, 1, 8), new THREE.MeshStandardMaterial({ color: '#c2a56f', roughness: 1 }));
+    rim.position.y = -0.24;
     rim.receiveShadow = true;
     this.mapGroup.add(rim);
 
@@ -389,25 +391,28 @@ export class World {
     this.camera.aspect = w / h;
     // fit the map: pitch ~58°, distance so the map spans the usable height/width
     const pitch = THREE.MathUtils.degToRad(58);
-    const usableH = Math.max(200, h - this.insets.top - this.insets.bottom) / h;
+    const { top, bottom, left, right } = this.insets;
+    const usableH = Math.max(200, h - top - bottom) / h;
+    const usableW = Math.max(300, w - left - right) / w;
     const vfov = THREE.MathUtils.degToRad(this.camera.fov);
     const needH = (MAP_H + 1.5) * Math.sin(pitch) / usableH;
-    const needW = (MAP_W + 1.5) / this.camera.aspect;
+    const needW = (MAP_W + 1.5) / this.camera.aspect / usableW;
     const dist = Math.max(needH, needW) / (2 * Math.tan(vfov / 2)) + 1.5;
-    // shift the look-at so the map sits in the space between the HUD bars
-    const shiftPx = (this.insets.bottom - this.insets.top) / 2;
+    // shift the look-at so the map sits in the space between the HUD panels
     const worldPerPx = (2 * Math.tan(vfov / 2) * dist) / h;
-    const shift = (shiftPx * worldPerPx) / Math.sin(pitch);
-    const target = new THREE.Vector3(0, 0, shift);
-    this.camera.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist + shift);
+    const shift = (((bottom - top) / 2) * worldPerPx) / Math.sin(pitch);
+    const shiftX = ((right - left) / 2) * worldPerPx;
+    const target = new THREE.Vector3(shiftX, 0, shift);
+    this.camera.position.set(shiftX, Math.sin(pitch) * dist, Math.cos(pitch) * dist + shift);
     this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
     this.camTarget = target;
   }
 
-  setInsets(top, bottom) {
-    if (this.insets.top === top && this.insets.bottom === bottom) return;
-    this.insets = { top, bottom };
+  setInsets(top, bottom, left = 0, right = 0) {
+    const i = this.insets;
+    if (i.top === top && i.bottom === bottom && i.left === left && i.right === right) return;
+    this.insets = { top, bottom, left, right };
     this.resize();
   }
 
