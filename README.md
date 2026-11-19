@@ -9,6 +9,7 @@ single service):
 | `/` | home page — pick a game ([`site/`](site/)) |
 | `/fish-battles/` | [🐟 Fish Battles](fish-battles/README.md) — co-op fish-tank wave defense |
 | `/thirty-one/` | [🃏 Thirty-One](thirty-one/README.md) — the card game at a cartoon bar table |
+| `/reef-guardians/` | [🐚 Reef Guardians](reef-guardians/README.md) — co-op tower defense, one role per player |
 | `/<game>/ws` | that game's WebSocket server |
 | `/health` | health check |
 
@@ -18,7 +19,7 @@ Old Fish Battles invite links (`/?room=CODE`) redirect to `/fish-battles/?room=C
 
 ```bash
 npm install
-npm run build      # build both clients (fish-battles/dist, thirty-one/dist)
+npm run build      # build every client (fish-battles/dist, thirty-one/dist, reef-guardians/dist)
 npm start          # http://localhost:3000 (PORT to change)
 ```
 
@@ -27,9 +28,10 @@ npm start          # http://localhost:3000 (PORT to change)
 ```bash
 npm run dev:fish   # server (node --watch) + vite for Fish Battles on :5173/fish-battles/
 npm run dev:31     # server (node --watch) + vite for Thirty-One on :5174/thirty-one/
-npm test           # both games' headless sims (quick)
-npm run sim:fish / npm run sim:31            # full sims
-npm run bots:fish / npm run bots:31 -- <ws url> ...   # fake players over WebSockets
+npm run dev:reef   # server (node --watch) + vite for Reef Guardians on :5175/reef-guardians/
+npm test           # every game's headless sim (quick)
+npm run sim:fish / sim:31 / sim:reef         # full sims
+npm run bots:fish / bots:31 / bots:reef -- <ws url> ...   # fake players over WebSockets
 npm run models:fish / npm run models:31      # rebuild a game's Blender models (Blender 4.5+)
 ```
 
@@ -42,6 +44,7 @@ server.js        the one server: static files for / and each game, ws routing by
 site/            home page
 fish-battles/    client/ (vite, base /fish-battles/), server/app.js (rooms + ws), shared/, blender/
 thirty-one/      client/ (vite, base /thirty-one/),   server/app.js (rooms + ws), shared/, blender/
+reef-guardians/  client/ (vite, base /reef-guardians/), server/app.js (rooms + ws), shared/ (procedural art, no blender/ yet)
 ```
 
 Each game keeps its own client, server logic, shared code, models and tests; they share only

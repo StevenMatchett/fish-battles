@@ -1,4 +1,4 @@
-# CI for every game: build both clients, run each game's headless sim, then play full games
+# CI for every game: build every client, run each game's headless sim, then play full games
 # against the real combined server (server.js) over WebSockets. Render only deploys main after
 # this passes (render.yaml: autoDeployTrigger: checksPass).
 name: CI
@@ -35,11 +35,14 @@ jobs:
       - name: "Thirty-One: rules sim (headless, every table size)"
         run: node thirty-one/server/sim-test.js --seeds 1 --quiet
 
+      - name: "Reef Guardians: balance sim (headless, every map)"
+        run: node reef-guardians/server/sim-test.js --seeds 1 --quiet
+
       - name: Start the combined server
         run: |
           PORT=3210 TIME_SCALE=10 DATA_DIR="$RUNNER_TEMP/data" node server.js > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3210/health && break; sleep 0.5; done
-          for p in / /fish-battles/ /thirty-one/ /fish-battles/models/manifest.json /thirty-one/models/manifest.json; do
+          for p in / /fish-battles/ /thirty-one/ /reef-guardians/ /fish-battles/models/manifest.json /thirty-one/models/manifest.json; do
             curl -sf -o /dev/null "http://localhost:3210$p" || { echo "GET $p failed"; exit 1; }
           done
 
@@ -50,6 +53,11 @@ jobs:
         run: |
           MAX_RUNTIME_MS=240000 node thirty-one/server/bots.js ws://localhost:3210/thirty-one/ws 3 2 1
           MAX_RUNTIME_MS=240000 node thirty-one/server/bots.js ws://localhost:3210/thirty-one/ws 1 9 1
+
+      - name: "Reef Guardians: full games over WebSockets (with bots; and 8 humans = co-pilots)"
+        run: |
+          MAX_RUNTIME_MS=300000 node reef-guardians/server/bots.js ws://localhost:3210/reef-guardians/ws 2
+          MAX_RUNTIME_MS=420000 node reef-guardians/server/bots.js ws://localhost:3210/reef-guardians/ws 8 - 0
 
       - name: Check the server log
         run: |
