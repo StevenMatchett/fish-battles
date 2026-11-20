@@ -3,6 +3,7 @@
 // Also the Builder's rock walls and the Striker's armed charges (from state).
 import * as THREE from 'three';
 import { ROLES, TOWERS } from '@shared/constants.js';
+import { aimDir } from '@shared/rules.js';
 import { toWorld } from './world.js';
 
 const PROJ = {
@@ -18,10 +19,13 @@ const ringGeo = new THREE.RingGeometry(0.85, 1, 48);
 const discGeo = new THREE.CircleGeometry(1, 40);
 
 export class Fx {
-  constructor(world, towers, enemies) {
+  constructor(world, towers, enemies, players) {
     this.world = world;
     this.towers = towers;
     this.enemies = enemies;
+    this.players = players;
+    this.you = -1; // our own shots are drawn the moment we fire, not when the server echoes them
+    this.positions = new Map(); // slot -> [x, y] from the latest state
     this.group = new THREE.Group();
     world.scene.add(this.group);
     this.items = [];
@@ -158,6 +162,16 @@ export class Fx {
     for (let i = 0; i < 3; i++) setTimeout(() => this.ring(x, z, radius, '#dff8ff', 0.8, 0.09, 0.9), i * 150);
   }
 
+  /** A quick streak from a to b (world space). */
+  tracer(a, b, color = '#fff6d0', life = 0.12) {
+    const geo = new THREE.BufferGeometry().setFromPoints([a, b]);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 }));
+    this._add(line, life, (k) => { line.material.opacity = 0.9 * (1 - k); });
+    const puff = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false }));
+    puff.position.copy(b);
+    this._add(puff, 0.25, (k) => { puff.scale.setScalar(0.05 + k * 0.15); puff.material.opacity = 0.8 * (1 - k); });
+  }
+
   /** Play one server fx entry. */
   play(f, sfx) {
     const tv = this.towers;
@@ -254,6 +268,34 @@ export class Fx {
         else if (key === 'mend') { const h = this.world.heartGroup.position; this.heal(h.x, h.z); for (const v of tv.views.values()) this.heal(v.obj.position.x, v.obj.position.z); sfx('heal'); }
         else if (key === 'rally') { for (const v of tv.views.values()) this.ring(v.obj.position.x, v.obj.position.z, 0.7, color, 0.6); sfx('ability'); }
         else if (key === 'payday') { const h = this.world.heartGroup.position; this.bubbleBurst(h.x, h.z, 30, 2, '#ffe680'); sfx('coin'); }
+        break;
+      }
+      case 'sh': { // a teammate fired
+        if (f[1] === this.you) break;
+        const from = this.players.gunTip(f[1]);
+        if (!from) break;
+        const to = f[4] ? this.enemies.worldPos(f[4]) : null;
+        const d = aimDir(f[2], f[3]);
+        const end = to || from.clone().add(new THREE.Vector3(d.x * 8, d.h * 8, d.y * 8));
+        const role = this.players.views.get(f[1])?.role;
+        this.tracer(from, end, role != null ? ROLES[role].color : '#fff');
+        break;
+      }
+      case 'pz': { // zap pistol chain
+        const pts = f[2].map((id) => this.enemies.worldPos(id)).filter(Boolean);
+        this.zap(pts);
+        if (f[1] === this.you) sfx('zap');
+        break;
+      }
+      case 'pd': { // a player got knocked out
+        const pos = this.positions.get(f[1]);
+        if (pos) { const w = toWorld(pos[0], pos[1]); this.bubbleBurst(w.x, w.z, 16, 0.8, '#ff9fb5'); }
+        break;
+      }
+      case 'pr': { // respawned at the Heart
+        const w = toWorld(f[2], f[3]);
+        this.ring(w.x, w.z, 0.8, '#7dffb5', 0.6);
+        this.bubbleBurst(w.x, w.z, 10, 0.5);
         break;
       }
       case 'hh': { // heart healed

@@ -15,9 +15,9 @@ export function createGameServer({ name = 'reef-siege', timeScale = Number(proce
   const MAX_ROOMS = 200;
   const MAX_SOCKETS = 1000;
   const PING_INTERVAL_MS = 30_000;
-  // Token bucket per socket: cursors stream at 10/s, plus bursts of build clicks.
-  const RATE_BURST = 60;
-  const RATE_PER_SEC = 30;
+  // Token bucket per socket: positions stream at 15/s and full-auto fire adds ~7/s, plus build clicks.
+  const RATE_BURST = 80;
+  const RATE_PER_SEC = 45;
 
 
   // ------------------------------------------------------------------ rooms

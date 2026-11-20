@@ -1,6 +1,7 @@
-// The 3D seabed: renderer, camera that always fits the whole map, lights, the tile map
-// (sand, trench paths with flowing current chevrons, decor), the Coral Heart, spawn caves,
-// caustics, drifting bubbles, the build-grid overlay and mouse picking.
+// The 3D seabed: renderer, the first-person camera (or a slow orbit behind the menus), lights,
+// the tile map (sand, trench paths with flowing current chevrons, decor), the Coral Heart,
+// spawn caves, the water surface and light shafts above, caustics, drifting bubbles, the
+// build-grid overlay and aiming at the ground.
 import * as THREE from 'three';
 import { MAP_W, MAP_H } from '@shared/constants.js';
 import { buildMap, TILE, pathPos } from '@shared/rules.js';
@@ -32,10 +33,11 @@ export class World {
     this.renderer.toneMappingExposure = 1.1;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#0d4a6b');
-    this.scene.fog = new THREE.Fog('#0d4a6b', 26, 60);
-    this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 200);
+    this.scene.fog = new THREE.Fog('#0d4a6b', 5, 34);
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.03, 120);
+    this.camera.rotation.order = 'YXZ';
+    this.scene.add(this.camera); // the first-person weapon hangs off it
     this.clock = 0;
-    this.insets = { top: 0, bottom: 0, left: 0, right: 0 }; // HUD space (px) the map should avoid
     this.raycaster = new THREE.Raycaster();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.mapGroup = new THREE.Group();
@@ -58,6 +60,7 @@ export class World {
     this._caustics();
     this._bubbles();
     this._overlays();
+    this._surface();
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -159,6 +162,38 @@ export class World {
     });
     this.bubbles = new THREE.Points(geo, new THREE.PointsMaterial({ map: tex, size: 0.22, transparent: true, opacity: 0.55, depthWrite: false }));
     this.scene.add(this.bubbles);
+  }
+
+  _surface() {
+    const tex = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#7fd8f0';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(255,255,255,0.55)';
+      g.lineWidth = 3;
+      for (let i = 0; i < 70; i++) {
+        g.beginPath();
+        const x = Math.random() * w, y = Math.random() * h, r = rnd(8, 26);
+        g.ellipse(x, y, r, r * 0.6, Math.random() * 3, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }, true);
+    tex.repeat.set(8, 8);
+    this.surfaceTex = tex;
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, fog: false, depthWrite: false }));
+    surface.rotation.x = Math.PI / 2;
+    surface.position.y = 9;
+    this.scene.add(surface);
+    // soft light shafts slanting down through the water
+    const shaftMat = new THREE.MeshBasicMaterial({ color: '#dff8ff', transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.shafts = [];
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.4, rnd(1.2, 2.2), 10, 10, 1, true), shaftMat);
+      m.position.set(rnd(-14, 14), 4.5, rnd(-9, 9));
+      m.rotation.z = 0.25;
+      m.userData.phase = Math.random() * 6;
+      this.scene.add(m);
+      this.shafts.push(m);
+    }
   }
 
   _overlays() {
@@ -389,40 +424,30 @@ export class World {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // fit the map: pitch ~58°, distance so the map spans the usable height/width
-    const pitch = THREE.MathUtils.degToRad(58);
-    const { top, bottom, left, right } = this.insets;
-    const usableH = Math.max(200, h - top - bottom) / h;
-    const usableW = Math.max(300, w - left - right) / w;
-    const vfov = THREE.MathUtils.degToRad(this.camera.fov);
-    const needH = (MAP_H + 1.5) * Math.sin(pitch) / usableH;
-    const needW = (MAP_W + 1.5) / this.camera.aspect / usableW;
-    const dist = Math.max(needH, needW) / (2 * Math.tan(vfov / 2)) + 1.5;
-    // shift the look-at so the map sits in the space between the HUD panels
-    const worldPerPx = (2 * Math.tan(vfov / 2) * dist) / h;
-    const shift = (((bottom - top) / 2) * worldPerPx) / Math.sin(pitch);
-    const shiftX = ((right - left) / 2) * worldPerPx;
-    const target = new THREE.Vector3(shiftX, 0, shift);
-    this.camera.position.set(shiftX, Math.sin(pitch) * dist, Math.cos(pitch) * dist + shift);
-    this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
-    this.camTarget = target;
   }
 
-  setInsets(top, bottom, left = 0, right = 0) {
-    const i = this.insets;
-    if (i.top === top && i.bottom === bottom && i.left === left && i.right === right) return;
-    this.insets = { top, bottom, left, right };
-    this.resize();
+  /** First-person view from tile coords (x, y) at eye height h, looking along yaw/pitch. */
+  setView(x, y, h, yaw, pitch) {
+    toWorld(x, y, this.camera.position).setY(h);
+    this.camera.rotation.set(pitch, yaw + Math.PI, 0);
   }
 
-  /** Screen px -> tile coords (floats), or null. */
-  pick(px, py) {
-    const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
+  /** Slow cinematic orbit around the map (behind the join screen and lobby). */
+  orbit(t) {
+    const a = t * 0.05;
+    this.camera.position.set(Math.sin(a) * 15, 7.5, Math.cos(a) * 11);
+    this.camera.lookAt(0, 0, 0);
+  }
+
+  /** Where the crosshair hits the seabed (tile coords + distance), or null past maxDist. */
+  aimGround(maxDist = 40) {
+    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
     const hit = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(this.groundPlane, hit)) return null;
-    return { x: hit.x + MAP_W / 2, y: hit.z + MAP_H / 2 };
+    const dist = hit.distanceTo(this.camera.position);
+    if (dist > maxDist) return null;
+    return { x: hit.x + MAP_W / 2, y: hit.z + MAP_H / 2, dist };
   }
 
   /** World position -> screen px. */
@@ -460,6 +485,8 @@ export class World {
     const t = this.clock;
     this.causticTex[0].offset.set(t * 0.012, t * 0.008);
     this.causticTex[1].offset.set(-t * 0.009, t * 0.011);
+    this.surfaceTex.offset.set(t * 0.01, t * 0.006);
+    for (const m of this.shafts) m.material.opacity = 0.04 + Math.sin(t * 0.5 + m.userData.phase) * 0.015;
     const pos = this.bubbles.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       let y = pos.getY(i) + this.bubbleSpeed[i] * dt;

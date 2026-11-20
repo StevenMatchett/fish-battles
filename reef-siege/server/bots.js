@@ -1,7 +1,7 @@
 // External websocket test harness: N fake *human* clients join a room, the host adds server
-// bots to the free roles, starts, and everyone plays crudely (builds its role's towers on
-// random valid tiles, upgrades, fires abilities, picks power-ups, votes, readies up) until
-// game over.
+// bots to the free roles, starts, and everyone plays crudely (wanders, shoots at the nearest
+// enemy, builds its role's towers near itself, upgrades, fires abilities, picks power-ups,
+// votes, readies up) until game over.
 //
 //   node reef-siege/server/bots.js [url] [humans] [room|-] [serverBots]
 //   e.g. node reef-siege/server/bots.js ws://localhost:3210/reef-siege/ws 2         2 humans + server bots
@@ -12,8 +12,8 @@
 // with its token mid-game. Every server message is checked against the expected shapes.
 // Exits after game over (exit code 1 if anything looked wrong).
 import WebSocket from 'ws';
-import { ROLES, TOWERS, MAX_PLAYERS, NUM_ROLES } from '../shared/constants.js';
-import { buildMap, tileAt, TILE } from '../shared/rules.js';
+import { ROLES, TOWERS, MAX_PLAYERS, NUM_ROLES, ENEMIES, PLAYER } from '../shared/constants.js';
+import { buildMap, tileAt, TILE, enemyCenterH } from '../shared/rules.js';
 
 const URL_ = process.argv[2] || 'ws://localhost:3000/reef-siege/ws';
 const HUMANS = Math.max(1, Math.min(MAX_PLAYERS, parseInt(process.argv[3], 10) || 1));
@@ -38,7 +38,8 @@ const CHECKS = {
     && m.players.every((p) => isInt(p.slot) && isStr(p.name) && isInt(p.role) && p.role >= 0 && p.role < NUM_ROLES && isBool(p.connected) && isBool(p.bot)),
   state: (m) => ['build', 'wave', 'over'].includes(m.phase) && isInt(m.wave) && isNum(m.timer) && isNum(m.heart) && isNum(m.heartMax)
     && Array.isArray(m.seats) && m.seats.every((s) => isInt(s.role) && isNum(s.pearls) && isNum(s.cd) && isBool(s.ready))
-    && Array.isArray(m.enemies) && m.enemies.every((e) => e.length === 6 && e.every(isNum)) && Array.isArray(m.fx) && Array.isArray(m.walls),
+    && Array.isArray(m.enemies) && m.enemies.every((e) => e.length === 6 && e.every(isNum)) && Array.isArray(m.fx) && Array.isArray(m.walls)
+    && Array.isArray(m.players) && m.players.every((p) => p.length === 8 && p.every(isNum)),
   towers: (m) => Array.isArray(m.towers) && m.towers.every((t) => isInt(t.id) && TOWERS[t.key] && isInt(t.role) && isInt(t.x) && isInt(t.y) && isInt(t.level)) && m.team && m.mods,
   draft: (m) => isInt(m.role) && Array.isArray(m.cards) && m.cards.length >= 1 && m.cards.length <= 3,
   ev: (m) => isStr(m.k),
@@ -144,6 +145,7 @@ class Client {
     this.map ||= buildMap(this.mapKey || 'shallows');
     const seat = s.seats.find((x) => x.role === this.role);
     if (!seat) return;
+    const r = ROLES[this.role];
     // junk + reconnect chaos from client #2, once
     if (this.i === 1 && s.wave === 2 && !this.chaos) {
       this.chaos = true;
@@ -155,12 +157,12 @@ class Client {
       setTimeout(() => { this.reconnecting = false; this.connect(); }, 1500);
       return;
     }
-    const r = ROLES[this.role];
     const key = pick(r.towers);
     const def = TOWERS[key];
     if (seat.pearls >= def.cost) {
       for (let tries = 0; tries < 20; tries++) {
-        const x = Math.floor(Math.random() * this.map.w), y = Math.floor(Math.random() * this.map.h);
+        const me = s.players.find((p) => p[0] === this.you);
+        const x = Math.floor((me ? me[1] : 12) + (Math.random() - 0.5) * 10), y = Math.floor((me ? me[2] : 7) + (Math.random() - 0.5) * 10);
         const t = tileAt(this.map, x, y);
         if (def.onPath ? t !== TILE.PATH : t !== TILE.SAND) continue;
         if (this.towers.some((tw) => tw.x === x && tw.y === y)) continue;
@@ -179,14 +181,25 @@ class Client {
       if (s.boons && Math.random() < 0.5) this.send({ t: 'vote', i: Math.floor(Math.random() * s.boons.length) });
       if (!seat.ready && Math.random() < 0.3) this.send({ t: 'ready', on: true });
     }
-    this.send({ t: 'cursor', x: Math.random() * 24, y: Math.random() * 14 });
+    // body: wander a little, shoot the nearest enemy from where the server thinks we are
+    const body = s.players.find((p) => p[0] === this.you);
+    if (body && !body[7]) {
+      const [, bx, by] = body;
+      let best = null, bd = Infinity;
+      for (const e of s.enemies) { const d = (e[2] - bx) ** 2 + (e[3] - by) ** 2; if (d < bd) { bd = d; best = e; } }
+      const nx = Math.min(23.5, Math.max(0.5, bx + (Math.random() - 0.5) * 1.2)), ny = Math.min(13.5, Math.max(0.5, by + (Math.random() - 0.5) * 1.2));
+      const yaw = best ? Math.atan2(best[2] - bx, best[3] - by) : Math.random() * 6;
+      const pitch = best ? Math.atan2(enemyCenterH(ENEMIES[best[1]].size) - PLAYER.eye, Math.sqrt(bd)) : 0;
+      this.send({ t: 'pos', x: nx, y: ny, yaw, pitch });
+      if (best && Math.sqrt(bd) < r.weapon.range) { this.send({ t: 'shoot', yaw, pitch, hits: [best[0]] }); this.shots = (this.shots || 0) + 1; }
+    }
     if (Math.random() < 0.02) this.send({ t: 'emote', id: 0 });
   }
 }
 
 function finish() {
   const bad = Object.keys(violations).length || errors.length;
-  console.log(`messages: ${JSON.stringify(seen)}`);
+  console.log(`messages: ${JSON.stringify(seen)}; shots sent: ${clients.reduce((a, c) => a + (c.shots || 0), 0)}`);
   if (Object.keys(violations).length) console.log(`protocol violations: ${JSON.stringify(violations)}`);
   if (errors.length) console.log(`errors:\n  ${errors.slice(0, 20).join('\n  ')}`);
   const roles = new Map();
@@ -196,5 +209,5 @@ function finish() {
   process.exit(bad ? 1 : 0);
 }
 
-setTimeout(() => { console.log('timed out'); finish(); process.exit(1); }, MAX_RUNTIME_MS).unref();
+setTimeout(() => { errors.push('timed out before game over'); finish(); }, MAX_RUNTIME_MS).unref();
 clients.push(new Client(0));

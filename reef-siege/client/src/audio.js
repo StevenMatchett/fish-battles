@@ -111,6 +111,11 @@ const SFX = {
   tick: () => tone({ type: 'sine', f0: 1200, dur: 0.04, vol: 0.06 }),
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.5, vol: 0.16, delay: i * 0.12 })),
   lose: () => [392, 330, 262, 196].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.5, vol: 0.16, delay: i * 0.18 })),
+  gun: () => throttle('gun', 50) && (noise({ dur: 0.06, vol: 0.12, f: 2500, type: 'bandpass' }), tone({ type: 'square', f0: 320, f1: 120, dur: 0.06, vol: 0.06, q: 2000 })),
+  harpoon: () => { noise({ dur: 0.2, vol: 0.2, f: 900, type: 'bandpass' }); tone({ type: 'sawtooth', f0: 500, f1: 90, dur: 0.22, vol: 0.12, q: 1500 }); },
+  blast: () => { noise({ dur: 0.25, vol: 0.3, f: 700 }); tone({ type: 'sine', f0: 160, f1: 50, dur: 0.25, vol: 0.25 }); },
+  hurt: () => throttle('hurt', 250) && tone({ type: 'sawtooth', f0: 220, f1: 110, dur: 0.15, vol: 0.12, q: 900 }),
+  down: () => [330, 262, 196, 147].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.25, vol: 0.14, delay: i * 0.1 })),
   emote: () => tone({ type: 'sine', f0: 880, f1: 1320, dur: 0.1, vol: 0.08 }),
   mark: () => { tone({ type: 'sine', f0: 1046, dur: 0.12, vol: 0.12 }); tone({ type: 'sine', f0: 1568, dur: 0.18, vol: 0.1, delay: 0.1 }); },
 };

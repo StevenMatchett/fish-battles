@@ -196,5 +196,5 @@ function finish() {
   process.exit(bad ? 1 : 0);
 }
 
-setTimeout(() => { console.log('timed out'); finish(); process.exit(1); }, MAX_RUNTIME_MS).unref();
+setTimeout(() => { errors.push('timed out before game over'); finish(); }, MAX_RUNTIME_MS).unref();
 clients.push(new Client(0));

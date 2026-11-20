@@ -1,6 +1,7 @@
-// In-game HUD: top bar (wave, Heart, timer, Ready, next wave), your role bar (pearls, your two
-// towers, ability), the team list, the selected-tower panel, the between-wave draft (3 power-up
-// cards + team boon vote), banners and an event feed.
+// In-game HUD: crosshair + hit markers, your health and weapon, top bar (wave, Heart, timer,
+// Ready, next wave), your role bar (pearls, your two towers, ability), the team list, a
+// minimap, the panel for the tower you're looking at, the between-wave draft (3 power-up cards
+// + team boon vote, opened with Tab), banners and an event feed.
 import { ROLES, TOWERS, ENEMIES, CARDS, BOONS, FINAL_WAVE, EMOTES, DIFFICULTY } from '@shared/constants.js';
 import { towerStats, buildCost, upgradeCost, emptyMods, emptyTeam } from '@shared/rules.js';
 import { h, esc, fmtTime } from './dom.js';
@@ -60,7 +61,21 @@ export class Hud {
     this.banner = h('div.banner.hidden');
     this.feed = h('div.feed');
     this.pausedEl = h('div.paused.hidden', {}, '⏸ Paused — press P to continue');
-    this.el = h('div.hud-root', {}, this.top, this.menu, this.team, this.feed, this.tp, this.draft, this.vote, this.banner, this.pausedEl, h('div.hud-bottom', {}, this.hint, this.me, this.emoteBar));
+    // ---- first person bits
+    this.cross = h('div.crosshair', {}, h('i'), h('i'), h('i'), h('i'));
+    this.hitEl = h('div.hitmark');
+    this.hpFill = h('div.hp-fill');
+    this.hpText = h('div.hp-text');
+    this.weaponEl = h('div.weapon');
+    this.vitals = h('div.vitals', {}, h('div.hp-bar', {}, this.hpFill, this.hpText), this.weaponEl);
+    this.downEl = h('div.down.hidden');
+    this.hurtEl = h('div.hurt-veil');
+    this.prompt = h('div.menu-prompt.hidden');
+    this.mapCanvas = h('canvas.minimap', { width: 240, height: 140 });
+    this.lockEl = h('div.lock-overlay.hidden', {}, h('div.lock-card', {}, h('div.lock-big', {}, '🖱️ Click to dive in'),
+      h('div.lock-keys', { html: '<kbd>W A S D</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump · mouse to look · <kbd>Click</kbd> shoot<br><kbd>1</kbd> <kbd>2</kbd> build · <kbd>Q</kbd> ability · <kbd>E</kbd> upgrade · <kbd>G</kbd> sell · <kbd>R</kbd> ready · <kbd>Tab</kbd> power-ups &amp; menu' })));
+    this.el = h('div.hud-root', {}, this.hurtEl, this.cross, this.hitEl, this.top, this.menu, this.team, this.feed, this.tp, this.draft, this.vote, this.banner, this.pausedEl, this.downEl, this.prompt, this.vitals, this.mapCanvas,
+      h('div.hud-bottom', {}, this.hint, this.me, this.emoteBar), this.lockEl);
     root.appendChild(this.el);
     this.selected = null;
     this.draftKey = '';
@@ -97,9 +112,11 @@ export class Hud {
   }
 
   // ---------------------------------------------------------------- per state update
-  render(mode) {
+  render(mode, menuOpen = false) {
     const g = state.game;
     if (!g) return;
+    this.menuOpen = menuOpen;
+    this.el.classList.toggle('menu-open', menuOpen);
     const role = myRole();
     const seat = mySeat();
     const r = ROLES[role];
@@ -175,12 +192,106 @@ export class Hud {
     this.renderTower();
   }
 
+  // ---------------------------------------------------------------- first person
+  /** Your body: [slot, x, y, yaw, pitch, hp, maxHp, respawnT] or null. */
+  renderVitals(body, weaponReady) {
+    const r = ROLES[myRole()];
+    if (!body || !r) return;
+    const [, , , , , hp, maxHp, respawn] = body;
+    const f = Math.max(0, hp / maxHp);
+    this.hpFill.style.width = `${f * 100}%`;
+    this.hpFill.className = 'hp-fill' + (f < 0.3 ? ' low' : f < 0.6 ? ' mid' : '');
+    this.hpText.textContent = `❤️ ${Math.ceil(hp)} / ${maxHp}`;
+    this.weaponEl.innerHTML = `<span class="w-icon">${r.weapon.icon}</span><div><b>${r.weapon.name}</b><small>${r.weapon.desc}</small></div>`;
+    this.weaponEl.classList.toggle('cooling', !weaponReady);
+    this.downEl.classList.toggle('hidden', !respawn);
+    if (respawn) this.downEl.innerHTML = `<div class="down-big">💫 Knocked out!</div><div>Back at the Heart in <b>${Math.ceil(respawn)}</b>…</div>`;
+    this.cross.classList.toggle('hidden', !!respawn);
+  }
+
+  hitmark(kill = false) {
+    this.hitEl.className = 'hitmark';
+    void this.hitEl.offsetWidth;
+    this.hitEl.className = 'hitmark on' + (kill ? ' kill' : '');
+  }
+
+  hurt() {
+    this.hurtEl.classList.remove('on');
+    void this.hurtEl.offsetWidth;
+    this.hurtEl.classList.add('on');
+  }
+
+  showLock(v) {
+    this.lockEl.classList.toggle('hidden', !v);
+  }
+
+  /** Top-down minimap: paths, Heart, towers, enemies, teammates, and you with a view cone. */
+  renderMinimap(map, enemies, players, me) {
+    if (!map) return;
+    const c = this.mapCanvas, g = c.getContext('2d');
+    const sx = c.width / map.w, sy = c.height / map.h;
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = 'rgba(215, 190, 140, 0.85)';
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = '#2f6f80';
+    g.lineWidth = sx * 0.8;
+    g.lineJoin = g.lineCap = 'round';
+    for (const p of map.paths) {
+      g.beginPath();
+      p.pts.forEach((pt, i) => (i ? g.lineTo(pt.x * sx, pt.y * sy) : g.moveTo(pt.x * sx, pt.y * sy)));
+      g.stroke();
+    }
+    g.fillStyle = '#ff5d8f';
+    g.beginPath();
+    g.arc((map.heart.x + 0.5) * sx, (map.heart.y + 0.5) * sy, sx * 0.7, 0, Math.PI * 2);
+    g.fill();
+    for (const t of state.towers) {
+      g.fillStyle = ROLES[t.role]?.color || '#fff';
+      g.fillRect(t.x * sx + 1, t.y * sy + 1, sx - 2, sy - 2);
+    }
+    for (const e of enemies) {
+      g.fillStyle = ENEMIES[e[1]].boss ? '#ff2244' : '#e8365a';
+      const r = ENEMIES[e[1]].boss ? 4 : 2.2;
+      g.beginPath();
+      g.arc(e[2] * sx, e[3] * sy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    for (const p of players) {
+      if (p[0] === state.you || p[7]) continue;
+      const info = state.players.get(p[0]);
+      g.fillStyle = ROLES[info?.role]?.color || '#fff';
+      g.strokeStyle = '#000';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(p[1] * sx, p[2] * sy, 3.2, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    if (me) {
+      const px = me.x * sx, py = me.y * sy;
+      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.beginPath();
+      g.moveTo(px, py);
+      g.arc(px, py, 26, Math.PI / 2 - me.yaw - 0.6, Math.PI / 2 - me.yaw + 0.6);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(px, py, 4, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
   // ---------------------------------------------------------------- draft + vote
   renderDraft() {
     const g = state.game;
     const d = state.draft;
     const seat = mySeat();
-    const show = g.phase === 'build' && d && d.role === myRole() && seat && !seat.picked && seat.drafting;
+    const pending = g.phase === 'build' && d && d.role === myRole() && seat && !seat.picked && seat.drafting;
+    const show = pending && this.menuOpen;
+    const votePending = g.phase === 'build' && g.boons && seat && seat.vote < 0;
+    this.prompt.classList.toggle('hidden', this.menuOpen || !(pending || votePending));
+    this.prompt.innerHTML = pending ? '🃏 Press <kbd>Tab</kbd> to pick your power-up' : '🤝 Press <kbd>Tab</kbd> to vote on a team boon';
     const key = show ? d.wave + ':' + d.cards.join(',') : '';
     if (key !== this.draftKey) {
       this.draftKey = key;
@@ -204,7 +315,7 @@ export class Hud {
     }
     this.draft.classList.toggle('hidden', !show);
     // team vote (visible all build phase while there's an offer)
-    const showVote = g.phase === 'build' && g.boons && g.boons.length;
+    const showVote = g.phase === 'build' && g.boons && g.boons.length && this.menuOpen;
     const vkey = showVote ? g.boons.join(',') + ':' + (g.votes || []).join(',') + ':' + (seat?.vote ?? -1) : '';
     if (vkey !== this.voteKey) {
       this.voteKey = vkey;
@@ -270,9 +381,8 @@ export class Hud {
       h('div.tp-hp', { html: `<div class="tp-hp-fill" style="width:${(t.hp / t.maxHp) * 100}%"></div><span>${t.hp}/${t.maxHp} HP</span>` }),
       h('div.tp-stats', { html: stats.join('') }),
       h('div.tp-actions', {},
-        upCost != null ? h('button.btn.secondary.small', { disabled: !seat || seat.pearls < upCost, onclick: () => this.a.onUpgrade(t.id), html: `⬆ Upgrade <kbd>U</kbd> ${pearl(upCost)}` }) : h('span.tp-max', {}, t.level >= 3 ? '★ Max level' : role === 0 ? '' : 'Only the owner or the Builder can upgrade'),
-        t.role === role ? h('button.btn.ghost.small', { onclick: () => this.a.onSell(t.id), html: `Sell <kbd>S</kbd> ${pearl(refund)}` }) : null,
-        h('button.btn.ghost.small', { onclick: () => this.select(null) }, '✕'),
+        upCost != null ? h('button.btn.secondary.small', { disabled: !seat || seat.pearls < upCost, onclick: () => this.a.onUpgrade(t.id), html: `⬆ Upgrade <kbd>E</kbd> ${pearl(upCost)}` }) : h('span.tp-max', {}, t.level >= 3 ? '★ Max level' : role === 0 ? '' : 'Only the owner or the Builder can upgrade'),
+        t.role === role ? h('button.btn.ghost.small', { onclick: () => this.a.onSell(t.id), html: `Sell <kbd>G</kbd> ${pearl(refund)}` }) : null,
       ),
     );
     this.tp.classList.remove('hidden');

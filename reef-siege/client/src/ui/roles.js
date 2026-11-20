@@ -13,6 +13,7 @@ export class RolePicker {
         h('div.role-top', {}, h('span.role-icon', {}, r.icon), h('div', {}, h('div.role-name', {}, r.name), h('div.role-critter', {}, r.critter))),
         h('div.role-blurb', {}, r.blurb),
         h('div.role-towers', {}, ...r.towers.map((k) => h('span.role-tower', { title: TOWERS[k].blurb }, `${TOWERS[k].icon} ${TOWERS[k].name}`))),
+        h('div.role-ab', { title: r.weapon.desc }, h('b', {}, `${r.weapon.icon} ${r.weapon.name}`), compact ? null : h('span', {}, ' — ' + r.weapon.desc)),
         h('div.role-ab', { title: r.ability.desc }, h('b', {}, `${r.ability.icon} ${r.ability.name}`), compact ? null : h('span', {}, ' — ' + r.ability.desc)),
         compact ? null : h('div.role-passive', {}, '★ ' + r.passive),
         who,

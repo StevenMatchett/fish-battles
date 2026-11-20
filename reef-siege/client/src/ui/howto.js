@@ -19,12 +19,13 @@ export function openHowTo(parent, o = {}) {
     basics: () => h('div.ht-grid', {},
       card(1, '🐚', 'Save the Coral Heart', `Sea critters swim down the trench toward the <b>Coral Heart</b>. Each one that gets there takes a bite. Everyone shares the Heart — survive <b>${FINAL_WAVE} waves</b> to win.`),
       card(2, '🦀🗡️🪼', 'One role each', 'Every player is a different <b>role</b> with its own two towers and a special <b>ability</b>. Nobody can do it alone: talk, and cover each other\'s gaps.'),
-      card(3, '🛠️', 'Build & upgrade', 'Pick a tower (<kbd>1</kbd> <kbd>2</kbd>) and click the seabed. Click a tower to <b>upgrade</b> it (up to ★★★) or sell it. You earn pearls from every kill and every wave.'),
-      card(4, '🃏', 'Power-ups', 'After each wave you pick <b>1 of 3 power-up cards</b> for your role, and the team <b>votes</b> on a boon for everyone. Hit <b>Ready</b> when you\'re done building.'),
+      card(3, '🔫', 'Shoot & build', 'You\'re down on the seabed in first person. <b>Shoot</b> with your role\'s weapon, and press <kbd>1</kbd> <kbd>2</kbd> to <b>build towers</b> where you aim. Look at a tower and press <kbd>E</kbd> to upgrade it. Enemies that swim past you <b>bite</b> — get knocked out and you\'re back at the Heart in a few seconds.'),
+      card(4, '🃏', 'Power-ups', 'After each wave press <kbd>Tab</kbd>: pick <b>1 of 3 power-up cards</b>, and <b>vote</b> on a boon for the whole team. Hit <kbd>R</kbd> (Ready) when you\'re done building.'),
     ),
     roles: () => h('div.ht-roles', {}, ...ROLES.map((r) => h('div.ht-role', { style: { '--c': r.color } },
       h('div.ht-role-head', {}, h('span', {}, r.icon), h('b', {}, `${r.name}`), h('small', {}, r.critter)),
       h('div', {}, r.blurb),
+      h('div.ht-tower', { html: `${r.weapon.icon} <b>${r.weapon.name}</b> (weapon) — ${r.weapon.desc}` }),
       ...r.towers.map((k) => h('div.ht-tower', { html: `${TOWERS[k].icon} <b>${TOWERS[k].name}</b> — ${TOWERS[k].blurb}` })),
       h('div.ht-tower', { html: `${r.ability.icon} <b>${r.ability.name}</b> (Q) — ${r.ability.desc}` }),
       h('div.ht-passive', {}, '★ ' + r.passive),
@@ -32,10 +33,12 @@ export function openHowTo(parent, o = {}) {
     enemies: () => h('div.ht-enemies', {}, ...ENEMIES.filter((e) => e.key !== 'jellyling').map((e) => h('div.ht-enemy' + (e.boss ? '.boss' : ''), {},
       h('span.ht-e-icon', {}, ENEMY_ICON[e.key]), h('div', {}, h('b', {}, e.name), h('small', {}, e.blurb))))),
     controls: () => h('div.ht-controls', { html: `
-      <div><kbd>1</kbd> <kbd>2</kbd> pick a tower to build, then click the seabed (right-click / <kbd>Esc</kbd> to stop)</div>
-      <div><kbd>Q</kbd> your ability (click a spot if it needs aiming)</div>
-      <div>Click a tower: <kbd>U</kbd> upgrade · <kbd>S</kbd> sell (full refund until the next wave starts)</div>
-      <div><kbd>R</kbd> ready for the next wave · <kbd>F</kbd> ping the map for your team</div>
+      <div>Click the game to grab the mouse · <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> hop · mouse to look</div>
+      <div><b>Left click</b> shoot (hold for full auto) · <kbd>Tab</kbd> power-ups, team vote and menu (frees the mouse)</div>
+      <div><kbd>1</kbd> <kbd>2</kbd> pick a tower, aim at the seabed and click to build (right-click / <kbd>Esc</kbd> to stop)</div>
+      <div><kbd>Q</kbd> your ability (aim where it should land, then click or <kbd>Q</kbd> again)</div>
+      <div>Look at a tower: <kbd>E</kbd> upgrade · <kbd>G</kbd> sell (full refund until the next wave starts)</div>
+      <div><kbd>R</kbd> ready for the next wave · <kbd>F</kbd> / middle click: ping where you're looking</div>
       <div><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd> <kbd>N</kbd> emotes · <kbd>M</kbd> mute · <kbd>H</kbd> this help</div>
       <div style="margin-top:10px;opacity:.8">Bosses arrive on waves ${BOSS_WAVES.join(', ')}. Spikes go <b>on</b> the path; everything else goes on the sand.</div>` }),
   };

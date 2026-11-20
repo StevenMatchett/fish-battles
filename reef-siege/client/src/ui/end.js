@@ -28,10 +28,21 @@ export class EndScreen {
     this.body.innerHTML = `
       <div class="end-title ${r.win ? 'win' : 'lose'}">${r.win ? '🐚 The reef is saved!' : '💔 The Coral Heart fell…'}</div>
       <div class="end-sub">${r.win ? `All ${FINAL_WAVE} waves beaten with ${r.heart}/${r.heartMax} Heart left` : `You held out until wave ${r.wave} of ${FINAL_WAVE}`} · ${fmtTime(r.time)} · ${esc(state.options.difficulty)}</div>
-      <table class="end-table"><thead><tr><th>Role</th><th>Damage</th><th>Kills</th><th>Pearls earned</th><th>Built</th><th>Abilities</th><th>Power-ups</th></tr></thead><tbody>${rows}</tbody></table>`;
+      <table class="end-table"><thead><tr><th>Role</th><th>Damage</th><th>Kills</th><th>Pearls earned</th><th>Built</th><th>Abilities</th><th>Power-ups</th></tr></thead><tbody>${rows}</tbody></table>${this.sharpshooters(r)}`;
     const host = isHost();
     this.againBtn.classList.toggle('hidden', !host);
     this.waitEl.classList.toggle('hidden', host);
+  }
+
+  sharpshooters(r) {
+    if (!r.players?.length) return '';
+    const rows = [...r.players].sort((a, b) => b.kills - a.kills).map((p, i) => {
+      const n = r.playerNames?.[p.slot] || { name: 'Someone' };
+      const role = ROLES[p.role];
+      const acc = p.shots ? Math.round((p.hits / p.shots) * 100) : 0;
+      return `<tr class="${p.slot === state.you ? 'me' : ''}" style="--c:${role.color}"><td class="er-role"><span>${i === 0 ? '🏆' : role.icon}</span><div><b>${n.bot ? '🤖 ' : ''}${esc(n.name)}</b><small>${role.weapon.icon} ${role.weapon.name}</small></div></td><td>${p.kills}</td><td>${p.dmg.toLocaleString()}</td><td>${acc}%</td><td>${p.downs}</td></tr>`;
+    }).join('');
+    return `<div class="end-sub2">🎯 Sharpshooters</div><table class="end-table"><thead><tr><th>Player</th><th>Kills</th><th>Weapon damage</th><th>Accuracy</th><th>Knocked out</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
 
   show(v) {

@@ -400,7 +400,8 @@ export class Room {
   endGame(result) {
     const names = {};
     for (const s of result.seats) names[s.role] = this.playersOf(s.role).map((p) => ({ name: p.name, bot: p.bot }));
-    this.gameoverMsg = { t: 'gameover', ...result, names };
+    const playerNames = Object.fromEntries(result.players.map((q) => [q.slot, { name: this.players[q.slot]?.name ?? 'Someone', bot: !!this.players[q.slot]?.bot }]));
+    this.gameoverMsg = { t: 'gameover', ...result, names, playerNames };
     this.lastResult = result;
     console.log(`[room ${this.code}] game over: ${result.win ? 'WIN' : 'loss'} on wave ${result.wave}, heart ${result.heart}/${result.heartMax}`);
     this.broadcast(this.game.stateMsg());
