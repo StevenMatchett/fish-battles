@@ -1,0 +1,82 @@
+// Central client state + a tiny event bus + localStorage prefs.
+const listeners = new Map();
+
+export function on(evt, fn) {
+  if (!listeners.has(evt)) listeners.set(evt, new Set());
+  listeners.get(evt).add(fn);
+  return () => listeners.get(evt).delete(fn);
+}
+
+export function emit(evt, data) {
+  const set = listeners.get(evt);
+  if (!set) return;
+  for (const fn of [...set]) {
+    try {
+      fn(data);
+    } catch (err) {
+      console.error(`[bus] handler for ${evt} failed`, err);
+    }
+  }
+}
+
+export const state = {
+  screen: 'boot', // boot | join | lobby | game
+  phase: 'lobby', // server room phase: lobby | playing | gameover
+  paused: false,
+  you: -1,
+  room: '',
+  hostSlot: -1,
+  options: { difficulty: 'normal', map: 'shallows' },
+  players: new Map(), // slot -> { slot, name, role, connected, bot }
+  lobbyAt: 0,
+  game: null, // last 'state' message
+  gameAt: 0,
+  towers: [], // last 'towers' message .towers
+  team: null,
+  mods: {}, // role -> mods
+  draft: null, // { role, wave, cards, picked }
+  gameover: null,
+  ping: 0,
+  connected: false,
+};
+
+export const isHost = () => state.you >= 0 && state.you === state.hostSlot;
+export const me = () => state.players.get(state.you) || null;
+export const myRole = () => me()?.role ?? -1;
+export const playerName = (slot) => state.players.get(slot)?.name ?? 'Someone';
+export const mySeat = () => state.game?.seats.find((s) => s.role === myRole()) || null;
+export const canPause = () => state.phase === 'playing' && [...state.players.values()].filter((p) => !p.bot).length === 1;
+/** Names of everyone playing a role. */
+export const roleNames = (role) => [...state.players.values()].filter((p) => p.role === role).map((p) => p.name);
+
+export function graceLeft(slot) {
+  const p = state.players.get(slot);
+  if (!p || p.bot || p.connected || p.graceLeft == null) return null;
+  return Math.max(0, Math.ceil(p.graceLeft - (performance.now() - state.lobbyAt) / 1000));
+}
+
+const LS = 'siege.';
+export const prefs = {
+  get(key, def) {
+    try {
+      const v = localStorage.getItem(LS + key);
+      return v == null ? def : JSON.parse(v);
+    } catch {
+      return def;
+    }
+  },
+  set(key, val) {
+    try {
+      localStorage.setItem(LS + key, JSON.stringify(val));
+    } catch {
+      /* ignore */
+    }
+  },
+  del(key) {
+    try {
+      localStorage.removeItem(LS + key);
+    } catch {
+      /* ignore */
+    }
+  },
+};
