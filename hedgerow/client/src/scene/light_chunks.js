@@ -24,6 +24,7 @@ export const L = {
   hlFogSun: { value: new THREE.Color(1, 0.8, 0.5) },
   hlFogK: { value: new THREE.Vector4(0.002, 0.0026, 0.0036, 0.05) }, // extinction per metre rgb, height falloff
   hlShade: { value: 6 }, // shadow taps
+  hlWet: { value: 0.35 }, // how rain-wet the town is, 0..1
   hlMean: { value: new THREE.Color(0.3, 0.3, 0.3) }, // average sky irradiance, for rooms where light comes from all round
   // last frame's picture and depth, for reflections in still water (materials that define HL_REFLECT)
   hlPrev: { value: null }, hlPrevZ: { value: null }, hlPrevM: { value: new THREE.Matrix4() }, hlPrevOn: { value: 0 }, hlClip: { value: new THREE.Vector2(0.06, 220) },
@@ -71,7 +72,7 @@ ${GRID_GLSL}
 #ifdef USE_FOG
   varying vec3 vFogW;
 #endif
-uniform vec3 hlMean;
+uniform vec3 hlMean; uniform float hlWet;
 vec3 hlLampAmb = vec3( 0.0 );
 #if defined( HL_REFLECT ) && defined( USE_FOG )
   uniform sampler2D hlPrev; uniform highp sampler2D hlPrevZ; uniform mat4 hlPrevM; uniform float hlPrevOn; uniform vec2 hlClip;

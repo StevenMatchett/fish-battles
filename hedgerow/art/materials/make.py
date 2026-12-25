@@ -149,7 +149,7 @@ def render_col(base, s, under, dirt=1.):
     col = col * (1 - .5 * k['crack'] - .3 * k['craze'] - .22 * k['pit'])[..., None]
     return H, mix3(col, under * .92, k['chip'] * .8), clip(.9 + .03 * noise(s + 6, 4, 60) + .05 * k['chip'])
 def cream():
-    H, c, r = render_col(rgb(206, 196, 174), 540, rgb(176, 167, 149)); save('cream', render_m, H, c, r, size=2048, orm=1024, q=(80, 74, 66))
+    H, c, r = render_col(rgb(196, 186, 165), 540, rgb(176, 167, 149)); save('cream', render_m, H, c, r, size=2048, orm=1024, q=(80, 74, 66))
 def rose(): colour_only('rose', render_col(rgb(186, 159, 142), 560, rgb(181, 164, 147))[1])
 def plaster(): colour_only('plaster', render_col(rgb(204, 199, 186), 580, rgb(182, 174, 158), .6)[1])
 def colour_only(key, c, size=1024, q=80):
@@ -196,8 +196,9 @@ def planks():
     c = c * lerp(1, .24 / np.maximum(blur(lum(c), 22), .05), .7)[..., None]  # even out the photo's pale boards
     c = lerp(c, lum(c)[..., None] * rgb(268, 252, 232), .4) * 1.62
     worn = step(-.2, 1.6, noise(s, 2, 30, .8, 1, 2.5)); c = mix3(c, (lum(c) * 1.05 + .05)[..., None] * rgb(255, 238, 212), worn * .5)
-    dirt = step(.4, 1.9, noise(s + 1, 3, 50, .8)); c = c * (1 - .22 * dirt)[..., None]
-    save('planks', m, h * 5 + (lum(flat(c, 12)) - 1) * .0004, c, clip(.78 - .1 * worn + .12 * dirt))
+    dirt = step(.4, 1.9, noise(s + 1, 3, 50, .8)); c = c * (1 - .12 * dirt)[..., None]
+    soft = blur(c, 10); c = lerp(soft, c, .72) * 1.2
+    save('planks', m, h * 4 + (lum(flat(c, 12)) - 1) * .0004, c, clip(.78 - .1 * worn + .12 * dirt))
 def barn():
     """The scanned lap boards stood on end, with an old tar wash weathered off in streaks."""
     m = 1.5; metres(m); s = 760; c = np.rot90(S('brown_planks_04', 'diff')).copy(); h = np.rot90(scan_h('brown_planks_04', 1.2, 400)).copy()
@@ -215,9 +216,9 @@ def grain(s, along=9):
     x = xx + wx - push
     return take(noise(s + 3, 26, 500, .35, 1, 60), x, yy), take(noise(s + 4, 150, 1000, 0, 1, 26), x, yy), step(2.05, 2.5, take(noise(s + 5, 55, 420, .5, 1, along * 5), x, yy) + .45 * noise(s + 6, 3, 14, .5, 1, 3)), kn
 def timber():
-    m = 1.0; metres(m); s = 810; g, fib, ck, kn = grain(s); w = noise(s + 9, 1.5, 20, .8, 1, 3)
-    col = mix3(np.broadcast_to(rgb(118, 104, 87), (N, N, 3)), rgb(82, 68, 54), step(-.9, 1.3, g) * .8) * (1 + .09 * fib + .09 * w)[..., None]
-    col = mix3(col, rgb(140, 131, 117) * (1 + .09 * fib + .06 * g)[..., None], step(.1, 1.5, w) * .55); col = mix3(col, rgb(58, 45, 36), kn * .7) * (1 - .72 * ck)[..., None]
+    m = 1.0; metres(m); s = 810; g, fib, ck, kn = grain(s); w = noise(s + 9, 4, 40, .7, 1, 3)
+    col = mix3(np.broadcast_to(rgb(136, 123, 105), (N, N, 3)), rgb(112, 98, 81), step(-.9, 1.3, g) * .7) * (1 + .055 * fib + .04 * w)[..., None]
+    col = mix3(col, rgb(147, 139, 126) * (1 + .05 * fib + .035 * g)[..., None], step(-.4, 1.8, w) * .55); col = mix3(col, rgb(98, 80, 64), kn * .6) * (1 - .55 * ck)[..., None]
     adze = noise(s + 10, 5, 16, .5, 1, 1.4) * .0016; worm = step(2.7, 3., noise(s + 11, 130, 330, 0)); col = col * (1 - .5 * worm)[..., None]
     save('timber', m, adze - g * .00035 + fib * .0001 - ck * .003 - worm * .0015, col, clip(.84 + .04 * g))
 def trim():
@@ -278,23 +279,23 @@ def straw(P, r, l0, l1, w0, w1, z, bright=1.):
     z0 = r.uniform(0, z); P.strand(*r.uniform(0, N, 2), r.uniform(0, 6.3), r.uniform(l0, l1), r.uniform(w0, w1), z0, z0 + r.normal(0, z * .5), c, c * .9, r.normal(0, .12), tip=.03)
 def grass():
     m = 4.0; metres(m); s = 1010; r = rng(s); f = tone(S('forrest_ground_03', 'diff'), .85, 120)
-    big = noise(s, 3, 9, .6); mid = noise(s + 1, 5, 40, .7); lush = step(-1.9, -.1, big + .6 * mid)
-    P = Pile(mid * .004 + scan_h('forrest_ground_03', 2, 120) * 1.5, mix3(rgb(104, 94, 74) * f, rgb(78, 74, 45) * f, lush) * .8)
+    big = noise(s, 3, 9, .6); mid = noise(s + 1, 5, 40, .7); lush = step(-2.4, -.7, big + .6 * mid)
+    P = Pile(mid * .004 + scan_h('forrest_ground_03', 2, 120) * 1.5, mix3(rgb(104, 94, 74) * f, rgb(92, 90, 58) * f, lush) * .85)
     n = 60000; X, Y = r.uniform(0, N, (2, n)); A = noise(s + 2, 2, 10) * 1.3
-    greens = np.array([(94, 99, 54), (83, 91, 48), (106, 107, 62), (118, 112, 72), (136, 122, 84), (152, 136, 98), (72, 80, 43)], np.float32) / 255
+    greens = np.array([(116, 122, 72), (103, 113, 63), (130, 131, 82), (142, 135, 92), (160, 146, 106), (176, 161, 121), (92, 102, 58)], np.float32) / 255
     for i in range(n):
         xi, yi = int(X[i]), int(Y[i]); q = lush[yi, xi]
         if r.random() > .12 + .9 * q: continue
         dry = r.random() > .72 + .2 * q
         c = greens[r.integers(4, 6) if dry else r.choice([0, 1, 2, 3, 6], p=[.3, .26, .2, .1, .14])] * r.uniform(.78, 1.18)
-        P.strand(X[i], Y[i], A[yi, xi] + r.normal(0, 1.1), r.uniform(18, 46) * (.7 if dry else 1), r.uniform(1.0, 2.1), r.uniform(0, .006), r.uniform(.002, .022) * r.uniform(.4, 1), c * .55, c * 1.1, r.normal(0, .35), tip=.6)
+        P.strand(X[i], Y[i], A[yi, xi] + r.normal(0, 1.1), r.uniform(18, 46) * (.7 if dry else 1), r.uniform(1.0, 2.1), r.uniform(0, .006), r.uniform(.002, .022) * r.uniform(.4, 1), c * .66, c * 1.12, r.normal(0, .35), tip=.6)
     for _ in range(900):  # clover here and there
         x, y = r.uniform(0, N, 2)
         if mid[int(y), int(x)] + big[int(y), int(x)] < .5: continue
         a = r.uniform(0, 6.28); sz = r.uniform(8, 14); c = rgb(74, 84, 48) * r.uniform(.85, 1.15)
         for k in range(3): b = a + k * 2.09; P.leaf(x + np.cos(b) * sz * .5, y + np.sin(b) * sz * .5, b, sz, sz * .85, .014, 0, 0, c)
-    c = P.c * (1 + .1 * mid + .1 * big)[..., None]; c = lerp(c, lum(c)[..., None], .08)
-    save('grass', m, P.h, c, .94, size=2048, orm=512, nstr=.55, ao=.5, q=(70, 62, 60), cavity=.5)
+    c = P.c * (1 + .06 * mid + .05 * big)[..., None]; c = lerp(c, lum(c)[..., None], .08) * 1.34
+    save('grass', m, P.h, c, .94, size=2048, nsize=1024, orm=512, nstr=.45, ao=.3, q=(68, 60, 60), cavity=.4)
 def dirt():
     m = 2.5; metres(m); s = 1060; r = rng(s); mid = noise(s, 3, 40, .8); c = rgb(120, 107, 87) * tone(S('forrest_ground_03', 'diff'), .85, 120) * (1 + .1 * mid)[..., None]
     P = Pile(scan_h('forrest_ground_03', 2, 120) * 1.6 + mid * .003 + noise(s + 1, 90, 600, .2) * .0006, c); pebbles(P, r, 700, 3, 11, .004)
@@ -312,7 +313,7 @@ def mud():
     for _ in range(420):
         q = 4 + 20 * r.random() ** 3; x, y = r.uniform(0, N, 2); cc = np.array([(98, 92, 80), (78, 74, 64), (112, 104, 88)][r.integers(3)], np.float32) / 255; z = h[int(y), int(x)] - .003
         P.pebble(x, y, q, r, z, cc)
-    save('mud', m, P.h, mix3(P.c, P.c * .72, lo), lerp(.62, .3, lo), nstr=.9)
+    save('mud', m, P.h, mix3(P.c, P.c * .8, lo) * 1.5, lerp(.86, .6, lo), nstr=.7, cavity=.2)
 
 
 # ---------------------------------------------------------------- plants
@@ -337,23 +338,18 @@ def weave(n, s, slack=1.):
     over = np.where((iu + iv) % 2 == 0, .5, -.5); r = rng(s + 2); ta, tb = r.normal(0, 1, n).clip(-1.5, 1.5)[iu % n], r.normal(0, 1, n).clip(-1.5, 1.5)[iv % n]
     ha = np.sqrt(np.maximum(0, 1 - (fu / (.36 + .07 * ta)) ** 2)) * (1 + over * np.cos(fv * np.pi)); hb = np.sqrt(np.maximum(0, 1 - (fv / (.36 + .07 * tb)) ** 2)) * (1 - over * np.cos(fu * np.pi))
     return np.maximum(ha, hb).astype(np.float32) / 1.5, np.where(ha > hb, ta, tb).astype(np.float32)
-def burlap():
-    m = .8; metres(m); s = 1310; h, t = weave(168, s); c = rgb(148, 126, 91) * (1 + .045 * t + .05 * noise(s + 5, 200, 900, 0))[..., None] * lerp(.42, 1.08, h)[..., None]
-    c = mix3(c, rgb(112, 98, 76) * lerp(.65, 1., h)[..., None], step(-.5, 2.2, noise(s + 6, 4, 200, .6)) * .5)
-    save('burlap', m, h * .0011 + noise(s + 7, 2, 10) * .003, c, .95, q=(74, 66, 60))
 def sandbag():
-    m = 1.2; px = metres(m); s = 1340; w, th = weave(240, s + 1, 1.4); wx = noise(s + 2, 3, 12) * 9; wy = noise(s + 3, 3, 12) * 10
-    ids, *_ = courses([1, 1.04, .96, 1.02, 1, .98], lambda k, r: [1, 1.05], s + 4, bond=lambda k: (k % 2) * .25 + rng(k + 3).uniform(-.05, .05), wx=wx, wy=wy, jitter=.06); L = Laid(ids); d = L.d * px
-    crease = noise(s + 5, 7, 40, .8, .7, 1.5); H = np.sqrt(1 - (1 - clip(d / .075)) ** 2) * .055 + crease * .0024 * (1 + 1.4 * np.exp(-d / .03)) + w * .0008 + noise(s + 6, 3, 9) * .004
-    col = pick(L, [(168, 150, 118), (156, 140, 112), (178, 162, 132), (146, 133, 107)], [3, 3, 2, 2], s + 7, .06, .012) * (1 + .035 * th)[..., None] * lerp(.62, 1.06, w)[..., None]
-    # the sewn mouth: a line of stitches down one end of each bag
-    end = nd.gaussian_filter1d(L.d, 2, axis=1, order=1, mode='wrap') > .6
-    sx = np.exp(-((d - .024) / .0016) ** 2) * (np.cos(yy * px / .011 * 2 * np.pi) > -.2) * end; col = mix3(col, rgb(182, 168, 136), sx * .8); H = H + sx * .0016
-    col = mix3(col, rgb(108, 94, 72) * lerp(.7, 1, w)[..., None], step(-.2, 1.7, noise(s + 9, 2, 40, .8)) * .55) * (1 - .22 * step(.5, 1.8, noise(s + 10, 1.5, 12)))[..., None]
-    save('sandbag', m, H, col * lerp(.6, 1, step(0, .012, d))[..., None], .95, nstr=.7, ao=.35, cavity=.35)
+    """Loose jute weave, dusty and handled; the bags themselves are geometry."""
+    m = .8; metres(m); s = 1310; h, t = weave(168, s); c = rgb(186, 166, 130) * (1 + .04 * t + .05 * noise(s + 5, 200, 900, 0))[..., None] * lerp(.55, 1.06, h)[..., None]
+    c = mix3(c, rgb(146, 131, 106) * lerp(.7, 1., h)[..., None], step(-.5, 2.2, noise(s + 6, 4, 200, .6)) * .55)
+    slub = step(1.9, 2.6, noise(s + 8, 60, 500, .3, 9, 1)) + step(1.9, 2.6, noise(s + 9, 60, 500, .3, 1, 9)); c = c * (1 + .1 * slub)[..., None]
+    save('sandbag', m, h * .0011 + slub * .0003 + noise(s + 7, 2, 10) * .003, c, .95, q=(74, 66, 60), cavity=.2)
 def canvas():
-    m = 1.0; metres(m); s = 1370; h, t = weave(256, s, .5); c = rgb(122, 118, 92) * (1 + .025 * t + .03 * noise(s + 6, 4, 30, .8))[..., None] * lerp(.72, 1.04, h)[..., None]
-    save('canvas', m, h * .0005 + noise(s + 5, 2, 9, 1.2) * .004, c * (1 - .2 * step(0, 2.6, noise(s + 7, 5, 300, .6)))[..., None], .92, q=(70, 64, 60))
+    """Pale dusty hessian; the town tints it for sacks, tarpaulins and awnings."""
+    m = 1.0; metres(m); s = 1370; h, t = weave(150, s, .8); slub = step(1.9, 2.6, noise(s + 8, 60, 500, .3, 9, 1)) + step(1.9, 2.6, noise(s + 9, 60, 500, .3, 1, 9))
+    c = rgb(170, 163, 148) * (1 + .03 * t + .03 * noise(s + 6, 4, 30, .8) + .04 * noise(s + 4, 200, 900, 0) + .07 * slub)[..., None] * lerp(.62, 1.05, h)[..., None]
+    c = mix3(c, rgb(146, 136, 117) * lerp(.75, 1, h)[..., None], step(-.4, 2.4, noise(s + 7, 5, 300, .6)) * .5)
+    save('canvas', m, h * .0013 + slub * .0003 + noise(s + 5, 2, 9, 1.2) * .003, c, .96, q=(72, 66, 60), cavity=.15)
 def rope():
     m = .25; metres(m); s = 1390; tw = (U * 6 + V * 5) % 1; st = np.sqrt(np.maximum(1 - (tw * 2 - 1) ** 2, 0)); yarn = np.cos((tw * 7 + V * 40) * 2 * np.pi); fz = noise(s, 90, 700, .1)
     c = rgb(158, 136, 98) * (1 + .1 * yarn + .09 * fz + .08 * noise(s + 1, 2, 20))[..., None] * lerp(.38, 1.05, st)[..., None]; save('rope', m, st * .012 + yarn * .0009 + fz * .0002, c, .93, size=512, orm=256, nstr=.7, ao=.6)
@@ -363,7 +359,7 @@ def rope():
 def iron():
     m = 1.0; metres(m); s = 1410; ham = noise(s, 9, 40, .4); w = noise(s + 1, 2, 60, .8); ru = step(1.5, 2.6, .9 * w + .6 * noise(s + 2, 40, 500, .5)); pits = noise(s + 3, 80, 600, .2)
     rc = mix3(rgb(94, 62, 44) * (1 + .15 * pits)[..., None], rgb(126, 80, 50) * (1 + .12 * pits)[..., None], step(.2, 1.4, noise(s + 4, 12, 200, .5)))
-    save('iron', m, ham * .0005 + ru * (.0003 + pits * .00018), mix3(rgb(52, 52, 52) * (1 + .1 * ham)[..., None], rc, ru * .6), lerp(.55 + .06 * ham, .9, ru), .75 * (1 - ru), q=(74, 70, 66))
+    save('iron', m, ham * .0005 + ru * (.0003 + pits * .00018), mix3(rgb(52, 52, 52) * (1 + .1 * ham)[..., None], rc, ru * .6), lerp(.55 + .06 * ham, .9, ru), .75 * (1 - ru), size=512, q=(82, 78, 72))
 def metalDark():
     m = 1.0; metres(m); s = 1440; b = scan('Metal009', 'rough'); b = b / blur(b, 60); w = noise(s, 2, 60, .8); scr = step(2.2, 2.7, noise(s + 1, 60, 500, .1, 1, 40)) + step(2.4, 2.8, noise(s + 2, 60, 500, .1, 30, 1))
     ru = step(2.2, 3., w + .7 * noise(s + 3, 60, 500, .3)) * .6; c = mix3(rgb(74, 76, 80) * (1 + .06 * w + .35 * scr)[..., None], rgb(98, 68, 50), ru * .7)
@@ -372,7 +368,7 @@ def truck():
     m = 2.0; metres(m); s = 1470; w = noise(s, 2, 60, .8); f = noise(s + 1, 40, 400, .4); q = w * .6 + f * .8 - .25; chip = step(1.75, 1.85, q); edge = step(1.45, 1.75, q) - chip
     c = mix3(rgb(86, 89, 66) * (1 + .04 * w + .02 * f)[..., None], rgb(104, 104, 82), step(-.5, 2, noise(s + 2, 3, 30, .8)) * .35); c = mix3(c, rgb(98, 66, 47) * (1 + .15 * f[..., None]), chip) * (1 - .15 * edge)[..., None]
     c = mix3(c, rgb(88, 66, 48), step(.9, 2., noise(s + 3, 12, 150, .5, 1, 9)) * .3); dust = step(-.5, 1.5, noise(s + 4, 2, 40, .8)); c = mix3(c, rgb(124, 112, 90), dust * .38)
-    save('truck', m, noise(s + 5, 3, 12) * .0008 + noise(s + 6, 300, 900, 0) * .00003 - chip * .0005, c, clip(lerp(.58 + .2 * dust, .9, chip)), q=(76, 72, 66))
+    save('truck', m, noise(s + 5, 3, 12) * .0008 + noise(s + 6, 300, 900, 0) * .00003 - chip * .0005, c, clip(lerp(.58 + .2 * dust, .9, chip)), nsize=512, q=(80, 78, 66))
 def glass():
     m = .6; metres(m); s = 1500; dust = step(-.2, 1.8, noise(s + 1, 2, 60, .8)); drip = step(1.2, 2.6, noise(s + 2, 30, 300, .5, 1, 10)); d = clip(.12 + .45 * dust + .2 * drip)
     c = mix3(np.broadcast_to(rgb(38, 46, 44), (N, N, 3)), rgb(136, 130, 114), d * .45); save('glass', m, noise(s, 3, 14, 1, 1, 1.6) * .0006, c, .05 + .32 * d, size=512, orm=512, alpha=clip(.42 + .4 * d), ao=0)
@@ -383,8 +379,8 @@ def concrete():
     save('concrete', m, L.norm(s) * .0012 + (L.d < 2) * .0012 + gr * .0002 + w * .0005 - hole * .003 + noise(s + 7, 200, 900, 0) * .0001, c, clip(.86 + .05 * w))
 def limestone():
     m = 1.5; metres(m); s = 1560; w = noise(s + 1, 2, 60, .8); chip = step(2.2, 2.4, noise(s + 2, 10, 120, .7)); pit = step(1.9, 2.5, noise(s + 3, 90, 400, .1))
-    c = rgb(186, 175, 152) * tone(S('sandstone_cracks', 'diff'), .9, 80, .6) * (1 + .05 * w)[..., None] * (1 - np.float32([.17, .18, .19]) * step(-.2, 2.4, noise(s + 4, 5, 200, .6))[..., None])
-    c = mix3(c, rgb(124, 122, 104), step(1.1, 1.6, noise(s + 5, 14, 120, .8)) * .5) * (1 - .25 * pit)[..., None]
+    c = rgb(198, 187, 164) * tone(S('sandstone_cracks', 'diff'), .9, 80, .6) * (1 + .05 * w)[..., None] * (1 - np.float32([.1, .11, .125]) * step(-.2, 2.4, noise(s + 4, 5, 200, .6))[..., None])
+    c = mix3(c, rgb(124, 122, 104), step(1.3, 2.6, noise(s + 5, 30, 400, .5)) * .35) * (1 - .25 * pit)[..., None]
     save('limestone', m, scan_h('sandstone_cracks', 1.5, 70) * .3 + noise(s, 40, 160, .2, 5, .8) * .0005 * (1 - chip) - chip * .004 - pit * .0012 + w * .0008, c, .88)
 
 
@@ -395,7 +391,7 @@ def macro():
 
 
 ALL = dict(stone=stone, brick=brick, flag=flag, cobble=cobble, cream=cream, rose=rose, plaster=plaster, roof=roof_, slate=slate, planks=planks, barn=barn, timber=timber, trim=trim, cart=cart, crate=crate,
-           grass=grass, dirt=dirt, hay=hay, mud=mud, hedge=hedge, bark=bark, burlap=burlap, sandbag=sandbag, canvas=canvas, rope=rope, iron=iron, metalDark=metalDark, truck=truck, glass=glass, concrete=concrete, limestone=limestone, macro=macro)
+           grass=grass, dirt=dirt, hay=hay, mud=mud, hedge=hedge, bark=bark, sandbag=sandbag, canvas=canvas, rope=rope, iron=iron, metalDark=metalDark, truck=truck, glass=glass, concrete=concrete, limestone=limestone, macro=macro)
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     for k in sys.argv[1:] or ALL: ALL[k]()

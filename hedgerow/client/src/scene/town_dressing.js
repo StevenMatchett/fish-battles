@@ -25,10 +25,10 @@ export function quays(k) {
 
 // ---------------------------------------------------------------- dirt and debris
 const canal = (x, z) => !solidAt(x, -0.1, z);
-function pebble(k, x, z, y, s, i = Math.floor(R() * 3)) { k.put(`rubble${i}`, x, y + s * 0.12, z, { s: s * R.r(0.7, 1.3), ry: R() * 6, rx: R.r(-0.5, 0.5), rz: R.r(-0.5, 0.5), tint: vary(0.85, 0.3) }); }
+function pebble(k, x, z, y, s, i = Math.floor(R() * 2) * 2) { k.put(`rubble${i}`, x, y + s * 0.12, z, { s: s * R.r(0.7, 1.3), ry: R() * 6, rx: R.r(-0.5, 0.5), rz: R.r(-0.5, 0.5), tint: vary(0.85, 0.3) }); }
 /** A low heap; never higher than about 15 cm. */
 export function heap(k, x, z, r, n, y = 0) {
-  k.at(x, y, z, R() * 6, () => k.grid('mud', 14, 5, (u, v) => { const a = -u * 6.2832, q = 1 - v, rr = r * q * (0.8 + 0.4 * noise3(Math.cos(a) * 1.5 + x, 0, Math.sin(a) * 1.5 + z)); return [Math.cos(a) * rr, 0.004 + 0.1 * Math.pow(v, 1.4) * (0.6 + 0.8 * noise3(Math.cos(a) * rr * 5 + x, 3, Math.sin(a) * rr * 5)), Math.sin(a) * rr]; }, { tintOf: (u, v) => 1.6 + 0.5 * R() }));
+  k.at(x, y, z, R() * 6, () => k.grid('dirt', 14, 5, (u, v) => { const a = -u * 6.2832, q = 1 - v, rr = r * q * (0.8 + 0.4 * noise3(Math.cos(a) * 1.5 + x, 0, Math.sin(a) * 1.5 + z)); return [Math.cos(a) * rr, 0.004 + 0.1 * Math.pow(v, 1.4) * (0.6 + 0.8 * noise3(Math.cos(a) * rr * 5 + x, 3, Math.sin(a) * rr * 5)), Math.sin(a) * rr]; }, { tintOf: (u, v) => 0.75 + 0.25 * R() }));
   for (let i = 0; i < n; i++) { const a = R() * 6.283, q = Math.pow(R(), 0.7) * r * 1.15; pebble(k, x + Math.cos(a) * q, z + Math.sin(a) * q, y + 0.07 * Math.max(0, 1 - q / r), R.r(0.05, 0.17)); }
 }
 export function debris(k) {
@@ -37,7 +37,7 @@ export function debris(k) {
     for (const s of sides(b)) {
       // a skirt of trodden dirt and grit where the wall meets the ground
       const n = Math.round(s.len / 0.45), depth = Array.from({ length: n + 1 }, () => R.r(0.16, 0.6));
-      k.at(s.x, 0, s.z, s.ry, () => k.grid('mud', n, 2, (u, v) => [u * s.len, [0.075, 0.03, 0.004][Math.round(v * 2)] * (v < 1 ? R.r(0.6, 1.2) : 1) + 0.012, -0.045 - depth[Math.round(u * n)] * v], { flipped: true, tintOf: (u, v) => 1.25 + 0.5 * v + R() * 0.3,
+      k.at(s.x, 0, s.z, s.ry, () => k.grid('dirt', n, 2, (u, v) => [u * s.len, [0.075, 0.03, 0.004][Math.round(v * 2)] * (v < 1 ? R.r(0.6, 1.2) : 1) + 0.012, -0.045 - depth[Math.round(u * n)] * v], { flipped: true, tintOf: (u, v) => 0.7 + 0.2 * v + R() * 0.15,
         keep: (i) => { const u = ((i + 0.5) / n) * s.len, [x, z] = s.at(u, 0.4); return !canal(x, z) && !s.ops.some((o) => o.type === 'door' && Math.abs(o.u - u) < o.w / 2 + 0.25); } }));
       for (let i = 0; i < s.len * 2.6; i++) { const u = R.r(-0.1, s.len + 0.1), out = 0.08 + Math.pow(R(), 2.2) * 0.8, [x, z] = s.at(u, out); if (canal(x, z) || solidAt(x, 0.1, z)) continue; pebble(k, x, z, 0.02, R.r(0.025, 0.1)); }
       for (const o of s.ops) if (o.soot) { const [x, z] = s.at(o.u, 0.45); if (!canal(x, z)) heap(k, x, z, 0.7, 34); }
@@ -104,15 +104,15 @@ export function signs(k) {
 
 // ---------------------------------------------------------------- cables
 export function cables(k) {
-  const line = (a, b, drop, r = 0.012) => {
+  const line = (a, b, drop) => {
     const n = 14, pts = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - drop * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; });
-    k.tube('metalDark', pts, r, 4, { tint: 0.35 });
+    k.tube('wire', pts, 0.012, 5);
     for (const p of [a, b]) { k.lathe('ware', [[0.02, 0], [0.045, 0.02], [0.03, 0.05], [0.045, 0.08], [0.02, 0.11]], 8, p[0], p[1] - 0.05, p[2], { tint: hex(0x8f9a90) }); }
   };
   for (const s of [1, -1]) {
     const f = (x, y, z) => [x * s, y, z * s];
     line(f(-15.9, 5.55, -2.2), f(-15.9, 5.6, 7.4), 0.5); line(f(-15.9, 5.35, -2.4), f(-15.9, 5.4, 7.7), 0.62); line(f(-15.9, 5.5, -11.5), f(-13, 5.5, -20.9), 0.45); line(f(-15.9, 5.5, 16.6), f(-16.2, 3.35, 20.9), 0.3);
-    line(f(-15.9, 5.2, -11.2), f(15.9, 5.2, 9), 1.3, 0.014); line(f(-15.9, 5.4, 9.2), f(-9.6, 3.55, 9.6), 0.4);
+    line(f(-15.9, 5.2, -11.2), f(15.9, 5.2, 9), 1.3); line(f(-15.9, 5.4, 9.2), f(-9.6, 3.55, 9.6), 0.4);
   }
 }
 
@@ -127,24 +127,58 @@ export function furnish(k) {
         const ok = [-0.55, 0, 0.55].every((d) => { const [ix, iz] = s.at(u + d, -T - 0.14); return !solidAt(ix, y0 + 1.4, iz) && !solidAt(ix, y0 + 0.5, iz); }) && !s.ops.some((o) => Math.abs(o.y - y0) < 2 && Math.abs(o.u - u) < o.w * 1.05 + 0.65);
         if (ok) free.push(u);
       }
-      let last = -9;
+      let last = -9, big = false;
+      const chapelish = b.kind === 'chapel';
       for (const u of free) {
-        if (u - last < 1.5 || R() < 0.35) continue;
+        if (u - last < 1.45 || R() < 0.12) continue;
         last = u;
         const q = R();
         k.at(...(([x, z]) => [x, y0, z])(s.at(u, -T)), s.ry, () => { // +z points into the room
           if (b.kind === 'barn') { k.box('timber', 0.9, 0.09, 0.03, 0, 1.7, 0.015, { c: 0.008 }); for (let i = 0; i < 3; i++) tool(k, (i - 1) * 0.3, 1.7, i); }
-          else if (q < 0.42) { // shelf
+          else if (!chapelish && !big && b.floors > 1 && u > 1.6 && u < s.len - 1.6) { big = true; if (f) wardrobe(k); else hearth(k); }
+          else if (q < 0.3) { // shelf
             for (const y of [1.25, 1.62]) { k.box('timber', 1.05, 0.03, 0.15, 0, y, 0.08, { c: 0.008, tint: vary(0.8), rz: R() < 0.2 ? 0.08 : 0 }); for (const e of [-0.42, 0.42]) k.box('timber', 0.03, 0.13, 0.12, e, y - 0.08, 0.065, { c: 0.008, tint: 0.7 }); clutter(k, 0, y + 0.015, 0.085, 0.85, 0.03, 5); }
-          } else if (q < 0.7) { // framed print, knocked askew
+          } else if (q < 0.42 && !chapelish) dresser(k);
+          else if (q < 0.54 && !chapelish) { // enamel basin and towel rail
+            k.lathe('ware', [[0.02, 0], [0.12, 0.02], [0.17, 0.09], [0.18, 0.095], [0.165, 0.09], [0.11, 0.035], [0, 0.03]], 18, 0, 0.86, 0.17, { sz: 0.85, tint: hex(0xcfd0c4) }); k.box('metalDark', 0.3, 0.02, 0.16, 0, 0.85, 0.08, { c: 0 }); k.box('ware', 0.34, 0.42, 0.012, 0, 1.55, 0.02, { c: 0.004, tint: hex(0x59605e) }); for (const e of [-1, 1]) { k.box('timber', 0.03, 0.48, 0.025, e * 0.18, 1.55, 0.02, { c: 0.008 }); k.box('timber', 0.36, 0.03, 0.025, 0, 1.55 + e * 0.225, 0.02, { c: 0.008 }); } k.grid('canvas', 6, 6, (a, v) => [0.28 + a * 0.24, 0.75 + v * 0.5, 0.05 + 0.012 * Math.sin(a * 14)], { tint: hex(0xb9b3a0) });
+          } else if (q < 0.76) { // framed print, knocked askew
             k.at(0, 1.65, 0.02, 0, () => { const w = R.r(0.34, 0.6), h = R.r(0.3, 0.5); for (const e of [-1, 1]) { k.box('timber', 0.04, h, 0.03, (e * w) / 2, 0, 0, { c: 0.01, tint: 0.6 }); k.box('timber', w + 0.04, 0.04, 0.03, 0, (e * h) / 2, 0, { c: 0.01, tint: 0.6 }); } k.box('ware', w, h, 0.01, 0, 0, 0, { c: 0, tint: vary(hex(R.pick([0x8f866c, 0x6f7460, 0x7d6a55])), 0.2) }); k.box('ware', w * 0.55, h * 0.3, 0.012, 0, -h * 0.1, 0.001, { c: 0, tint: hex(0x4d4a3c) }); }, 0, R.r(-0.12, 0.12));
-          } else if (q < 0.88) { k.box('timber', 0.95, 0.1, 0.025, 0, 1.72, 0.013, { c: 0.008 }); for (let i = 0; i < 4; i++) { k.tube('metalDark', [[(i - 1.5) * 0.22, 1.73, 0.02], [(i - 1.5) * 0.22, 1.71, 0.07], [(i - 1.5) * 0.22, 1.75, 0.09]], 0.007, 4); } k.grid('canvas', 8, 10, (u2, v) => [(u2 - 0.5) * (0.16 + 0.24 * (1 - v)) - 0.11, 0.85 + v * 0.86, 0.05 + 0.03 * Math.sin(u2 * 9) * (1 - v) + 0.02], { tint: hex(R.pick([0x4d4638, 0x5a4a3a, 0x3f4a4c]), 1.3) }); }
+          } else if (q < 0.9) { k.box('timber', 0.95, 0.1, 0.025, 0, 1.72, 0.013, { c: 0.008 }); for (let i = 0; i < 4; i++) { k.tube('metalDark', [[(i - 1.5) * 0.22, 1.73, 0.02], [(i - 1.5) * 0.22, 1.71, 0.07], [(i - 1.5) * 0.22, 1.75, 0.09]], 0.007, 4); } k.grid('canvas', 8, 10, (u2, v) => [(u2 - 0.5) * (0.16 + 0.24 * (1 - v)) - 0.11, 0.85 + v * 0.86, 0.05 + 0.03 * Math.sin(u2 * 9) * (1 - v) + 0.02], { tint: hex(R.pick([0x4d4638, 0x5a4a3a, 0x3f4a4c]), 1.3) }); }
         });
       }
     }
   }
+  // worn rugs, and what is left of the curtains
+  for (const b of buildings) {
+    if (b.kind !== 'row' && b.kind !== 'south') continue;
+    for (let f = 0; f < 2; f++) { const [x, z] = [b.cx + R.r(0.5, 1.4), b.cz + R.r(0.6, 1.6)], y = f ? 3.004 : 0.024, c = R.pick([0x6d2f28, 0x3f4d5c, 0x5d5a3a]); if (!solidAt(x, y - 0.01, z) || solidAt(x - 0.9, y + 0.2, z) || solidAt(x + 0.9, y + 0.2, z) || solidAt(x, y + 0.2, z - 0.6) || solidAt(x, y + 0.2, z + 0.6)) continue; k.at(x, y, z, R.r(-0.2, 0.2), () => k.grid('canvas', 24, 14, (u, v) => [(u - 0.5) * 2.2, 0.006 + 0.012 * noise3(u * 7, f, v * 6) * (u > 0.02 && u < 0.98 ? 1 : 0), (v - 0.5) * 1.4], { flipped: true, tintOf: (u, v) => { const e = Math.min(u * 2.2, (1 - u) * 2.2, v * 1.4, (1 - v) * 1.4); return mul(hex(e > 0.1 && e < 0.18 ? 0xb9a47a : c), 0.7 + 0.3 * noise3(u * 9, 3, v * 6)); } })); }
+    for (const s of sides(b)) for (const o of s.ops) if (o.type === 'window' && !o.soot && R() < 0.6) k.at(o.x, o.y, o.z, o.rot, () => { k.tube('metalDark', [[-o.w / 2 - 0.25, o.h + 0.12, T + 0.09], [o.w / 2 + 0.25, o.h + 0.12, T + 0.09]], 0.01, 5); const e = R.pick([-1, 1]), torn = R.r(0.1, 0.5), c = hex(R.pick([0xb8ad94, 0x8c8f7c, 0xa38a72])); for (const back of [false, true]) k.grid('canvas', 12, 10, (u, v) => { const x = e * (o.w / 2 + 0.22 - u * 0.3), low = -0.25 + torn * noise3(u * 5, o.x, 2); return [x, low + (o.h + 0.1 - low) * v, T + 0.09 + 0.022 * Math.sin(u * 22)]; }, { flipped: (e > 0) !== back, tint: mul(c, 1.2) }); });
+  }
   // lamps that hang indoors
   for (const l of lamps) if (l.y < 3) k.at(l.x, l.y, l.z, 0, () => { const top = inBuilding(l.x, l.z)?.kind === 'chapel' ? 4.6 : l.y > 2.7 ? 3.2 : 2.8; k.tube('metalDark', [[0, 0.36, 0], [0, top - l.y, 0]], 0.008, 4); k.lathe('trim', [[0.24, 0.16], [0.2, 0.24], [0.07, 0.33], [0.04, 0.38]], 18, 0, 0, 0, { tint: hex(0x3c5a4c, 1.4) }); k.lathe('trim', [[0.235, 0.16], [0.195, 0.235], [0.065, 0.325]], 18, 0, 0, 0, { flipped: true, tint: 1.1 }); });
+}
+/** Chimney breast in shallow relief: stone surround, mantel, cold ashes. */
+function hearth(k) {
+  k.box('plaster', 1.75, 2.72, 0.09, 0, 1.38, 0.04, { c: 0.02, tint: 0.95, hide: '-z' });
+  for (const e of [-1, 1]) { for (let i = 0; i < 4; i++) k.box('limestone', 0.2, 0.265, 0.12, e * 0.6, 0.155 + i * 0.27, 0.12, { c: 0.02, tint: vary(0.85, 0.12) }); k.box('limestone', 0.22, 0.16, 0.14, e * 0.62, 1.17, 0.12, { c: 0.03 }); }
+  k.box('limestone', 1.42, 0.2, 0.13, 0, 1.2, 0.12, { c: 0.02, tint: 0.9 }); k.box('timber', 1.66, 0.07, 0.19, 0, 1.335, 0.1, { c: 0.02, tint: 0.8 });
+  k.box('void', 0.99, 1.08, 0.02, 0, 0.55, 0.085, { c: 0 }); k.box('limestone', 1.5, 0.03, 0.2, 0, 0.02, 0.1, { c: 0.01, tint: 0.6 });
+  for (let i = 0; i < 9; i++) k.box('timber', R.r(0.12, 0.34), 0.05, 0.05, R.r(-0.3, 0.3), 0.06 + R() * 0.08, 0.14, { ry: R.r(-0.4, 0.4), rz: R.r(-0.3, 0.3), c: 0.01, tint: 0.16 });
+  k.box('ware', 0.42, 0.5, 0.02, 0, 1.95, 0.1, { c: 0.004, tint: hex(0x55604f) }); for (const e of [-1, 1]) { k.box('timber', 0.05, 0.6, 0.035, e * 0.235, 1.95, 0.105, { c: 0.012 }); k.box('timber', 0.52, 0.05, 0.035, 0, 1.95 + e * 0.275, 0.105, { c: 0.012 }); }
+  clutter(k, 0, 1.37, 0.11, 1.4, 0.05, 6);
+}
+/** Tall press built into the wall, one door ajar. */
+function wardrobe(k) {
+  k.box('timber', 1.2, 2.05, 0.15, 0, 1.03, 0.075, { c: 0.012, tint: 0.7, hide: '-z' }); k.box('timber', 1.32, 0.09, 0.2, 0, 2.08, 0.09, { c: 0.025, tint: 0.8 }); k.box('timber', 1.26, 0.12, 0.17, 0, 0.06, 0.085, { c: 0.015, tint: 0.65 });
+  for (const e of [-1, 1]) { k.box('timber', 0.55, 1.78, 0.025, e * 0.285, 1.06, 0.162, { c: 0.008, tint: vary(0.85, 0.1) }); for (const [y, h] of [[0.62, 0.68], [1.5, 0.72]]) k.box('timber', 0.36, h, 0.02, e * 0.285, y, 0.175, { c: 0.012, tint: vary(0.95, 0.1) }); k.lathe('brass', [[0, 0], [0.012, 0], [0.018, 0.015], [0, 0.025]], 8, e * 0.05, 1.05, 0.175, { rx: Math.PI / 2 }); }
+}
+/** Plate rack over a shallow counter. */
+function dresser(k) {
+  k.box('timber', 1.15, 0.8, 0.17, 0, 0.4, 0.085, { c: 0.012, tint: 0.75, hide: '-z' }); k.box('timber', 1.22, 0.04, 0.195, 0, 0.82, 0.095, { c: 0.012, tint: 0.95 });
+  for (const e of [-1, 1]) { k.box('timber', 0.46, 0.56, 0.02, e * 0.27, 0.42, 0.172, { c: 0.01, tint: vary(0.95, 0.1) }); k.box('timber', 0.035, 1.05, 0.12, e * 0.56, 1.36, 0.06, { c: 0.008, tint: 0.85 }); }
+  k.box('timber', 1.12, 1.03, 0.015, 0, 1.36, 0.012, { c: 0, tint: 0.55 });
+  for (const y of [1.18, 1.52, 1.86]) { k.box('timber', 1.12, 0.025, 0.12, 0, y, 0.065, { c: 0.006, tint: 0.9 }); if (y < 1.8) for (let i = 0; i < 5; i++) if (R() < 0.75) k.lathe('ware', [[0, 0], [0.06, 0.004], [0.115, 0.018], [0.118, 0.022], [0.06, 0.01], [0, 0.008]], 16, (i - 2) * 0.21, y + 0.13, 0.05, { rx: Math.PI / 2 - 0.2, tint: hex(R.pick([0xd6d2c2, 0xc2c8c6, 0xb9a88a])) }); }
+  clutter(k, 0, 0.84, 0.1, 0.95, 0.04, 5);
 }
 function tool(k, x, y, i) {
   k.tube('timber', [[x, y + 0.05, 0.06], [x + 0.02, y - 1.25, 0.07]], 0.016, 6);

@@ -1,8 +1,8 @@
 // Graphics quality: three presets, and Auto, which walks a ladder of them by measured frame time.
 export const PRESETS = {
-  low: { scale: 0.8, maxDpr: 1, msaa: 0, ao: 0, march: 0, bloom: 4, near: 1024, far: 2048, nearR: 15, nearEvery: 2, spots: 0, shade: 4, dof: false, blades: 6 },
-  medium: { scale: 1, maxDpr: 1, msaa: 2, ao: 6, march: 8, bloom: 5, near: 2048, far: 2048, nearR: 20, nearEvery: 1, spots: 1, shade: 5, blades: 11, dof: true },
-  high: { scale: 1, maxDpr: 1.5, msaa: 4, ao: 10, march: 14, bloom: 6, near: 2048, far: 4096, nearR: 20, nearEvery: 1, spots: 1, shade: 9, blades: 16, dof: true },
+  low: { scale: 0.8, maxDpr: 1, msaa: 0, ao: 0, march: 0, bloom: 4, near: 1024, far: 2048, nearR: 15, nearEvery: 2, spots: 0, shade: 4, dof: false, blades: 6, tex: 0.5 },
+  medium: { scale: 1, maxDpr: 1, msaa: 2, ao: 6, march: 8, bloom: 5, near: 2048, far: 2048, nearR: 20, nearEvery: 1, spots: 1, shade: 5, blades: 11, tex: 0.5, dof: true },
+  high: { scale: 1, maxDpr: 1.5, msaa: 4, ao: 10, march: 14, bloom: 6, near: 2048, far: 4096, nearR: 20, nearEvery: 1, spots: 1, shade: 9, blades: 16, tex: 1, dof: true },
 };
 const LADDER = [['low', 0.7], ['low', 1], ['medium', 0.8], ['medium', 1], ['high', 0.85], ['high', 1]];
 
