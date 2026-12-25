@@ -37,10 +37,12 @@ VI = {(f, j): np.where(DOM == bi[f'f{f}{j}'])[0] for f, j in FJ}; PALM = np.wher
 
 
 class Gun:
-    def __init__(s, key, groups=None, mirror=False, skip=()):
+    def __init__(s, key, groups=None, mirror=False, skip=(), extra=None):
         bpy.ops.wm.open_mainfile(filepath=f'{OUT}/{key}.blend'); me = bpy.data.objects[key].data; info = json.load(open(f'{OUT}/{key}.json')); gid = [a.value for a in me.attributes['gid'].data]; pid = [info['parts'][a.value - 1]['name'] for a in me.attributes['pid'].data]
         want = None if groups is None else {info['groups'].index(g) for g in groups}; m = np.array([-1 if mirror else 1, 1, 1.0]); vs = [tuple(np.array(v.co) * m) for v in me.vertices]
-        s.t = BVHTree.FromPolygons(vs, [tuple(p.vertices)[::-1 if mirror else 1] for p, g, n in zip(me.polygons, gid, pid) if (want is None or g in want) and n not in skip])
+        polys = [tuple(p.vertices)[::-1 if mirror else 1] for p, g, n in zip(me.polygons, gid, pid) if (want is None or g in want) and n not in skip]
+        if extra is not None: k = len(vs); vs += [tuple(v * m) for v in extra]; polys += [tuple(int(i) + k for i in (t[::-1] if mirror else t)) for t in d['I']]
+        s.t = BVHTree.FromPolygons(vs, polys)
     def sd(s, pts, far=0.05):
         """Signed distance, negative inside."""
         o = np.empty(len(pts))
@@ -100,9 +102,13 @@ if __name__ == '__main__':
     for key in sys.argv[1:] or GRASPS:
         res.setdefault(key, {})
         for name, spec in GRASPS[key].items():
-            left = name[0] == 'L'; mir = np.array([-1, 1, 1.0]); s = dict(spec)
+            left = name[0] == 'L'
+            if 'angles' in spec:
+                r = {(f, j): Rot.from_rotvec(AX[f'f{f}{j}'] * (THS if f == 1 else -1) * spec['angles'][f - 1][j - 1]) for f, j in FJ}; res[key][name] = out(Rot.identity(), np.zeros(3), r, left); continue
+            mir = np.array([-1, 1, 1.0]); s = dict(spec)
             if left:
                 for k in ('fingers', 'palm', 'at', 'trigger'):
                     if k in s: s[k] = (np.array(s[k], float) * mir).tolist()
-            print(key, name); res[key][name] = out(*solve(Gun(key, s.get('groups'), left, s.get('skip', ('guard', 'trigger') if name == 'R' else ())), s), left)
+            print(key, name); sol = solve(Gun(key, s.get('groups'), left, s.get('skip', ('guard', 'trigger') if name == 'R' else ()), posed if s.get('plus') else None), s); res[key][name] = out(*sol, left)
+            if name == 'R': posed = sol[0].apply(skin(fk(sol[2]), np.arange(len(V)))) + sol[1]
         json.dump(res, open(DST, 'w'), separators=(',', ':'))

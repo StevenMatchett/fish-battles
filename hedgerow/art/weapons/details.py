@@ -53,6 +53,97 @@ def receiver_w(c):
 def leather_pad(c): c.ro -= 0.08 * ss(0.4, 0.6, fbm(c.p, 30, 3, 331))
 
 
+def _side(c, k=0.7): return np.abs(c.n[:, 0]) > k
+
+
+def _groove(c, mask, d, w=0.0004, depth=3e-4, ink=0.5):
+    g = mask * ss(w * 1.6, w * 0.5, np.abs(d)); c.Hx -= depth * g; c.dark += ink * g
+
+
+def mag_ribs_h(c):
+    z, y = c.p[:, 2], c.p[:, 1]; s = _side(c); c.p = c.p.copy()
+    for y0 in (-0.004, -0.016, -0.028): i = ss(0, 0.0016, 0.0032 - np.abs(y - y0)) * ss(-0.143, -0.138, z) * ss(-0.077, -0.082, z); c.Hx += s * i * 5e-4; c.rub += s * i * 0.18
+
+
+def mag_beads(c):
+    z, y = c.p[:, 2], c.p[:, 1]; s = _side(c); zc = -0.2005 + 0.05 * np.minimum(0, y + 0.12)
+    for i in range(7): y0 = -0.045 - i * 0.021; b = ss(0, 0.0014, 0.0026 - np.abs(y - y0)) * ss(0.0135, 0.011, np.abs(z - zc)); c.Hx += s * b * 6e-4; c.rub += s * b * 0.2
+    c.rub += s * ss(-0.05, -0.02, y) * 0.35 * ss(0.4, 0.62, fbm(c.p, (300, 14, 300), 2, 305))
+
+
+def housing(c): z, y = c.p[:, 2], c.p[:, 1]; _groove(c, _side(c), np.maximum(np.abs(z + 0.2) - 0.021, np.abs(y - 0.0) - 0.014), 0.0006, 3e-4, 0.4)
+
+
+def tube_s(c): z = c.p[:, 2]; [_groove(c, np.ones(c.n_), z - q, 0.0005, 3e-4, 0.45) for q in (-0.165, 0.105, 0.112)]
+
+
+def serr_y(c): k = tri(c.p[:, 1] / 0.0021); m = np.abs(c.n[:, 1]) < 0.6; c.Hx += m * (k - 1) * 3.5e-4; c.dark += m * (1 - ss(0, 0.5, k)) * 0.45
+
+
+def serr_top(c): k = tri(c.p[:, 2] / 0.0019); m = c.n[:, 1] > 0.6; c.Hx += m * (k - 1) * 2.8e-4; c.dark += m * (1 - ss(0, 0.5, k)) * 0.4
+
+
+def grip_ch(c):
+    s = c.part['tag'] if 'tag' in c.part else 0; y = c.p[:, 1]; z = c.p[:, 2] - 0.0235 + 0.27 * (y - 0.008)
+    m = _side(c, 0.35); d = np.minimum(0.0138 - np.abs(z), np.minimum(-0.008 - y, y + 0.09)); hole = np.hypot(c.p[:, 2] - (0.032 if c.key == 'wasp' else 0.037), y + 0.045) - 0.0075; d = np.minimum(d, hole)
+    k = checker(c.p[:, 2], y, 0.0017); on = m * ss(0.0010, 0.0013, d); worn = 0.4 + 0.6 * ss(0.62, 0.35, fbm(c.p, 60, 3, 311))
+    c.Hx += on * (np.minimum(k * worn + (1 - worn) * 0.6, 0.85) * 4.6e-4 - 4e-4); c.dark += on * (1 - ss(0, 0.5, k)) * 0.6; _groove(c, m, d - 0.0005, 0.0004, 3e-4, 0.5); c.ro += on * 0.12
+
+
+def scale_ch(c):
+    y = c.p[:, 1]; z = c.p[:, 2] - 0.0165 + 0.2 * y; m = _side(c, 0.5); d = np.minimum(0.0155 - np.abs(z), np.minimum(-0.0105 - y, y + 0.078))
+    dia = np.minimum(*[np.abs(z - 0.0) * 1.0 + np.abs(y + q) * 0.55 - 0.0068 for q in (0.016, 0.0725)]); d = np.minimum(d, dia); k = checker(c.p[:, 2], y, 0.0015); on = m * ss(0.0008, 0.0011, d)
+    c.Hx += on * (np.minimum(k, 0.85) * 4e-4 - 3.6e-4); c.dark += on * (1 - ss(0, 0.5, k)) * 0.6; _groove(c, m, d - 0.0004, 0.0004, 3e-4, 0.5); c.ro += on * 0.1
+
+
+def receiver_a(c):
+    z, y = c.p[:, 2], c.p[:, 1]; s = _side(c)
+    for z0 in (-0.185, 0.1): i = s * ss(0, 0.002, 0.0035 - np.abs(z - z0)) * ss(0.012, 0.016, y) * ss(0.078, 0.074, y); c.Hx += 7e-4 * i
+
+
+def cover_a(c):
+    z, x = c.p[:, 2], c.p[:, 0]; t = c.n[:, 1] > 0.6
+    for x0 in (-0.013, 0.0, 0.013): i = t * ss(0, 0.0018, 0.0032 - np.abs(x - x0)) * ss(-0.16, -0.152, z) * ss(-0.002, -0.01, z); c.Hx += 8e-4 * i
+
+
+def drum(c):
+    a, t, r, face = _axial(c); f = face > 0.6
+    for k in range(16): d = np.abs((t / (2 * math.pi) * 16 - k + 8) % 16 - 8) / 16 * 2 * math.pi * r; i = f * ss(0, 0.0016, 0.0028 - d) * ss(0.0245, 0.028, r) * ss(0.0445, 0.041, r); c.Hx += 6e-4 * i; c.rub += 0.12 * i
+    rim = (face < 0.5) * (r > 0.066); _groove(c, rim, np.abs(a) - 0.004, 0.0005, 3e-4, 0.5); c.rub += 0.12 * f * ss(0.4, 0.6, fbm(c.p, 200, 3, 341)) * (r > 0.046)
+
+
+def fore_groove(c): y = c.p[:, 1]; z = c.p[:, 2]; m = ss(-0.425, -0.42, z) * ss(-0.265, -0.27, z) * (np.abs(c.n[:, 2]) < 0.5); [_groove(c, m, y - q, 0.0009, 9e-4, 0.55) for q in (0.004, -0.0025, -0.009, 0.0245)]
+
+
+def pump(c): z = c.p[:, 2]; m = ss(-0.408, -0.405, z) * ss(-0.252, -0.255, z) * (np.abs(c.n[:, 2]) < 0.8); k = np.abs(((z / 0.0092) % 1) - 0.5) * 0.0092; g = m * ss(0.0022, 0.0004, k); c.Hx -= 1.1e-3 * g; c.dark += 0.6 * m * ss(0.0014, 0.0002, k); c.ro += 0.1 * g
+
+
+def receiver_k(c):
+    z, y = c.p[:, 2], c.p[:, 1]; s = _side(c, 0.55); right = c.n[:, 0] > 0
+    P = [(-0.092, 0.006), (-0.092, 0.062), (0.052, 0.062), (0.09, 0.046), (0.1, 0.014), (0.05, 0.002)]; d = dist_poly(z, y, P); open_ = np.where(right, np.maximum(np.abs(z + 0.035) - 0.046, np.abs(y - 0.054) - 0.0145) > 0, True)
+    _groove(c, s * open_, d, 0.00035, 2e-4, 0.55); _groove(c, s * open_, d - 0.0028, 0.0002, 1.4e-4, 0.45)
+    # scrollwork in the rear corner: overlapping spirals
+    for z0, y0, r0, sg in ((0.062, 0.03, 0.0125, 1), (0.042, 0.018, 0.009, -1), (0.081, 0.018, 0.008, -1), (0.038, 0.043, 0.009, -1)):
+        u, v = z - z0, y - y0; r = np.hypot(u, v); t = np.arctan2(v, u) * sg; q = ((r / 0.0031 - t / (2 * math.pi)) % 1 - 0.5) * 0.0031; _groove(c, s * (r < r0) * (d > 0.004), q, 0.00028, 1.6e-4, 0.6)
+
+
+def stock_k(c): _panel(c, [(0.13, 0.024), (0.175, 0.021), (0.205, 0.012), (0.2, -0.018), (0.17, -0.019), (0.135, -0.004)]); _roundel(c, 0.31, -0.02, 0.009)
+
+
+def stock_h(c):
+    _panel(c, [(0.052, 0.03), (0.09, 0.024), (0.122, 0.015), (0.134, -0.012), (0.115, -0.031), (0.078, -0.022), (0.054, -0.006)]); _panel(c, [(-0.44, 0.036), (-0.3, 0.036), (-0.315, 0.024), (-0.3, 0.011), (-0.42, 0.018)])
+
+
+def slide(c): y = c.p[:, 1]; z = c.p[:, 2]; k = tri(z / 0.0022); m = (c.n[:, 1] > 0.88) * (z < 0.02) * (z > -0.15) * (np.abs(c.p[:, 0]) < 0.0035); c.Hx += m * (k - 1) * 1.6e-4; c.dark += m * (1 - ss(0, 0.5, k)) * 0.3
+
+
+def scope(c): a, t, r, f = _axial(c); [_groove(c, f < 0.5, a - q, 0.0004, 2.5e-4, 0.5) for q in (-0.212, -0.2515, 0.0905)]
+
+
+def sling(c):
+    x = c.p[:, 0]; s = c.p[:, 2]; w = fbm(c.p, 90, 3, 351); c.ro += 0.1 * (w - 0.5); k = np.abs(((s / 0.021) % 1) - 0.5) * 0.021
+
+
 DETAILS = {k: v for k, v in globals().items() if callable(v) and not k.startswith('_') and getattr(v, '__module__', '') == __name__}
 
 
@@ -62,4 +153,11 @@ def m_warden(L, R):
     engrave(R, 0.0, 0.053, 'B 41739', 0.004, 0.00035)
 
 
-MARKS = dict(warden=m_warden)
+def m_wasp(L, R): engrave(L, -0.222, -0.002, 'TALLIS', 0.0042, 0.00035, True); engrave(L, -0.222, -0.009, 'NO.8207', 0.0036, 0.0003, True); engrave(L, -0.12, 0.036, 'TALLIS & ROE  WASP II', 0.004, 0.0003, True); engrave(L, 0.02, 0.0105, 'A   S', 0.0034, 0.0003, True); engrave(R, 0.1, 0.036, 'TALLIS & ROE', 0.004, 0.0003)
+def m_anvil(L, R): engrave(L, -0.165, 0.042, 'ANVIL MK.IV  LIGHT AUTOMATIC', 0.0058, 0.0004, True); engrave(L, -0.165, 0.0335, 'BRACKWATER ORDNANCE WORKS', 0.0038, 0.0003, True); engrave(L, 0.05, 0.03, 'NO. 1186', 0.0046, 0.00035, True); engrave(R, -0.02, 0.014, 'NO. 1186', 0.0046, 0.00035)
+def m_knocker(L, R): engrave(L, -0.082, 0.043, 'HALLOWDENE', 0.0072, 0.0004, True); engrave(L, -0.082, 0.032, 'GUNSMITHS', 0.0046, 0.00032, True); engrave(L, -0.082, 0.022, '12 KNOCKER', 0.0046, 0.00032, True); engrave(R, 0.03, 0.02, 'HALLOWDENE', 0.0056, 0.00035)
+def m_heron(L, R): engrave(L, -0.17, 0.0535, 'FENWICK & DAUGHTERS  PATTERN HERON', 0.0042, 0.0003, True); engrave(L, -0.17, 0.0605, 'NO. 00362', 0.0036, 0.0003, True)
+def m_pip(L, R): engrave(L, -0.14, 0.0545, 'TALLIS & ROE', 0.005, 0.00035, True); engrave(L, -0.14, 0.0475, 'PIP  9 SHOT', 0.0034, 0.00028, True); engrave(R, -0.095, 0.0505, 'P 7741', 0.0044, 0.00033)
+
+
+MARKS = dict(warden=m_warden, wasp=m_wasp, anvil=m_anvil, knocker=m_knocker, heron=m_heron, pip=m_pip)

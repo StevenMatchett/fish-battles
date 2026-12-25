@@ -3,7 +3,12 @@ import * as THREE from 'three';
 import { makeGunFP } from './guns.js';
 import { Arms, Grip, grips } from './arms.js';
 import { RELOADS, CYCLES, FEEL } from './arms_moves.js';
-import { skyMap, flameTexture, smokeTexture } from './arms_fx.js';
+import { skyMap, smokeTexture } from './arms_fx.js';
+import { texture, preload, model } from './assets.js';
+
+const SPRITES = texture('fx_sprites.webp', { repeat: false });   // cells 0-3: end-on flashes, 4: flame from the side
+preload('fx_grenade');
+const cell = (t, i) => t.offset.set((i % 4) / 4, 1 - (Math.floor(i / 4) + 1) / 4);
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (t) => t * t * (3 - 2 * t);
@@ -51,10 +56,10 @@ export class ViewModel {
     this.key = '';
     // fields main.js pokes
     this.low = 1; this.melee = 0; this.toss = 0;
-    this.lowWas = 1; this.flashT = 0; this.run = 0; this.move = 0; this.phase = 0; this.t = 0; this.cycle = -1; this.reloadK = 0; this.night = false;
+    this.lowWas = 1; this.flashT = 0; this.run = 0; this.move = 0; this.phase = 0; this.t = 0; this.cycle = -1; this.ejected = true; this.reloadK = 0; this.night = false;
     this.back = new Spring(26); this.rise = new Spring(21, 0.85); this.twist = new Spring(18, 0.7); this.side = new Spring(20, 0.8);
     this.lagX = new Spring(11, 0.8); this.lagY = new Spring(11, 0.8); this.dip = new Spring(13, 0.62); this.tilt = new Spring(9, 0.8);
-    this.env = {}; this.given = null;
+    this.env = {}; this.given = null; this.fist = grips('hand');
     this.makeFx();
   }
 
@@ -88,18 +93,18 @@ export class ViewModel {
     if (!f) return;
     const r = () => Math.random() * 2 - 1, a = this.adsK || 0;
     this.back.v += f.back * (1 - 0.25 * a); this.rise.v += f.rise * (1 - 0.72 * a); this.twist.v += f.twist * (0.7 + 0.5 * Math.random()) * (Math.random() < 0.75 ? 1 : -1) * (1 - 0.6 * a); this.side.v += r() * f.side * (1 - 0.8 * a);
-    this.flashT = 0.05; this.flash.rotation.z = Math.random() * 6.3; this.flashS = f.flash * (0.8 + Math.random() * 0.45); this.flames.rotation.z = Math.random() * 3;
+    this.flashT = 0.05; this.flash.rotation.z = Math.random() * 6.3; cell(this.flash.material.map, (Math.random() * 4) | 0); this.flashS = f.flash * (0.8 + Math.random() * 0.45); this.flames.rotation.z = Math.random() * 3;
     this.cycle = 0; this.ejected = false; this.pull = 0.09;
     this.puff(g);
   }
 
   // ---------------------------------------------------------------- small effects
   makeFx() {
-    const add = (map, o = {}) => new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, ...o });
-    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), add(flashTexture()));
+    const fire = (i) => { const map = SPRITES.clone(); map.repeat.set(0.25, 0.25); cell(map, i); map.needsUpdate = true; return new THREE.MeshBasicMaterial({ map, color: new THREE.Color(3.4, 1.9, 0.85), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); };
+    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), fire(0));
     this.flames = new THREE.Group();
-    const side = new THREE.PlaneGeometry(0.34, 0.13).translate(0.14, 0, 0).rotateY(Math.PI / 2), fm = add(flameTexture());
-    for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(side, fm); m.rotation.z = (i * Math.PI) / 3; this.flames.add(m); }
+    const side = new THREE.PlaneGeometry(0.3, 0.3).translate(0.15, 0, 0).rotateY(Math.PI / 2), fm = fire(4);
+    for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(side, fm); m.rotation.z = (i * Math.PI) / 2; this.flames.add(m); }
     this.flash.visible = this.flames.visible = false;
     this.holder.add(this.flash, this.flames);
     const st = smokeTexture();
@@ -114,11 +119,10 @@ export class ViewModel {
     this.cases = Array.from({ length: 12 }, () => { const m = new THREE.Group(); for (const [k, [geo, mat]] of Object.entries(kinds)) { const c = new THREE.Mesh(geo, mat); c.name = k; if (k === 'shot') c.add(cap.clone()); c.castShadow = true; m.add(c); } m.visible = false; m.userData = { t: 9, v: V(), w: V() }; this.scene.add(m); return m; });
     this.caseAt = 0;
     // the thing you throw
-    const body = new THREE.MeshStandardMaterial({ color: 0x4a4f38, roughness: 0.7, metalness: 0.2 }), steel = new THREE.MeshStandardMaterial({ color: 0x77766f, roughness: 0.4, metalness: 1 });
     this.nade = new THREE.Group();
-    this.nade.add(new THREE.Mesh(lathe([[0, -0.042], [0.018, -0.042], [0.0275, -0.034], [0.031, -0.018], [0.031, 0.012], [0.026, 0.026], [0.013, 0.034], [0.0115, 0.046], [0, 0.046]], 22), body), new THREE.Mesh(lathe([[0.0125, 0.034], [0.0125, 0.05], [0.007, 0.054], [0, 0.054]], 16), steel));
-    for (const y of [-0.02, 0.0, 0.016]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.0305, 0.0013, 6, 26).rotateX(Math.PI / 2).translate(0, y, 0), body); this.nade.add(r); }
-    this.nade.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    const src = model('fx_grenade').scene.getObjectByProperty('isMesh', true), box = new THREE.Box3().setFromBufferAttribute(src.geometry.attributes.position), pin = new THREE.Mesh(src.geometry, src.material);
+    pin.position.copy(box.getCenter(V())).negate(); pin.castShadow = pin.receiveShadow = true;
+    this.nade.add(pin);
     this.nade.visible = false;
     this.holder.add(this.nade);
   }
@@ -199,6 +203,9 @@ export class ViewModel {
     // reload: script time runs 0 -> 1
     const rt = o.reload > 0 ? 1 - o.reload : 1, R = u.reload, live = o.reload > 0;
     if (live) { track(R.gun, rt, n6); p.x += n6[0]; p.y += n6[1]; p.z += n6[2]; rx += n6[3]; ry += n6[4]; rz += n6[5]; }
+    const C = u.cycle; let cyc = -1;
+    if (this.cycle >= 0) { this.cycle += dt; cyc = this.cycle / C.time; if (cyc >= 1) { this.cycle = -1; cyc = -1; } }
+    if (cyc >= 0 && C.gun) { track(C.gun, cyc, n6); const k = 1 - 0.5 * e; p.x += n6[0] * k; p.y += n6[1] * k; p.z += n6[2] * k; rx += n6[3] * k; ry += n6[4] * k; rz += n6[5] * k; }
     g.rotation.set(rx, ry, rz, 'YXZ');
     g.updateMatrix();
 
@@ -206,12 +213,11 @@ export class ViewModel {
     const P = u.parts;
     for (const n in P) if (P[n].userData.home) { P[n].position.copy(P[n].userData.home); P[n].rotation.set(0, 0, 0); }
     if (P.mag) P.mag.visible = true;
+    if (P.shell) P.shell.visible = false;
     this.pull = Math.max(0, (this.pull || 0) - dt);
     if (P.trigger) P.trigger.rotation.x = this.pull > 0 ? -0.22 : 0;
-    const C = u.cycle; let cyc = -1;
-    if (this.cycle >= 0) { this.cycle += dt; cyc = this.cycle / C.time; if (cyc >= 1) { this.cycle = -1; cyc = -1; } }
-    if (!this.ejected && this.cycle >= C.eject) { this.ejected = true; this.eject(g); }
-    const drive = (tr, t) => { for (const [n, keys] of Object.entries(tr)) { const o2 = P[n]; if (!o2) continue; track(keys, t, n7); o2.position.x += n7[0]; o2.position.y += n7[1]; o2.position.z += n7[2]; o2.rotation.set(n7[3], n7[4], n7[5]); if (n7[6] < 0) o2.visible = false; } };
+    if (!this.ejected && (this.cycle >= C.eject || this.cycle < 0)) { this.ejected = true; this.eject(g); }
+    const drive = (tr, t) => { for (const [n, keys] of Object.entries(tr)) { const o2 = P[n]; if (!o2) continue; track(keys, t, n7); o2.position.x += n7[0]; o2.position.y += n7[1]; o2.position.z += n7[2]; o2.rotation.set(n7[3], n7[4], n7[5]); o2.visible = n7[6] > 0; } };
     if (cyc >= 0) drive(C.parts, cyc);
     if (live) drive(R.parts, rt);
     g.updateMatrixWorld(true);
@@ -231,9 +237,9 @@ export class ViewModel {
 
   /** Follow a list of keys [time, grip, part?, dx, dy, dz]: the hand travels between grips, riding on the part it holds. */
   hand(side, keys, t, g, out) {
-    const G = g.userData.grips, base = G[side], at = (k, o) => {
+    const G = g.userData.grips, base = G[side], rides = side === 'L' && g.userData.parts.pump ? 'pump' : null, at = (k, o) => {
       o.copy(G[k?.[1]] || base);
-      const n = k?.[2] && g.userData.parts[k[2]];
+      const ride = k?.[2] || (!k || k[1] === side ? rides : null), n = ride && g.userData.parts[ride];
       if (n) { tmp.copy(n.userData.home).negate().add(o.p).applyQuaternion(n.quaternion).add(n.position); o.p.copy(tmp); o.q.premultiply(n.quaternion); }
       if (k && k.length > 3) o.p.add(tmp.set(k[3], k[4], k[5]));
       return o;
@@ -247,7 +253,7 @@ export class ViewModel {
       if (k > 0) {
         const s = ease(k), far = k0[1] !== k1[1];
         at(k1, gB); out.mix(gB, s, far ? ease(clamp((k - 0.45) / 0.55, 0, 1)) : s);
-        if (far && G[side + 'open']) { const op = Math.sin(Math.PI * clamp(k / 0.85, 0, 1)) * 0.8; for (let q = 0; q < 15; q++) out.f[q].slerp(G[side + 'open'].f[q], op); }
+        if (far) { const op = Math.sin(Math.PI * clamp(k / 0.85, 0, 1)) * 0.8, open = this.fist[side + 'open'].f; for (let q = 0; q < 15; q++) out.f[q].slerp(open[q], op); }
       }
     }
     out.p.applyMatrix4(g.matrix); out.q.premultiply(g.quaternion);
@@ -257,8 +263,8 @@ export class ViewModel {
   throwing(t, out) {
     track(TOSS, t, n6);
     gA.copy(out); gA.p.set(n6[0], n6[1], n6[2]); gA.q.setFromEuler(e0.set(n6[3], n6[4], n6[5], 'YXZ'));
-    const k = ease(clamp(t / 0.16, 0, 1)) * (1 - ease(clamp((t - 0.72) / 0.28, 0, 1))), gr = this.fist ||= grips('hand');
-    const src = t > 0.46 ? gr.Lopen : gr.Lball; if (src) for (let i = 0; i < 15; i++) gA.f[i].copy(src.f[i]);
+    const k = ease(clamp(t / 0.16, 0, 1)) * (1 - ease(clamp((t - 0.72) / 0.28, 0, 1))), src = t > 0.46 ? this.fist.Lopen : this.fist.Lball;
+    for (let i = 0; i < 15; i++) gA.f[i].copy(src.f[i]);
     out.mix(gA, k);
   }
 

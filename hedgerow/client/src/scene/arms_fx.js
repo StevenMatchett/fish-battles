@@ -30,15 +30,6 @@ export function skyMap(renderer, night) {
 }
 
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-/** Flame from the side: muzzle at the left edge. */
-export const flameTexture = () => canvas(256, 96, (g) => {
-  const im = g.createImageData(256, 96);
-  for (let y = 0; y < 96; y++) for (let x = 0; x < 256; x++) {
-    const u = x / 256, v = Math.abs(y / 48 - 1), w = 0.16 + 0.75 * Math.sin(Math.PI * Math.min(1, u * 1.25)) ** 0.8 * (1 - u * 0.75), n = fbm(u * 9, (y / 96) * 5 + 3, 64), k = Math.max(0, 1 - v / (w * (0.45 + n))) * Math.max(0, 1 - u) ** 0.8, o = (y * 256 + x) * 4;
-    im.data[o] = 255; im.data[o + 1] = 130 + 120 * Math.min(1, k * 1.5); im.data[o + 2] = 40 + 180 * Math.max(0, k * 1.6 - 0.5); im.data[o + 3] = 255 * Math.min(1, k * k * 2.2);
-  }
-  g.putImageData(im, 0, 0);
-});
 export const smokeTexture = () => canvas(128, 128, (g) => {
   const im = g.createImageData(128, 128);
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const r = Math.hypot(x - 64, y - 64) / 64, n = fbm(x / 22, y / 22, 64), k = Math.max(0, 1 - r) * Math.max(0, n * 1.9 - 0.45), o = (y * 128 + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = 255; im.data[o + 3] = 255 * Math.min(1, k * 1.3); }
