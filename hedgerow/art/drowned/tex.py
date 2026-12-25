@@ -162,8 +162,10 @@ strip = (slice(None), slice(x0, SZ)); ALB[strip] = sc_; A[strip] = sa; RGH[strip
 # ---------------------------------------------------------------- save
 os.makedirs(DST, exist_ok=True); enc = lambda a: np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055); u8 = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)[::-1]
 print('mean albedo', enc(ALB[mask]).mean(0).round(2), 'rough', RGH[mask].mean().round(2))
-save = lambda a, f, q, **kw: Image.fromarray(a).save(f'{DST}/{f}', 'WEBP', quality=q, method=6, **kw)
-save(np.dstack([u8(enc(ALB)), u8(A)]), f'{KIND}_albedo.webp', 86, exact=True); save(u8(nn * .5 + .5), f'{KIND}_normal.webp', 88)
-save(np.dstack([u8(AO), u8(RGH), u8(MET)]), f'{KIND}_orm.webp', 84)
-Image.fromarray(u8(enc(EM))).resize((1024, 1024), Image.LANCZOS).save(f'{DST}/{KIND}_emissive.webp', 'WEBP', quality=88)
+# shipped sizes: decoded with mips, all four maps come to about 24 MB per kind
+def fit(a, w, h):  # channels apart, so cut-out alpha never darkens the colour under it
+    return np.dstack([np.asarray(Image.fromarray(c).resize((w, h), Image.BOX if SZ % w == 0 and SZ % h == 0 else Image.LANCZOS)) for c in np.moveaxis(a, 2, 0)])
+save = lambda a, f, q, w, h, **kw: Image.fromarray(fit(a, w, h)).save(f'{DST}/{f}', 'WEBP', quality=q, method=6, **kw)
+save(np.dstack([u8(enc(ALB)), u8(A)]), f'{KIND}_albedo.webp', 90, 2048, 1024, exact=True); save(u8(nn * .5 + .5), f'{KIND}_normal.webp', 92, 1024, 1024)
+save(np.dstack([u8(AO), u8(RGH), u8(MET)]), f'{KIND}_orm.webp', 88, 1024, 1024); save(u8(enc(EM)), f'{KIND}_emissive.webp', 90, 512, 512)
 for f in ('albedo', 'normal', 'orm', 'emissive'): print(f, os.path.getsize(f'{DST}/{KIND}_{f}.webp') // 1024, 'KB')
