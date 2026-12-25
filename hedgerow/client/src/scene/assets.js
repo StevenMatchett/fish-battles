@@ -45,7 +45,7 @@ export const model = (name) => models.get(name);
 export function texture(file, { srgb = false, repeat = true } = {}) {
   let done;
   jobs.push(new Promise((r) => { done = r; }));
-  const t = texLoader.load(`${base}tex/${file}`, () => { if (Math.min(t.image.width, t.image.height) >= 1024) big.push({ t, full: t.image }); done(); }, undefined, () => { console.error(`texture ${file} failed to load`); done(); });
+  const t = texLoader.load(`${base}tex/${file}`, () => { if (Math.min(t.image.width, t.image.height) >= 1024) big.push({ t, full: t.image, flip: t.flipY }); done(); }, undefined, () => { console.error(`texture ${file} failed to load`); done(); });
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -62,10 +62,11 @@ export async function textureSize(k) {
   for (const b of big) {
     if (size !== k) return; // changed again meanwhile
     let img = b.full;
-    if (k < 1) try { img = await createImageBitmap(b.full, { resizeWidth: b.full.width * k, resizeHeight: b.full.height * k, resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' }); } catch { continue; }
+    if (k < 1) try { img = await createImageBitmap(b.full, { resizeWidth: b.full.width * k, resizeHeight: b.full.height * k, resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: b.flip ? 'flipY' : 'from-image' }); } catch { continue; }
     if (size !== k) return;
     b.t.dispose(); b.t.image?.close?.();
-    b.t.image = img; b.t.flipY = img === b.full; b.t.needsUpdate = true;
+    b.t.image = img; b.t.flipY = img === b.full && b.flip; // a bitmap has to be turned beforehand
+    b.t.needsUpdate = true;
   }
 }
 export const ready = () => Promise.all(jobs);
