@@ -6,11 +6,16 @@ Done
 - Shader in `materials.js`: slow colour drift, sill streaks, foot dirt and moss, canal damp, render fallen off at foot/corners/sills,
   world-space texturing for instanced stones and bags. Four programs. Wetness and puddles belong to `light_chunks.js`.
 - `rose` and `plaster` share `cream`'s normal and ORM.
-- Latest pass: lighter grass, earth, oak, planks and hessian; no bright rim round damage. Street and square views checked by day.
+- Judged in the merged game: day street, square, long, inside, ground, bags; night street, ground. Production build passes.
 
-Left
-- Check by day: long, bags, close, inside. Check by night: street, square, inside.
-- Final production build.
+Next, in order
+1. Town: remove `chips()` in `town_walls.js`. It draws a second set of damage patches with a pale lip (tint 1.1) over the shader's own.
+2. Ask the town for the `sandbag` key on bag geometry instead of tinted `canvas` (coarser jute).
+3. Quay walls below the waterline and the barn interior deserve another look once lighting settles.
+
+Rebuild
+- `pip install numpy scipy pillow`; unpack npm `aframe-enviropacks` and `fitout-assets` as `<dir>/<name>/package`; `HEDGEROW_SCANS=<dir> python hedgerow/art/materials/make.py [key ...]`.
 
 Known limits
-- Interiors depend on lighting; brick patches with hard outlines on walls are geometry from `town_walls.js`, not this shader.
+- About 500 MB of texture memory uncompressed; KTX2/Basis would cut that to a quarter but no encoder was available.
+- `slate`, `flag`, `glass`, `concrete`, `rope` were judged mostly as lit swatches, not close up in the game.

@@ -149,7 +149,7 @@ def render_col(base, s, under, dirt=1.):
     col = col * (1 - .5 * k['crack'] - .3 * k['craze'] - .22 * k['pit'])[..., None]
     return H, mix3(col, under * .92, k['chip'] * .8), clip(.9 + .03 * noise(s + 6, 4, 60) + .05 * k['chip'])
 def cream():
-    H, c, r = render_col(rgb(206, 196, 174), 540, rgb(176, 167, 149)); save('cream', render_m, H, c, r, size=2048, orm=1024, q=(80, 74, 66))
+    H, c, r = render_col(rgb(196, 186, 165), 540, rgb(176, 167, 149)); save('cream', render_m, H, c, r, size=2048, orm=1024, q=(80, 74, 66))
 def rose(): colour_only('rose', render_col(rgb(186, 159, 142), 560, rgb(181, 164, 147))[1])
 def plaster(): colour_only('plaster', render_col(rgb(204, 199, 186), 580, rgb(182, 174, 158), .6)[1])
 def colour_only(key, c, size=1024, q=80):
@@ -217,8 +217,8 @@ def grain(s, along=9):
     return take(noise(s + 3, 26, 500, .35, 1, 60), x, yy), take(noise(s + 4, 150, 1000, 0, 1, 26), x, yy), step(2.05, 2.5, take(noise(s + 5, 55, 420, .5, 1, along * 5), x, yy) + .45 * noise(s + 6, 3, 14, .5, 1, 3)), kn
 def timber():
     m = 1.0; metres(m); s = 810; g, fib, ck, kn = grain(s); w = noise(s + 9, 4, 40, .7, 1, 3)
-    col = mix3(np.broadcast_to(rgb(152, 139, 120), (N, N, 3)), rgb(126, 112, 94), step(-.9, 1.3, g) * .7) * (1 + .055 * fib + .04 * w)[..., None]
-    col = mix3(col, rgb(164, 156, 142) * (1 + .05 * fib + .035 * g)[..., None], step(-.4, 1.8, w) * .55); col = mix3(col, rgb(98, 80, 64), kn * .6) * (1 - .55 * ck)[..., None]
+    col = mix3(np.broadcast_to(rgb(136, 123, 105), (N, N, 3)), rgb(112, 98, 81), step(-.9, 1.3, g) * .7) * (1 + .055 * fib + .04 * w)[..., None]
+    col = mix3(col, rgb(147, 139, 126) * (1 + .05 * fib + .035 * g)[..., None], step(-.4, 1.8, w) * .55); col = mix3(col, rgb(98, 80, 64), kn * .6) * (1 - .55 * ck)[..., None]
     adze = noise(s + 10, 5, 16, .5, 1, 1.4) * .0016; worm = step(2.7, 3., noise(s + 11, 130, 330, 0)); col = col * (1 - .5 * worm)[..., None]
     save('timber', m, adze - g * .00035 + fib * .0001 - ck * .003 - worm * .0015, col, clip(.84 + .04 * g))
 def trim():
@@ -347,8 +347,8 @@ def sandbag():
 def canvas():
     """Pale dusty hessian; the town tints it for sacks, tarpaulins and awnings."""
     m = 1.0; metres(m); s = 1370; h, t = weave(150, s, .8); slub = step(1.9, 2.6, noise(s + 8, 60, 500, .3, 9, 1)) + step(1.9, 2.6, noise(s + 9, 60, 500, .3, 1, 9))
-    c = rgb(206, 196, 172) * (1 + .03 * t + .03 * noise(s + 6, 4, 30, .8) + .04 * noise(s + 4, 200, 900, 0) + .07 * slub)[..., None] * lerp(.62, 1.05, h)[..., None]
-    c = mix3(c, rgb(176, 163, 138) * lerp(.75, 1, h)[..., None], step(-.4, 2.4, noise(s + 7, 5, 300, .6)) * .5)
+    c = rgb(170, 163, 148) * (1 + .03 * t + .03 * noise(s + 6, 4, 30, .8) + .04 * noise(s + 4, 200, 900, 0) + .07 * slub)[..., None] * lerp(.62, 1.05, h)[..., None]
+    c = mix3(c, rgb(146, 136, 117) * lerp(.75, 1, h)[..., None], step(-.4, 2.4, noise(s + 7, 5, 300, .6)) * .5)
     save('canvas', m, h * .0013 + slub * .0003 + noise(s + 5, 2, 9, 1.2) * .003, c, .96, q=(72, 66, 60), cavity=.15)
 def rope():
     m = .25; metres(m); s = 1390; tw = (U * 6 + V * 5) % 1; st = np.sqrt(np.maximum(1 - (tw * 2 - 1) ** 2, 0)); yarn = np.cos((tw * 7 + V * 40) * 2 * np.pi); fz = noise(s, 90, 700, .1)
