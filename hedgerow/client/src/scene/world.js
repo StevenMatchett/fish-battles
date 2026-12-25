@@ -148,11 +148,11 @@ export class World {
     this.right = RIGHT.clone(); this.up = UP.clone();
     this.far.target.position.set(0, 0, 0); this.far.position.copy(this.dir).multiplyScalar(85);
     // haze: what the air adds at the horizon, away from and towards the sun
-    L.hlFogSky.value.copy(this.sky.horizon).lerp(this.sky.zenith, 0.35).multiplyScalar(on ? 0.5 : 0.72);
+    L.hlFogSky.value.copy(this.sky.horizon).lerp(this.sky.zenith, 0.35).multiplyScalar(on ? 0.95 : 0.72);
     L.hlFogSun.value.copy(this.sky.sunColor).multiplyScalar(on ? 0.012 : 0.26);
     if (on) L.hlFogK.value.set(0.0095, 0.0098, 0.0102, 0.09); else L.hlFogK.value.set(0.0018, 0.0023, 0.0031, 0.03);
     L.hlMean.value.copy(this.sky.zenith).lerp(this.sky.horizon, 0.5).multiplyScalar(Math.PI * k.fill * 0.62);
-    L.hlBounce.value.copy(this.sky.sunColor).multiplyScalar(k.sun * (on ? 0.6 : 1.9));
+    L.hlBounce.value.copy(this.sky.sunColor).multiplyScalar(k.sun * (on ? 1.1 : 1.9));
     L.hlLamp.value.copy(LAMP).multiplyScalar(on ? 1 : 0);
     L.hlWet.value = on ? 0.8 : 0.35;
     this.nature.setNight(on);
@@ -223,8 +223,8 @@ export class World {
       const lit = this.shadows && rayWorld(cam.x, cam.y - 0.15, cam.z, this.dir.x, this.dir.y, this.dir.z, 60) < 60 ? 0 : 1;
       const g = this.light;
       g.sky = sky0 + b0 * 0.35; g.sunT = lit; g.lamp = l0;
-      const seen = this.night ? 0.3 + 0.7 * Math.min(1, sky / w) + Math.min(0.5, (lamp / w) * 2.2) : Math.min(1, sky / w + (bn / w) * 0.5);
-      this.expT = this.night ? 1.2 / (0.42 + 0.58 * seen) : 1 / (0.27 + 0.73 * seen ** 0.75);
+      const seen = this.night ? 0.3 + 0.7 * Math.min(1, sky / w) + Math.min(0.9, (lamp / w) * 4) : Math.min(1, sky / w + (bn / w) * 0.5);
+      this.expT = this.night ? 1.6 / (0.42 + 0.58 * seen) : 1 / (0.27 + 0.73 * seen ** 0.75);
     }
     const g = this.light, k = this.snap ? 1 : 1 - Math.exp(-dt * (this.expT < this.exposure ? 2.4 : 1.3)), q = this.snap ? 1 : 1 - Math.exp(-dt * 7);
     this.snap = false;
