@@ -6,6 +6,7 @@ import { texture } from './assets.js';
 export const TEX = {
   leaves: texture('nat_leaves.webp', { srgb: true, repeat: false }), leavesN: texture('nat_leaves_n.webp', { repeat: false }),
   plants: texture('nat_plants.webp', { srgb: true, repeat: false }), plantsN: texture('nat_plants_n.webp', { repeat: false }),
+  turf: texture('nat_turf.webp', { srgb: true }), turfN: texture('nat_turf_n.webp'),
   thicket: texture('nat_thicket.webp', { srgb: true }), thicketN: texture('nat_thicket_n.webp'),
   bark: texture('nat_bark.webp', { srgb: true }), barkN: texture('nat_bark_n.webp'),
   waterN: texture('nat_water_n.webp'), scum: texture('nat_scum.webp'),
@@ -39,7 +40,7 @@ const swap = (src, a, b) => { if (!src.includes(a)) console.error('nature: shade
 
 /** Leaves: normals keep facing the way the plant bulges, light leaks through from behind. */
 export function leafMaterial({ map, normalMap, thru = 0.55, normalScale = 0.7, alphaTest = 0.42, roughness = 0.62, side = THREE.DoubleSide, wind = true }) {
-  const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughness, metalness: 0, side, vertexColors: true, alphaTest, alphaToCoverage: alphaTest > 0, envMapIntensity: 0.8 });
+  const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughness, metalness: 0, side, vertexColors: true, alphaTest, alphaToCoverage: alphaTest > 0, envMapIntensity: 1.25 });
   mat.normalScale.setScalar(normalScale);
   mat.onBeforeCompile = (s) => leafShader(s, thru, wind);
   mat.customProgramCacheKey = () => `leaf${thru}${wind}`;
@@ -67,12 +68,12 @@ export function leafShader(s, thru, wind) {
   // bent normals can point away from the viewer; without this every such leaf turns to silver at its edges
   s.fragmentShader = swap(s.fragmentShader, '#include <lights_physical_fragment>', `{ vec3 toEye = normalize(vViewPosition); float d = dot(normal, toEye); if (d < 0.15) normal = normalize(normal + toEye * (0.15 - d)); }
     #include <lights_physical_fragment>
-    { float open = saturate(max(vColor.r, vColor.g)); material.specularF90 = 0.22 * open; material.specularColor *= 0.7 * open; }`);
+    { float open = saturate(max(vColor.r, vColor.g)); material.specularF90 = 0.05 * open; material.specularColor *= 0.6 * open; }`);
   s.fragmentShader = swap(s.fragmentShader, '#include <lights_physical_pars_fragment>', `uniform float uThru;\n${swap(THREE.ShaderChunk.lights_physical_pars_fragment,
     'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );',
     `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );
     { float behind = saturate((0.3 - dot(geometryNormal, directLight.direction)) / 1.3), toward = pow(saturate(dot(-geometryViewDir, directLight.direction)), 3.0);
-      reflectedLight.directDiffuse += uThru * ${thru.toFixed(3)} * (behind * 0.75 + toward * 0.9) * directLight.color * BRDF_Lambert(material.diffuseContribution * vec3(1.25, 1.2, 0.55)); }`)}`);
+      reflectedLight.directDiffuse += uThru * ${thru.toFixed(3)} * (behind * 0.7 + toward * 0.45) * directLight.color * BRDF_Lambert(material.diffuseContribution * vec3(1.15, 1.15, 0.42)); }`)}`);
 }
 /** The shadow-pass twin of a leaf material. */
 export function leafDepth(map, alphaTest = 0.42) {
@@ -118,6 +119,14 @@ export class Cards {
       this.w.push(wind0 + (wind1 - wind0) * t);
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const q = b + j * (nu + 1) + i; this.i.push(q, q + 1, q + nu + 2, q, q + nu + 2, q + nu + 1); }
+  }
+  /** Shuffle the cards, so that drawing only the first part of them thins the whole plant evenly. */
+  shuffle(R, tris) {
+    const n = this.i.length / (tris * 3), out = [], order = Array.from({ length: n }, (_, k) => k);
+    for (let k = n - 1; k > 0; k--) { const j = Math.floor(R() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+    for (const k of order) for (let q = 0; q < tris * 3; q++) out.push(this.i[k * tris * 3 + q]);
+    this.i = out;
+    return this;
   }
   geometry() {
     const g = new THREE.BufferGeometry();

@@ -105,16 +105,34 @@ def beech(m):
 def thorn(m):
     spray(m, 'hawthorn', [0.062, 0.118, 0.022], 0.125, 1.6, 12, 5, 0.046, spread=(.5, 1.25), serr=.10, dead=.04)
 def ivy(m):
-    # a mat of vines climbing the square
-    for i in range(17):
-        x = U(-.75, .75); c = curve([x, -0.95 + U(0, .5), U(-.1, 0)], [U(-.5, .5), 1, 0], U(.9, 1.6), .9, 14, .05); tube(m, c, .012, .005, BARK)
-        for q in c[1:]:
-            for _ in range(4):
-                p = q + [U(-.14, .14), U(-.1, .1), U(0, .12)]
-                if abs(p[0]) > .86 or p[1] > .82: continue
-                a = U(-1.9, 1.9) + math.pi; d = [math.sin(a), math.cos(a) * .9, U(-.1, .35)]
-                L = U(.13, .25); young = L < .16
-                leaf(m, p, d, [U(-.35, .35), U(-.2, .5), 1], L, 'ivy', green([.10, .16, .035] if young else [.034, .078, .02], .3), curl=U(-.05, .25), fold=U(.0, .2), vein=2.2, na=24, nb=9, petiole=.1)
+    # vines wandering up a wall; dense in the middle, ragged at the rim, with bare shoots feeling their way out
+    vines = [(curve([U(-.62, .62), -0.92 + U(0, .7), U(-.1, 0)], [U(-.7, .7), 1, 0], U(.7, 1.5), 1.3, 18, .05), 1) for _ in range(30)]
+    vines += [(curve([U(-.6, .6), U(-.5, .5), 0], [U(-1, 1), U(-.3, 1), 0], U(.6, 1.0), 1.6, 18, .05), 0) for _ in range(16)]
+    for c, thick in vines:
+        tube(m, c, .008, .003, BARK * 1.3)
+        for i, q in enumerate(c[1:]):
+            for _ in range(5 if thick and i < 12 else 2):
+                p = q + [U(-.10, .10), U(-.08, .08), U(0, .13)]; far = max(abs(p[0]), abs(p[1]))
+                if far > .97 or rng.random() < (far - .45) * .9: continue
+                a = U(-1.7, 1.7) + math.pi; d = [math.sin(a), math.cos(a) * .9, U(-.1, .4)]
+                L = U(.065, .125) * (1.25 if rng.random() < .15 else 1); young = L < .078
+                leaf(m, p, d, [U(-.5, .5), U(-.2, .7), 1], L, 'ivy' if rng.random() < .8 else 'hawthorn', green([.095, .135, .035] if young else [.046, .080, .024], .36), curl=U(-.05, .4), fold=U(.0, .3), vein=1.6, na=20, nb=7, petiole=.25)
+
+def turf(m):
+    """A mown-by-sheep sward from above, seamless; the whole cell is 1.6 m."""
+    def put(x, y, L, w, col, z, bend):
+        a = U(0, 6.283); t = np.linspace(0, 1, 6)[:, None]; u = np.array([[-1., 0, 1]]); X = t * L; Y = bend * L * t ** 2; W = w * (1 - t ** 2.5) + .0006
+        px = X * math.cos(a) - (Y + u * W) * math.sin(a); py = X * math.sin(a) + (Y + u * W) * math.cos(a); P = np.stack(np.broadcast_arrays(px, py, z + .05 * np.sin(t * 2.6) * U(.3, 1) + (1 - np.abs(u)) * w * .6), -1)
+        for ox in ((0, -2) if x > .85 else (0, 2) if x < -.85 else (0,)):
+            for oy in ((0, -2) if y > .85 else (0, 2) if y < -.85 else (0,)): m.grid(P + [x + ox, y + oy, 0], np.stack(np.broadcast_arrays(u, t), -1), np.asarray(col) * (.62 + .5 * t[..., None]), .3)
+    m.grid(np.stack([*np.meshgrid(np.linspace(-1.2, 1.2, 9), np.linspace(-1.2, 1.2, 9)), np.full((9, 9), -.10)], -1), np.zeros((9, 9, 2)), np.array([.075, .062, .036]), 0)
+    N = 26000
+    for i in range(N):
+        dry = rng.random() < .10; c = np.array([.24, .20, .095]) * U(.6, 1.1) if dry else green([.088, .122, .034], .3)
+        put(U(-1, 1), U(-1, 1), U(.07, .17), U(.0035, .0065), c, -.09 + .09 * i / N, U(-.7, .7))
+    for _ in range(260):
+        x, y = U(-.97, .97, 2); a = U(0, 6.28); L = U(.018, .03); c = green([.07, .125, .036], .2)
+        for k in range(3): b = a + 2.094 * k; leaf(m, [x, y, U(-.01, .03)], [math.cos(b), math.sin(b), .1], [0, 0, 1], L, 'round', c, na=6, nb=3)
 
 def thicket(m):
     """Seamless dense hedge face: leaves over leaves, wrapped at the edges."""
@@ -177,17 +195,17 @@ def nettle(m):
 def daisy(m):
     tuft(m, 55, .75, .8, w=.012)
     for i in range(11):
-        x = U(-.72, .72); c = stem(m, x, U(.7, 1.55), U(-.15, .15)); disc_flower(m, c[-1], .105, 17, [.80, .80, .76], [.62, .38, .02], .34, wide=.2)
+        x = U(-.72, .72); c = stem(m, x, U(.7, 1.55), U(-.15, .15)); disc_flower(m, c[-1], .105, 17, [.50, .49, .44], [.45, .28, .02], .34, wide=.2)
 def butter(m):
     tuft(m, 60, .9, .8, w=.011)
     for i in range(10):
-        x = U(-.7, .7); c = stem(m, x, U(.8, 1.75), U(-.2, .2)); disc_flower(m, c[-1], .075, 5, [.80, .56, .015], [.5, .36, .03], .3, wide=.5)
+        x = U(-.7, .7); c = stem(m, x, U(.8, 1.75), U(-.2, .2)); disc_flower(m, c[-1], .075, 5, [.52, .36, .015], [.5, .36, .03], .3, wide=.5)
     for i in range(3):
-        x = U(-.6, .6); c = stem(m, x, U(.6, 1.2), U(-.2, .2)); disc_flower(m, c[-1], .12, 20, [.82, .50, .012], [.7, .38, .01], .3, layers=3, wide=.2)
+        x = U(-.6, .6); c = stem(m, x, U(.6, 1.2), U(-.2, .2)); disc_flower(m, c[-1], .12, 20, [.52, .32, .012], [.7, .38, .01], .3, layers=3, wide=.2)
 def poppy(m):
     tuft(m, 50, .95, .75, dry=.35, w=.011)
     for i in range(5):
-        x = (i - 2) * .27 + U(-.08, .08); c = stem(m, x, U(1.15, 1.72), U(-.15, .15), (.09, .12, .05), .006); disc_flower(m, c[-1], .16, 4, [.50, .022, .012], [.02, .02, .015], .2, layers=2, wide=.6)
+        x = (i - 2) * .27 + U(-.08, .08); c = stem(m, x, U(1.15, 1.72), U(-.15, .15), (.09, .12, .05), .006); disc_flower(m, c[-1], .16, 4, [.34, .020, .012], [.02, .02, .015], .2, layers=2, wide=.6)
     for i in range(3): c = stem(m, U(-.6, .6), U(.8, 1.3), U(-.3, .3), (.10, .13, .05), .005); leaf(m, c[-1], [.3, -1, .2], [0, 0, 1], .1, 'round', [.08, .11, .04])
 def dock(m):
     # broad rosette weeds: dock, plantain, dandelion leaves
@@ -199,7 +217,7 @@ def clover(m):
     for i in range(70):
         x = U(-.85, .85); c = stem(m, x * .8, U(.25, .85) * (1.1 - .4 * abs(x)), x * .35, r=.005); up = [U(-.3, .3), .55, 1]; a = U(0, 6.28); col = green([.06, .135, .03], .22)
         for k in range(3): b = a + k * 2.094; leaf(m, c[-1], [math.cos(b), math.sin(b) * .8, .1 - .5 * math.sin(b)], up, .125 * U(.85, 1.1), 'round', col, fold=.3, curl=.1, vein=.9, na=9, nb=5)
-    for i in range(5): c = stem(m, U(-.6, .6), U(.7, 1.05), U(-.1, .1), r=.005); disc_flower(m, c[-1], .07, 14, [.70, .62, .58], [.6, .5, .45], .55, layers=3, wide=.2)
+    for i in range(5): c = stem(m, U(-.6, .6), U(.7, 1.05), U(-.1, .1), r=.005); disc_flower(m, c[-1], .07, 14, [.42, .36, .34], [.6, .5, .45], .55, layers=3, wide=.2)
 def litter(m, n=38, small=False):
     # fallen leaves from above
     for i in range(n):
@@ -214,7 +232,7 @@ def fern(m):
             t = k / 23; T = norm(c[k] - c[k - 1]); S = np.array([T[1], -T[0], 0])
             for s in (-1, 1): leaf(m, c[k], S * s + T * .45, [0, .2, 1], .30 * math.sin(math.pi * min(1, t * .93 + .06)) ** .8 + .02, 'lance', col * U(.8, 1.15), serr=.9, na=22, nb=3, vein=.5, curl=.3)
 
-CELLS = dict(elm=(elm, 1024), beech=(beech, 1024), thorn=(thorn, 1024), ivy=(ivy, 1024), thicket=(thicket, 1024), **{k: (f, 512) for k, f in dict(
+CELLS = dict(elm=(elm, 1024), beech=(beech, 1024), thorn=(thorn, 1024), ivy=(ivy, 1024), thicket=(thicket, 1024), turf=(turf, 1024), **{k: (f, 512) for k, f in dict(
     grass1=grass1, grass2=grass2, grass3=grass3, dry1=dry1, nettle=nettle, daisy=daisy, butter=butter, poppy=poppy, dock=dock, clover=clover, litter=litter, litter2=litter2, fern=fern).items()})
 
 
