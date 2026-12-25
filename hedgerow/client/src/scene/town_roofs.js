@@ -54,6 +54,12 @@ export function roof(k, b) {
       for (let i = 0; i < L * across * 0.4; i++) { const x = R.r(-half + 0.2, half - 0.2), a = R.r(0.3, across - 0.3); if (!gone(x, s, a)) k.put(tileName, x, yTop(x, a) + R.r(0.002, 0.014), s * a, { rx: s * ang - s * R.r(0.01, 0.08), ry: R() < 0.15 ? R.r(-0.35, 0.35) : R.r(-0.03, 0.03), tint: vary(0.72, 0.22) }); }
       // barge boards
       for (const e of [-1, 1]) k.box('timber', 0.035, 0.2, across / cs, e * (half - 0.03), yTop(half, across / 2) - 0.12, s * across * 0.5, { rx: s * ang, c: 0.008, tint: 0.85 });
+      if (hall) {
+        // straight fascia under the tiles, and boards filling the gap between wall plate and roof
+        for (let i = 0; i < 6; i++) { const w = (2 * half) / 6, x = -half + w * (i + 0.5); k.box('timber', w - 0.006, 0.2, 0.04, x, yTop(x, across) - 0.125, s * (across + 0.012), { c: 0.01, tint: vary(0.9, 0.1) }); }
+        const y0 = -0.1, y1 = yTop(0, W + 0.02) - lift;
+        k.box('timber', L + 0.06, y1 - y0 + 0.06, 0.06, 0, (y0 + y1) / 2, s * (W + 0.02), { c: 0.01, tint: 0.7 });
+      }
       gutter(k, half, across, s, yTop, b, W);
     }
     for (let x = -half + 0.18; x < half; x += 0.36) k.put('ridge', x, yTop(x, 0.0) - 0.055, 0, { ry: R.r(-0.03, 0.03), rz: R.r(-0.02, 0.02), tint: slate ? vary(hex(0x9a9088, 1.2), 0.2) : vary(0.92, 0.2) });
