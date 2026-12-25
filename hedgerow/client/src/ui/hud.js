@@ -33,7 +33,17 @@ const RETICLE = (() => {
   return `<svg viewBox="-170 -170 340 340" aria-hidden="true">${s}<g font-family="Archivo Narrow" font-size="5" fill="#050605"><text x="5.5" y="21.8">2</text><text x="5.5" y="41.8">4</text></g></svg>`;
 })();
 const MARK = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-6 -6L-13 -13M6 -6L13 -13M-6 6L-13 13M6 6L13 13"/></svg>';
-const ARC = '<svg viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-46 -78A90.5 90.5 0 0 1 46 -78L42 -73.5A85 85 0 0 0 9 -84L0 -92L-9 -84A85 85 0 0 0 -42 -73.5Z"/></svg>';
+const ARC = '<svg viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-45 -78A90 90 0 0 1 45 -78A172 172 0 0 0 -45 -78Z"/></svg>';
+
+/** Diagonal hatching for whatever lies outside the survey. */
+function hatch(pal) {
+  const c = document.createElement('canvas'), n = c.width = c.height = 14, g = c.getContext('2d');
+  g.fillStyle = pal.paper; g.fillRect(0, 0, n, n);
+  g.strokeStyle = pal.soft; g.lineWidth = 1.4; g.beginPath();
+  for (const o of [-n, 0, n]) { g.moveTo(o - 2, n + 2); g.lineTo(o + n + 2, -2); }
+  g.stroke();
+  return g.createPattern(c, 'repeat');
+}
 
 export class Hud {
   constructor(el) {
@@ -45,11 +55,11 @@ export class Hud {
       top: h('div.top'), compass: h('canvas.compass', { 'aria-hidden': 'true' }), feed: h('div.feed'), banner: h('div.banner', { role: 'status' }), prompt: h('div.prompt'), names: h('div.names'),
       gunPic: h('div.gun-pic'), gunName: h('span.gun-name'), rounds: h('b.rounds'), reserve: h('span.reserve'), mag: h('div.mag'), kit: h('div.nades'), scrap: h('div.scrap', {}, icon('scrap'), h('b')),
       hpFill: h('b'), arFill: h('b'), hpText: h('span.hp-text'), stance: h('div.stance', { role: 'img' }),
-      board: h('div.board.hidden'), dead: h('div.dead.hidden'), map: h('canvas.map', { 'aria-hidden': 'true' }), net: h('div.net'),
+      curtain: h('div.curtain'), board: h('div.board.hidden'), dead: h('div.dead.hidden'), map: h('canvas.map', { 'aria-hidden': 'true' }), net: h('div.net'),
     });
     this.vitals = h('div.vitals', {}, this.stance, h('div.bars', {}, h('div.bar.ar', {}, this.arFill), h('div.bar.hp', {}, this.hpFill)), this.hpText);
     this.arms = h('div.arms', {}, h('div.gun-line', {}, this.gunName, this.gunPic), h('div.count', {}, this.kit, this.mag, this.rounds, this.reserve));
-    el.append(this.drain, this.scope, this.hurt, this.dirs, this.names, cross, this.marker, this.confirm, this.chamber,
+    el.append(this.drain, this.scope, this.hurt, this.curtain, this.dirs, this.names, cross, this.marker, this.confirm, this.chamber,
       h('div.topbar', {}, this.top, this.compass), this.feed, this.banner, this.prompt,
       h('div.bl', {}, this.map, this.vitals), h('div.br', {}, this.scrap, this.arms), this.board, this.dead, this.net);
     this.tags = new Map();
@@ -59,6 +69,7 @@ export class Hud {
     this.woke = {};
     this.view = null;
     this.plans = { false: drawSurvey(12, PAPER), true: drawSurvey(12, NIGHT_PAPER) };
+    this.beyond = { false: hatch(PAPER), true: hatch(NIGHT_PAPER) };
   }
 
   set(node, key, text) { if (this.cache[key] !== text) { this.cache[key] = text; node.textContent = text; return true; } return false; }
@@ -77,6 +88,7 @@ export class Hud {
     this.el.classList.remove('boarded');
     this.cache = {}; this.woke = {};
     this.el.classList.toggle('night', isNight());
+    this.restart(this.curtain, 'curtain on'); // covers the cut from menu to match
   }
 
   // ---------------------------------------------------------------- map and compass
@@ -101,9 +113,9 @@ export class Hud {
     const night = isNight(), pal = night ? NIGHT_PAPER : PAPER;
     const W = this.map.cssW, H = this.map.cssH, k = W / 52, cos = Math.cos(view.yaw), sin = Math.sin(view.yaw);
     const to = (x, z) => { const dx = (x - view.x) * k, dz = (z - view.z) * k; return [W / 2 + dx * cos - dz * sin, H / 2 + dx * sin + dz * cos]; };
-    g.fillStyle = pal.green; g.fillRect(0, 0, W, H);
     g.save();
     g.translate(W / 2, H / 2); g.rotate(view.yaw); g.scale(k, k); g.translate(-view.x, -view.z);
+    g.save(); g.scale(1 / 12, 1 / 12); g.fillStyle = this.beyond[night]; g.fillRect((view.x - 50) * 12, (view.z - 50) * 12, 1200, 1200); g.restore(); // unsurveyed country
     g.drawImage(this.plans[night], -BOUNDS.x, -BOUNDS.z, BOUNDS.x * 2, BOUNDS.z * 2);
     g.restore();
 
@@ -198,7 +210,7 @@ export class Hud {
 
     // health: the picture drains at the edges, then pulses; the bar is there when you want the number
     const hp = me.al ? me.hp / me.mx : 0;
-    const bad = Math.round((v.alive ? Math.max(0, 1 - hp * 1.25) : me.dn ? 0.85 : me.al ? 0 : 0.6) * 50) / 50;
+    const bad = Math.round((v.alive ? Math.max(0, 1 - hp * 1.25) : me.dn ? 0.8 : me.al ? 0 : 0.9) * 50) / 50;
     if (c.bad !== bad || c.lying !== !me.al) {
       c.bad = bad; c.lying = !me.al;
       this.hurt.style.setProperty('--bad', me.al || me.dn ? bad : 0);
@@ -263,7 +275,7 @@ export class Hud {
     const out = (!me.al || me.dn) && !state.gameover;
     this.dead.classList.toggle('hidden', !out);
     this.el.classList.toggle('out', out);
-    if (!out) { this.cache.dead = ''; return; }
+    if (!out) { if (this.cache.dead) this.restart(this.curtain, 'curtain wake'); this.cache.dead = ''; return; }
     const secs = me.dn ? snap.p.find((p) => p[0] === state.you)?.[14] ?? 0 : Math.ceil(me.rs);
     this.build(this.dead, 'dead', `${me.dn}|${me.rs < 0}|${secs}|${me.nc}|${this.killedBy}`, () => {
       if (me.dn) {

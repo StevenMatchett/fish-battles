@@ -13,9 +13,11 @@ const [width, height] = size.split('x').map(Number), want = list && list.split('
   };
   const boot = async (p) => {
     await p.goto(`${url}/hedgerow/?debug`, { waitUntil: 'domcontentloaded' });
-    await p.waitForFunction(() => window.__game, { timeout: 120000 });
+    await p.waitForFunction(() => window.__game, null, { timeout: 120000 });
     await p.evaluate(async () => {
-      const [{ state }, { Hud }] = await Promise.all([import('/hedgerow/src/state.js'), import('/hedgerow/src/ui/hud.js')]);
+      // vite stamps edited modules with ?t=: import the copy the page is already running
+      window.own = (f) => import(performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes(`/hedgerow/src/${f}`)).pop());
+      const [{ state }, { Hud }] = await Promise.all([own('state.js'), own('ui/hud.js')]);
       const f = Hud.prototype.frame; // rewrite what the server says just before it is drawn
       Hud.prototype.frame = function (v) { window.theHud = this; if (state.me && window.patch) window.patch(state.me, state.snap, v); f.call(this, v); };
       const pr = Hud.prototype.prompts; Hud.prototype.prompts = function (t, k) { pr.call(this, window.ask ?? '', window.askP ?? k); };
@@ -35,7 +37,7 @@ const [width, height] = size.split('x').map(Number), want = list && list.split('
     const p = await open(); await boot(p);
     await p.click(`.mode:nth-child(${{ dm: 1, tdm: 2, night: 3 }[mode]})`);
     await p.click('text=Play with bots');
-    await p.waitForFunction(() => window.__game.me.alive && window.theHud, { timeout: 120000 });
+    await p.waitForFunction(() => window.__game.me.alive && window.theHud, null, { timeout: 120000 });
     await p.evaluate(() => { window.at = [-13, 0, 21, -1.0, 0.02]; setInterval(() => { const v = window.at, g = window.__game; Object.assign(g.me.body, { x: v[0], y: v[1], z: v[2], yaw: v[3], pitch: v[4], vx: 0, vy: 0, vz: 0 }); }, 8); });
     return p;
   };
@@ -61,19 +63,23 @@ const [width, height] = size.split('x').map(Number), want = list && list.split('
     await p.evaluate(() => {
       theHud.kill({ s: 1, v: 5, h: 'heron', head: true }); theHud.kill({ s: __game.state.you, v: 6, h: 'warden' }); theHud.kill({ s: 3, v: 2, h: 'grenade' }); theHud.kill({ s: 4, v: 1, h: 'melee' });
       window.patch = (m, s, v) => { m.hp = 34; v.ammo = 2; v.stance = 1; s.sc = [31, 44]; s.left = 21; };
-      theHud.damage(1.9); theHud.damage(-0.5); theHud.hit(true, true); theHud.say('', 'You got Marzipan with a headshot');
+      const later = window.setTimeout; window.setTimeout = (f, t) => later(f, t * 20); theHud.damage(1.9); theHud.damage(-0.5); window.setTimeout = later; theHud.hit(true, true); theHud.say('', 'You got Marzipan with a headshot');
     });
-    await shot(p, 'hud_hurt', 350);
+    // hold the short animations a moment in, or a slow screenshot misses them
+    const hold = await p.addStyleTag({ content: '.marker,.confirm,.dirs i{animation-play-state:paused!important;animation-delay:-.12s!important}.confirm{animation-delay:-.6s!important}' });
+    await shot(p, 'hud_hurt', 700);
+    await hold.evaluate((e) => e.remove());
     await p.evaluate(() => { window.patch = (m, s, v) => { v.key = 'heron'; v.ads = 1; v.ammo = 4; v.spreadPx = 0; }; __game.vm.root && (__game.vm.root.visible = false); });
     await shot(p, 'hud_scope', 800);
-    await p.evaluate(() => { window.patch = (m) => { m.al = false; m.hp = 0; m.rs = 2.6; m.nc = 2; theHud.killedBy = 'Marzipan got you with the Heron'; }; });
+    await p.evaluate(() => { window.patch = (m, s, v) => { v.alive = false; m.al = false; m.hp = 0; m.rs = 2.6; m.nc = 2; theHud.killedBy = 'Marzipan got you with the Heron'; }; });
     await shot(p, 'hud_dead', 1200);
     await p.evaluate(() => { window.patch = null; });
     await p.keyboard.down('Tab'); await shot(p, 'hud_scores', 500); await p.keyboard.up('Tab');
-    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    await p.evaluate(() => document.exitPointerLock()); await p.waitForTimeout(1200);
     if (!(await p.$('.pause'))) await p.keyboard.press('Escape');
+    await p.waitForSelector('.pause');
     await shot(p, 'pause', 900);
-    await p.evaluate(async () => { const { state } = await import('/hedgerow/src/state.js'), { Menus } = await import('/hedgerow/src/ui/menu.js');
+    await p.evaluate(async () => { const { state } = await own('state.js'), { Menus } = await own('ui/menu.js');
       const list = [...state.players.values()].map((q, i) => ({ slot: q.slot, name: q.name, team: q.team, kills: 21 - i * 2, deaths: 6 + i, assists: i % 4, score: 100, revives: 2 }));
       document.getElementById('hud').classList.add('hidden'); window.mm = new Menus(document.getElementById('screens'), {}); mm.over({ mode: 'tdm', winner: list[0].team, scores: [50, 41], time: 400, players: list, wave: 0 }); });
     await shot(p, 'results', 1000);
@@ -82,14 +88,14 @@ const [width, height] = size.split('x').map(Number), want = list && list.split('
   if (yes('night')) {
     const p = await hudP('night');
     await shot(p, 'hud_wave', 600);
-    await p.evaluate(() => { window.at = [18, 0, -3.2, 0, -0.05]; window.patch = (m, s) => { m.sc = 1450; m.ar = 60; m.fg = 1; s.n = [6, 0, 14, 0, 0]; }; });
+    await p.evaluate(() => { window.at = [18, 0, -3.2, 2.2, -0.05]; window.patch = (m, s) => { m.sc = 1450; m.ar = 60; m.fg = 1; s.n = [6, 0, 14, 0, 0]; }; });
     await shot(p, 'hud_night', 3500);
     await p.evaluate(() => { window.ask = 'F  🔨 Forge: +50% weapon damage  ·  ⚙ 2000'; });
     await shot(p, 'hud_shop', 500);
     await p.evaluate(() => { window.ask = 'F  🔫 Knocker shotgun  ·  ⚙ 700'; }); await shot(p, 'hud_shop2', 500);
     await p.evaluate(() => { window.ask = 'Hold F to revive Crumpet'; window.askP = 0.55; });
     await shot(p, 'hud_revive', 500);
-    await p.evaluate(() => { window.ask = ''; window.patch = (m, s) => { m.al = true; m.dn = true; m.hp = 1; for (const q of s.p) if (q[0] === __game.state.you) q[14] = 22; s.n = [6, 0, 14, 5, 0]; }; });
+    await p.evaluate(() => { window.ask = ''; window.patch = (m, s, v) => { v.alive = false; m.al = true; m.dn = true; m.hp = 1; for (const q of s.p) if (q[0] === __game.state.you) q[14] = 22; s.n = [6, 0, 14, 5, 0]; }; });
     await shot(p, 'hud_down', 1100);
     await p.close();
   }

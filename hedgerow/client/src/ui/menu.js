@@ -99,7 +99,7 @@ export class Menus {
           h('div.friends', {}, h('h2', {}, 'With friends'),
             h('div.row', {}, btn('', 'Create a room', () => go({})), h('span.or', {}, 'or'), h('div.joincode', {}, room, btn('', 'Join room', joinRoom)))),
           error ? h('p.error', { role: 'alert' }, error) : null),
-        sheet, h('details.help', { open: innerWidth > 760 }, h('summary', {}, 'Controls'), controlsList())),
+        sheet, h('details.help', { open: innerWidth > 760 && innerHeight > 680 }, h('summary', {}, 'Controls'), controlsList())),
     ));
   }
 

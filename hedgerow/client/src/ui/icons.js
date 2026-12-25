@@ -79,4 +79,6 @@ export function stanceIcon(i) {
   s.append(path(limbs, { ...line, 'stroke-width': 4 }), path(rifle, { ...line, 'stroke-width': 1.7 }), head);
   return s;
 }
+/** [width, height, SVG path data], for drawing an icon on a canvas with Path2D (fill rule: evenodd). */
+export const iconPath = (key) => GUNS[key] || OTHER[key];
 export const ICON_KEYS = [...Object.keys(GUNS), ...Object.keys(OTHER)];
