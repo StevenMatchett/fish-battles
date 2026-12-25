@@ -12,9 +12,9 @@ export const eaveBoxes = () => buildings.flatMap((b) => { // for the sky volume
 });
 
 export function roofProtos(k) {
-  k.proto('tile', (q) => { q.box('roof', 0.21, 0.018, 0.34, 0, 0, 0, { c: 0, jag: 0.003 }); }, { near: 26, cast: false });
-  k.proto('slateTile', (q) => { q.box('slate', 0.23, 0.012, 0.36, 0, 0, 0, { c: 0, jag: 0.003 }); }, { near: 26, cast: false });
-  k.proto('ridge', (q) => { q.tube('roof', [[-0.2, 0, 0], [-0.17, 0.008, 0], [0.2, 0.002, 0]], (v) => 0.125 + (v < 0.4 ? 0.012 : 0), 8, { a0: -1.75, a1: 1.75 }); q.tube('roof', [[-0.2, -0.018, 0], [0.2, -0.018, 0]], 0.12, 6, { a0: -1.75, a1: 1.75, flipped: true, tint: 0.5 }); });
+  k.proto('tile', (q) => { q.box('roof', 0.21, 0.018, 0.34, 0, 0, 0, { c: 0, jag: 0.003 }); }, { near: 17, cast: false });
+  k.proto('slateTile', (q) => { q.box('slate', 0.23, 0.012, 0.36, 0, 0, 0, { c: 0, jag: 0.003 }); }, { near: 17, cast: false });
+  k.proto('ridge', (q) => { q.tube('roof', [[-0.2, 0, 0], [-0.17, 0.008, 0], [0.2, 0.002, 0]], (v) => 0.125 + (v < 0.4 ? 0.012 : 0), 8, { a0: -1.75, a1: 1.75 }); q.tube('roof', [[-0.2, -0.018, 0], [0.2, -0.018, 0]], 0.12, 6, { a0: -1.75, a1: 1.75, flipped: true, tint: 0.5 }); }, { far: (q) => q.tube('roof', [[-0.19, 0, 0], [0.19, 0, 0]], 0.128, 4, { a0: -1.75, a1: 1.75 }) });
 }
 
 export function roof(k, b) {

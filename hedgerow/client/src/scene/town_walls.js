@@ -1,5 +1,5 @@
 // Flat surfaces (walls, floors, ground) and the masonry that dresses them: quoins, plinths, cornices,
-// timber framing, chipped plaster, skirting, ceiling beams.
+// timber framing, skirting, ceiling beams.
 import { decor, WATER_Y } from '@shared/map.js';
 import { R, runs, solidAt, noise3, hex, mul, vary } from './town_kit.js';
 
@@ -149,7 +149,6 @@ export function masonry(k, b) {
         k.box('limestone', 0.64, 0.6, 0.14, u, 3.84, -0.07, { rx: 0.32, c: 0.025, tint: 0.85 });
       }
     });
-    if (!stone && !barn) chips(k, s, b, framed);
     if (!barn) k.close(26, () => skirting(k, s, b));
   }
   k.close(34, () => beams(k, b));
@@ -180,30 +179,6 @@ function frame(k, s, b) {
     if (ups.some((o) => o.u > u && o.u < q)) bar(u, 0.72, q, 0.72, 0.13);
     else if (i === 0 || last || i % 3 === 0) { if (last || i % 2) bar(q - 0.08, 0.12, u + 0.08, H - 0.26, 0.13); else bar(u + 0.08, 0.12, q - 0.08, H - 0.26, 0.13); } else bar(u, 1.4, q, 1.4, 0.12);
   });
-}
-
-/** Places where the render has come away and the brick or rubble behind shows. */
-function chips(k, s, b, framed) {
-  const count = b.m === 'brick' ? 0 : Math.round(s.len / 2.2), under = b.east ? 'stone' : 'brick', n = 40;
-  for (let i = 0, tries = 0; i < count && tries < 80; tries++) {
-    const big = R() < 0.4, rx = big ? R.r(0.4, 0.85) : R.r(0.12, 0.35), ry = big ? R.r(0.3, 0.6) : R.r(0.1, 0.3);
-    const u = R.r(0.55 + rx, s.len - 0.55 - rx), y = R() < 0.6 ? R.r(0.37 + ry * 0.5, 1.1) : R.r(1.2, (framed ? b.storey : b.top) - 0.5 - ry);
-    if (s.ops.some((o) => Math.abs(o.u - u) < o.w / 2 + rx + (o.type === 'window' ? 0.8 : 0.3) && y + ry > o.y - 0.25 && y - ry < o.y + o.h + 0.3)) continue;
-    if (b.floors > 1 && Math.abs(y - b.storey) < ry + 0.15) continue;
-    const sd = R() * 90, r = Array.from({ length: n }, (_, j) => { const a = (j / n) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a); return 0.42 + 0.62 * noise3(c * 1.3 + sd, q * 1.3, 1) + 0.3 * noise3(c * 4 + sd, q * 4, 2) + 0.12 * R(); }), cut = Math.max(0.37, y - ry * 1.2);
-    k.at(s.x, 0, s.z, s.ry, () => {
-      const ring = (f, z) => r.map((q, j) => { const a = -(j / n) * Math.PI * 2; return [u + Math.cos(a) * (rx * q + f), Math.max(cut - f * 0.4, y + Math.sin(a) * (ry * q + f)), z]; });
-      const inner = ring(0, -0.004), pos = [u, y, -0.004, ...inner.flat()], idx = [];
-      for (let j = 0; j < n; j++) idx.push(0, 1 + j, 1 + ((j + 1) % n));
-      k.raw(under, pos, idx, { tints: [0.9, ...inner.map(() => 0.5)], off: 0 });
-      const p2 = [], t2 = [], i2 = [];
-      for (const [l, t] of [[inner, 0.5], [ring(0.008, -0.014), 1.1], [ring(0.06, -0.001), 0.95]]) for (const p of l) { p2.push(...p); t2.push(t); }
-      for (let q = 0; q < 2; q++) for (let j = 0; j < n; j++) { const a = q * n + j, c = q * n + ((j + 1) % n); i2.push(a, a + n, c, c, a + n, c + n); }
-      k.raw(b.m, p2, i2, { tints: t2, off: 0 });
-    });
-    (s.b.fallen ||= []).push([...s.at(u, 0.12), rx]); // what fell off lies below
-    i++;
-  }
 }
 
 /** Skirting boards and a dado rail inside. */
