@@ -70,7 +70,7 @@ export class ViewModel {
   setNight(on) {
     this.night = on;
     this.sun.color.set(on ? 0x9db6e8 : 0xfff0dc); this.sun.intensity = on ? 1 : 3;
-    this.fill.color.set(on ? 0x8fa6d8 : 0xdfe8f2); this.fill.groundColor.set(on ? 0x3a332c : 0x6e6250); this.fill.intensity = on ? 0.18 : 0.3;
+    this.fill.color.set(on ? 0x8fa6d8 : 0xdfe8f2); this.fill.groundColor.set(on ? 0x3a332c : 0x6e6250); this.fill.intensity = on ? 0.6 : 0.3;
   }
   setSleeve(c) { if (c === this.sleeve) return; this.sleeve = c; this.arms.setSleeve(c); }
 

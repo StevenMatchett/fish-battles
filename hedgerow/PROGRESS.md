@@ -3,16 +3,8 @@
 Goal: every in-game view should look like a game a studio would ship. Hedgerow is an original game (own town, teams, guns,
 monsters); keep it that way. `claude/festive-carson-l5g88t` is the integration branch. It should always build and play.
 
-| Branch | Work | State at last update |
-|---|---|---|
-| (merged) | effects and sound; HUD and menus | finished |
-| `claude/hedgerow-lighting` | sky, light, shadows, post, graphics quality | merged; last fixes under way |
-| `claude/hedgerow-town` | buildings, props, stalls | finished and merged |
-| `claude/hedgerow-surfaces` | `materials.js`, `tex/surf_*` | finished and merged |
-| `claude/hedgerow-nature` | trees, hedges, grass, canal | finished and merged |
-| `claude/hedgerow-guns` | guns, first-person arms | merged; aiming view, pistol model and textures under way |
-| `claude/hedgerow-soldiers` | rigged soldiers, shared rig | finished and merged |
-| `claude/hedgerow-drowned` | the three Drowned (use the soldiers' shared rig) | merged; three-type check and smaller textures under way |
+All nine pieces of work are finished and merged: lighting, town, surfaces, nature, guns, soldiers, the Drowned,
+effects and sound, HUD and menus. The `claude/hedgerow-*` branches hold their history.
 
 Each branch keeps `hedgerow/art/<area>/STATUS.md` with what is done, what is next and how to rebuild its assets.
 
@@ -23,15 +15,16 @@ Each branch keeps `hedgerow/art/<area>/STATUS.md` with what is done, what is nex
    clean while shaders break: look for console errors, and keep shader uniform names unique per area.
 4. Send the weakest things back for another round.
 
-## Known problems in the merged game
-- Memory: textures packed in models are halved on low and medium quality, but at high the full set is large. Shrink the sources.
-- Thin bright dashes along wall edges indoors (light leaking at the seams).
-- Feet slide a little when walking and sprinting; hard hairlines; ivy bulges at the foot of walls; hedges dark within 1 m.
-- The pistol is a copy of the rifle model. The arms cover too much of the view when aiming.
-- Frame rate, sound and smoke have not been judged by a person or on a real graphics card.
-- `shot.cjs` used to count two frames as one; older figures in the STATUS files may be double.
+## Known problems
+- No person has played it yet, and frame rate, sound and smoke are unjudged on a real graphics card. The Auto quality
+  thresholds need tuning on real hardware.
+- The Drowned: every wader has the same face and clothes; feet slip a little; hips sit outside the hit capsule, so some
+  side shots at the pelvis miss; at 40 m they are very hard to see at night.
+- Soldiers: feet slide a little, hairlines are hard. Melee and grenade throw look alike on other players.
+- Guns: anvil is over its triangle target; heron reload and knocker pump not reviewed frame by frame.
+- Large rooms are bare, some unlit rooms are very dark at night, hedges are dark within 1 m, ivy bulges at wall feet.
 
-## Before calling it done
-- `node hedgerow/server/sim-test.js`, bot matches in all modes (`hedgerow/server/bots.js`), full build and tests.
-- Browser check of stand, crouch, prone, sprint, lean, aim, reload, shops and revive with the new models.
-- Download under 60 MB, credits files complete, and `site/hedgerow.jpg` made from a final screenshot.
+## Checked on the merged game
+- Full build and headless tests for all five games.
+- Real keys in the browser: stand, crouch, prone, both leans, sprint, aim, fire, reload, melee, grenade.
+- Not checked in the browser with the new models: buying at the stalls, and reviving a teammate.
