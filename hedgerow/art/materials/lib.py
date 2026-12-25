@@ -186,11 +186,11 @@ def ao_of(h, px, strength=1.):
 def shrink(a, n):
     f = N // n
     return a.reshape(n, f, n, f, *a.shape[2:]).mean((1, 3))
-def save(key, m, h, col, rough, metal=0., size=1024, orm=None, nstr=1., ao=1., q=(80, 82, 74), cavity=.35, alpha=None):
+def save(key, m, h, col, rough, metal=0., size=1024, orm=None, nstr=1., ao=1., q=(80, 82, 74), cavity=.35, alpha=None, nsize=None):
     """Writes surf_<key>_{c,n,o}.webp. h in metres over an m-metre tile."""
     px = m / N; A = ao_of(h, px, ao)
     col = clip(col * (1 - cavity * (1 - A))[..., None])  # dirt sits in the hollows: a little of the AO in the paint
-    hs = shrink(h, size); d = m / size / nstr
+    nsize = nsize or size; hs = shrink(h, nsize); d = m / nsize / nstr
     gx = (np.roll(hs, -1, 1) - np.roll(hs, 1, 1)) / (2 * d); gy = (np.roll(hs, 1, 0) - np.roll(hs, -1, 0)) / (2 * d)
     n = np.stack([-gx, -gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
     # minified normals flatten out, so put the slope they lose into the roughness
