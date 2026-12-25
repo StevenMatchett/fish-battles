@@ -5,16 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hedgerow — first-person shooter</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Rye&display=swap" />
+    <link rel="preload" href="/ui/fonts/stardos-stencil-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <canvas id="game"></canvas>
     <div id="hud" class="hidden"></div>
-    <div id="screens"></div>
-    <div id="toasts"></div>
+    <div id="screens">
+      <!-- shown until the first menu replaces it; ui/loading.js moves the bar -->
+      <div class="loading">
+        <h1>Hedgerow</h1>
+        <div class="loading-map" aria-hidden="true"><i></i></div>
+        <div class="loading-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <p class="loading-note" role="status">Opening the map case</p>
+      </div>
+      <script>
+        // If the game cannot start at all, say so instead of loading for ever.
+        (() => {
+          const fail = (e) => {
+            const p = document.querySelector('.loading-note');
+            if (!p || (e.target instanceof HTMLImageElement)) return;
+            const gl = document.createElement('canvas').getContext('webgl2');
+            p.textContent = gl ? 'Something went wrong while loading. Reload the page to try again.' : 'Hedgerow needs WebGL 2. Turn on hardware acceleration, or try another browser.';
+            p.classList.add('error');
+          };
+          addEventListener('error', fail, true);
+          addEventListener('unhandledrejection', fail);
+        })();
+      </script>
+    </div>
+    <div id="toasts" role="status"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
