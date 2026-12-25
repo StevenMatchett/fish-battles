@@ -15,7 +15,7 @@ const caps = new THREE.Group(); scene.add(caps); const capMat = new THREE.MeshBa
 function cap(p, q, rad) { const a = new THREE.Vector3(...p), b = new THREE.Vector3(...q), m = new THREE.Mesh(new THREE.CapsuleGeometry(rad, a.distanceTo(b), 6, 12), capMat); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); caps.add(m); }
 await ready();
 const people = new People(scene);
-const Y0 = 50; // well above the town, so floorUnder finds nothing and feet use y
+const Y0 = -50; // well below the town, so floorUnder finds nothing and feet use y
 window.run = ({ list, t = 2, at = [0, 0.9, 0], from = [0, 1.3, -5], fov = 30, hit = false, death = 0, dt = 1 / 60, team = null }) => {
   people.clear(); caps.clear(); floor.position.y = Y0; sun.position.set(-4, Y0 + 7, -5); sun.target.position.set(0, Y0, 0);
   const st = list.map((s, i) => ({ slot: s.slot ?? i, alive: true, x: 0, z: 0, yaw: 0, pitch: 0, stance: 0, lean: 0, gun: 0, ...s, y: Y0 + (s.y || 0) }));

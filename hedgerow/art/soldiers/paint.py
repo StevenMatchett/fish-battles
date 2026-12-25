@@ -136,7 +136,7 @@ def skin():
     raw = np.maximum(M['lipU'], M['lipL']) > .16; near = (np.abs(W - .5) < .06) & (np.abs(U - .39) < .06); raw &= near
     lipm = nd.gaussian_filter(nd.binary_closing(raw, iterations=26).astype(float), 5) * (face | near); lipm = ss(.25, .8, lipm)
     hole = near & ~mask; slit = nd.distance_transform_edt(~hole) if hole.any() else np.full((S, S), 99.); soft = lambda a, k: nd.gaussian_filter(a, k)
-    ear = np.clip(soft(np.maximum(M.get('ears', 0 * x), M.get('earsr', 0 * x)), 3) * 1.7 - .3, 0, 1) * face; aos = z['ao'] if 'ao' in z else np.ones((S, S))
+    sys.path.insert(0, HERE); from skin import is_ear; ear = soft(is_ear(P), 2) * face; aos = z['ao'] if 'ao' in z else np.ones((S, S))
     ly = float(np.average(y[face], weights=(lipm[face] ** 2 + 1e-9))); lz = float(np.average(zz[face], weights=lipm[face] ** 2 + 1e-9)); print('mouth', ly, lz)
     nose = soft(ss(.2, .9, M['nose']), 16) * face
     def make(female):
@@ -164,7 +164,7 @@ def skin():
         # hair: painted scalp under the shell, and the shell itself with ragged edges in alpha
         dark = lin('2a1d14'); a_ = np.ones((S, S))
         import importlib; sys.path.insert(0, HERE); from skin import hairline
-        hb = hairline(P.reshape(-1, 3)).reshape(S, S); jag = .006 * strokes; sc = face * ss(-.006, .012, hb + jag) * .88 * (1 - np.clip(ear * 1.5, 0, 1)); alb = alb * (1 - sc[..., None]) + dark * sc[..., None]; alb = alb * (1 - brow[..., None] * .9) + dark * .8 * brow[..., None]
+        hb = hairline(P.reshape(-1, 3)).reshape(S, S); jag = .006 * strokes; sc = face * ss(-.006, .012, hb + jag) * .88 * (1 - ear); alb = alb * (1 - sc[..., None]) + dark * sc[..., None]; alb = alb * (1 - brow[..., None] * .9) + dark * .8 * brow[..., None]
         st = nd.gaussian_filter(rng.standard_normal((S, S)), (9, .8)); st /= st.std(); st2 = nd.gaussian_filter(rng.standard_normal((S, S)), (26, 2.4)); st2 /= st2.std()
         hc = dark * np.clip(1 + .34 * st + .3 * st2, .25, 2.4)[..., None]; box = (U > .55) & (W > .48); alb[box] = hc[box]; rough[box] = .62; h[box] = (.0006 * st + .0009 * st2)[box]
         a_[hair & (kind == 'hair')] = ss(-.004, .010, (hb + .0045 * st + .002 * st2))[hair & (kind == 'hair')]; a_[box & ~hair] = 1

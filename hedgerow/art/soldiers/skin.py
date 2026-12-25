@@ -76,6 +76,11 @@ def hairline(P):
     ear = np.exp(-(((y - 1.635) / .03) ** 2 + ((z - .03) / .018) ** 2)) * .035 # leave room round the ear
     return y - line - ear
 
+def is_ear(P):
+    """1 on the ear itself: it stands proud of the skull."""
+    x, y, z = np.abs(P[..., 0]), P[..., 1], P[..., 2]
+    return ss(.0745, .0765, x) * ss(.052, .046, np.abs(z - .018)) * ss(.046, .041, np.abs(y - 1.632))
+
 def build():
     """-> dict(name -> list of parts), hands, frames. Each part: V, F, UV (per corner), W (bones)."""
     d = mh.data(); _, base, eye, raw, dz = rig.bones(); W = d['W']; FT = d['FT']; T_ = d['T']; G = d['G']; F = d['F']
@@ -95,7 +100,7 @@ def build():
     # (the other islands are the inside of the mouth and the eye sockets: never seen)
     keep = [(i, k in neck) for i, k in zip(fi, isl) if (k == big or k in neck) and base[F[i], 1].max() < 1.704]
     fi = [i for i, _ in keep]; isneck = np.concatenate([[q] * len(F[i]) for i, q in keep]).astype(bool)
-    earv = sum(np.linalg.norm(mh.target(f'ears/{a}-ear-scale-incr', len(base)), axis=1) for a in 'lr'); earv = earv > .4 * earv.max() # no hair on the ears
+    earv = is_ear(base) > .5 # no hair on the ears
     out = {}
     for n in HEADS:
         P = variant(n, base, dz); parts = []
