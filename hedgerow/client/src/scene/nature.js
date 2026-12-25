@@ -1,34 +1,46 @@
-// Trees, ground cover and the canal's water.
+// Everything that grows or flows: trees, hedges, ivy, grass, weeds, puddles, the canal and the land
+// beyond the edge of the map. This draws the 'hedge' and 'bark' boxes of shared/map.js.
 import * as THREE from 'three';
-import { decor, BOUNDS, WATER_Y } from '@shared/map.js';
-import { ball, merge } from './build.js';
-
-function waterTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d'), R = (a, b) => a + Math.random() * (b - a), S = 256;
-  g.fillStyle = '#3f5d56'; g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(190,220,205,${R(0.05, 0.22)})`; g.lineWidth = R(1, 3); const x = R(0, S), y = R(0, S), w = R(10, 40); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y + R(-6, 6), x + w, y); g.stroke(); }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+import { U } from './nature_foliage.js';
+import { buildTrees } from './nature_trees.js';
+import { buildHedges, buildPlants, buildPuddles, buildTurf, Grass } from './nature_ground.js';
+import { buildFar } from './nature_far.js';
+import { Water } from './nature_water.js';
 
 export class Nature {
   constructor(scene) {
-    this.map = waterTexture();
-    this.map.repeat.set(24, 18);
-    this.water = new THREE.Mesh(new THREE.PlaneGeometry(BOUNDS.x * 2 + 12, BOUNDS.z * 2 + 12).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ map: this.map, transparent: true, opacity: 0.86, shininess: 80, specular: 0x8899a0 }));
-    this.water.position.y = WATER_Y;
-    this.water.receiveShadow = true;
-    const leaves = [];
-    for (const d of decor) if (d.type === 'tree') for (const [x, y, z, r, q] of [[0, 4.2, 0, 1.7, 0x4d6b2f], [0.9, 3.7, 0.5, 1.15, 0x587836], [-0.9, 3.9, -0.4, 1.2, 0x446028], [0.1, 5.3, -0.2, 1.15, 0x638541]]) leaves.push(ball(r, d.x + x, y, d.z + z, q, 1, 0.82, 1));
-    this.trees = new THREE.Mesh(merge(leaves), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    this.trees.castShadow = true;
-    scene.add(this.water, this.trees);
+    this.group = new THREE.Group();
+    this.group.name = 'nature';
+    const g = this.group, trees = buildTrees(g), hedges = buildHedges(g), turf = buildTurf(g), puddles = buildPuddles(g);
+    this.plants = buildPlants(g);
+    this.grass = new Grass(g);
+    buildFar(g);
+    this.water = new Water(g, [turf, puddles, this.grass.near, this.grass.far, ...hedges.meshes, ...this.plants.meshes]);
+    this.follow = [trees, hedges.follow, this.plants.follow, (v) => this.grass.follow(v)];
+    // the camera itself is only seen at draw time; what to show is then decided before the next frame
+    this.water.onCamera = (c) => { this.camera = c; };
+    this.key = '';
+    scene.add(g);
   }
-  setNight(on) { this.water.material.color.set(on ? 0x7fa89a : 0xffffff); }
+  /** False on weak machines: the canal then reflects only scene.environment. */
+  set reflections(on) { this.water.on = on; }
+  get reflections() { return this.water.on; }
+  setNight(on) { this.water.setNight(on); U.uThru.value = on ? 0.35 : 1; this.plants.material.color.setScalar(on ? 0.6 : 1); }
   /** cam: THREE.Vector3 */
-  update(dt, t, cam) { this.map.offset.set(t * 0.012, t * 0.02); }
+  update(dt, t, cam) {
+    U.uTime.value = t % 3600;
+    const c = this.camera, e = c?.matrixWorld.elements, l = e ? Math.hypot(e[8], e[10]) || 1 : 1, turn = e ? Math.atan2(e[8], e[10]) : 0, steep = e ? Math.abs(e[9]) : 1;
+    const key = `${Math.round(cam.x * 1.5)},${Math.round(cam.z * 1.5)},${Math.round(turn * 7)},${Math.round(steep * 5)},${c ? Math.round(c.fov / 8) : 0}`;
+    if (key === this.key) return;
+    this.key = key;
+    const fx = e ? -e[8] / l : 0, fz = e ? -e[10] / l : 0, half = c ? Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect) : 2;
+    const angle = steep > 0.75 ? 4 : half * (1 + steep * 0.8) + 0.3, sin = Math.sin(Math.min(angle, 1.5)), cos = Math.cos(Math.min(angle, 1.5));
+    /** Is a circle on the ground inside the (slightly widened) view? */
+    const sees = (x, z, r) => {
+      const dx = x - cam.x, dz = z - cam.z;
+      if (angle > 3 || dx * dx + dz * dz < (r + 2) * (r + 2)) return true;
+      return Math.abs(dx * fz - dz * fx) * cos - (dx * fx + dz * fz) * sin < r;
+    };
+    for (const f of this.follow) f({ x: cam.x, z: cam.z, sees });
+  }
 }

@@ -1,101 +1,215 @@
 // Surface materials by key (the `m` of shared/map.js boxes). Everything that draws the town asks here.
-//   material(key)  shared THREE material, vertex colours on (used as a darkening/AO tint)
+//   material(key)  shared MeshStandardMaterial, vertex colours on (a darkening/AO tint, and the paint colour for `trim`)
 //   scaleOf(key)   metres covered by one repeat of the texture; UVs are world metres / scale
 //   fitOf(key)     true: stretch one repeat over each face instead (crates)
+// Rain-wet ground and puddles belong to the lighting (light_chunks.js), which works on top of this.
+// Textures are made by art/materials/make.py: surf_<key>_c (albedo), _n (normal), _o (AO, roughness, metalness).
 import * as THREE from 'three';
+import { boxes, decor } from '@shared/map.js';
+import { texture } from './assets.js';
 
-// ---------------------------------------------------------------- textures
-let seed = 7;
-const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-const R = (a, b) => a + rnd() * (b - a);
-function tex(draw, size = 256) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  draw(g, size);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+// key: [metres per tile, {
+//   tex    another key's normal and ORM (the paint differs, the relief doesn't)
+//   vary   strength of the slow colour drift that hides the repeat
+//   dirt   how much rain, sills and splashing mark it
+//   breakup  cover the repeat by blending in a second, turned copy (only for loose stuff without joints)
+//   loose  instanced pieces of it (field stones, filled bags) are scaled every which way, so they take the
+//          texture from world space instead of their stretched UVs
+//   under  render: the masonry that shows where it has fallen off
+//   fit, normal (strength), glass }]
+const MATS = {
+  cream: [3.2, { vary: 1, dirt: 1, under: 'stone' }], rose: [3.2, { tex: 'cream', vary: 1, dirt: 1, under: 'brick' }],
+  plaster: [3.2, { tex: 'cream', vary: 0.7, dirt: 0.35, normal: 0.6 }],
+  brick: [2, { vary: 1, dirt: 0.8 }], stone: [3.2, { vary: 0.9, dirt: 0.8, loose: true }], limestone: [1.5, { vary: 0.7, dirt: 0.7 }], concrete: [2.4, { vary: 0.8, dirt: 0.9 }],
+  flag: [3, { vary: 0.7, dirt: 0.6 }], cobble: [4, { vary: 1.1, dirt: 1 }],
+  grass: [4, { vary: 1, dirt: 0.5, breakup: true }], mud: [4, { vary: 1, dirt: 0.6, breakup: true }], dirt: [2.5, { vary: 1, dirt: 0.5, breakup: true }],
+  planks: [2, { vary: 0.9, dirt: 0.5 }], barn: [1.5, { vary: 1.1, dirt: 0.8 }], timber: [1, { vary: 0.8, dirt: 0.6 }], trim: [1, { vary: 0.5, dirt: 0.6 }], cart: [1, { vary: 0.7, dirt: 0.6 }],
+  crate: [1, { fit: true, vary: 0.8, dirt: 0.7 }],
+  sandbag: [0.8, { vary: 0.7, dirt: 0.7, loose: true }], canvas: [1, { vary: 0.6, dirt: 0.5, loose: true }], rope: [0.25, { vary: 0.4, dirt: 0.3 }],
+  hedge: [1.6, { vary: 1.2, dirt: 0 }], hay: [1.6, { vary: 0.9, dirt: 0.3 }], bark: [1.2, { vary: 0.7, dirt: 0.5 }],
+  iron: [1, { vary: 0.5, dirt: 0.3 }], metalDark: [1, { vary: 0.4, dirt: 0.2 }], truck: [2, { vary: 0.5, dirt: 0.7 }],
+  roof: [2.4, { vary: 1.1, dirt: 0 }], slate: [2.4, { vary: 1, dirt: 0 }],
+  glass: [0.6, { vary: 0, dirt: 0.2, glass: true }],
+};
+
+const maps = {};
+const map = (key, part) => (maps[key + part] ||= texture(`surf_${key}_${part}.webp`, { srgb: part === 'c' }));
+for (const [key, [, o]] of Object.entries(MATS)) { map(key, 'c'); map(o.tex || key, 'n'); map(o.tex || key, 'o'); }
+
+// ---------------------------------------------------------------- where things are, for the weathering
+// A plan of the town, 10 cm per pixel: r/g window sills on the ground/first floor (stains run down from
+// them), b indoors, a how close the nearest wall foot is (dirt and moss gather there). Beside it, a second
+// plan: r house corners, where render breaks first.
+const PW = 1024, PH = 768, CELL = 0.1;
+function plan() {
+  const a = new Uint8Array(PW * PH * 4), out = new Uint8Array(PW * PH * 8);
+  const fill = (ch, x0, z0, x1, z1, v) => {
+    const at = (q, n) => Math.min(n, Math.max(0, Math.round(q / CELL + n / 2)));
+    for (let j = at(z0, PH); j < at(z1, PH); j++) for (let i = at(x0, PW); i < at(x1, PW); i++) a[(j * PW + i) * 4 + ch] = v;
+  };
+  const corners = [], foot = new Float32Array(PW * PH);
+  for (const b of boxes) {
+    if (b.y0 === 0 && b.y1 === 0.02) {
+      fill(2, b.x0 - 0.05, b.z0 - 0.05, b.x1 + 0.05, b.z1 + 0.05, 255);
+      for (const x of [b.x0 - 0.3, b.x1 + 0.3]) for (const z of [b.z0 - 0.3, b.z1 + 0.3]) corners.push([x, z]);
+    }
+    if (b.m !== 'none' && b.y0 > -0.6 && b.y0 < 0.05 && b.y1 > 0.5) fill(3, b.x0, b.z0, b.x1, b.z1, 255);
+  }
+  for (const d of decor) {
+    if (d.type !== 'window') continue;
+    const along = Math.abs(Math.cos(d.rot)) > 0.5, w = d.w / 2 + 0.06, t = 0.22;
+    fill(d.y > 2.5 ? 1 : 0, d.x - (along ? w : t), d.z - (along ? t : w), d.x + (along ? w : t), d.z + (along ? t : w), 255);
+  }
+  // spread the walls out over about half a metre
+  for (let k = 0; k < foot.length; k++) foot[k] = a[k * 4 + 3];
+  const tmp = new Float32Array(foot.length), r = 4;
+  for (let pass = 0; pass < 2; pass++) for (const [src, dst, step] of [[foot, tmp, 1], [tmp, foot, PW]]) {
+    for (let k = 0; k < src.length; k++) { let s = 0; for (let q = -r; q <= r; q++) s += src[k + q * step] || 0; dst[k] = s / (2 * r + 1); }
+  }
+  for (let k = 0; k < foot.length; k++) a[k * 4 + 3] = Math.min(255, foot[k] * 1.6);
+  for (let j = 0; j < PH; j++) out.set(a.subarray(j * PW * 4, (j + 1) * PW * 4), j * PW * 8);
+  for (const [cx, cz] of corners) for (let dj = -12; dj <= 12; dj++) for (let di = -12; di <= 12; di++) {
+    const i = Math.round(cx / CELL + PW / 2) + di, j = Math.round(cz / CELL + PH / 2) + dj;
+    if (i >= 0 && j >= 0 && i < PW && j < PH) { const k = (j * PW * 2 + PW + i) * 4; out[k] = Math.max(out[k], 255 * Math.max(0, 1 - Math.hypot(di, dj) / 10)); }
+  }
+  const t = new THREE.DataTexture(out, PW * 2, PH);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
   return t;
 }
-const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
-function speckle(g, S, n, h, s, l, dl, a = 0.35, r = 3) {
-  for (let i = 0; i < n; i++) { g.fillStyle = hsl(h + R(-6, 6), s, l + R(-dl, dl), a); const q = R(1, r); g.fillRect(R(0, S), R(0, S), q, q); }
+const shared = { uSMacro: { value: texture('surf_macro.webp') }, uSPlan: { value: plan() } };
+
+// ---------------------------------------------------------------- shader
+// One addition to the standard material for every key; strengths are uniforms, so the whole town needs only
+// four programs (plain, `breakup` ground, `loose` pieces, render that has fallen off).
+const HEAD = `
+varying vec3 vSp; varying vec3 vSn;
+uniform sampler2D uSMacro, uSPlan; uniform float uSVary, uSDirt;
+#ifdef SURF_UNDER
+uniform sampler2D uSUC, uSUN; uniform float uSUS;
+#endif
+#ifdef SURF_LOOSE
+varying vec3 vSo; uniform float uSScale; vec2 sLu, sDx, sDy;
+#endif
+float sWet = 0.0, sRough = 0.0, sLoss = 0.0, sTurn = 0.0;
+float sRamp(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
+`;
+const COLOUR = `
+vec3 sN = normalize(vSn);
+float sFlat = step(0.6, abs(sN.y));
+vec2 sUv = sFlat > 0.5 ? vSp.xz : (abs(sN.x) > abs(sN.z) ? vSp.zy : vSp.xy);
+vec3 sA = texture2D(uSMacro, sUv * 0.071 + 0.13).rgb, sB = texture2D(uSMacro, sUv.yx * 0.29 + 0.41).rgb;
+#ifdef SURF_BREAK
+sTurn = smoothstep(0.42, 0.58, sB.g * 0.7 + sA.g * 0.3);
+vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, 0.37 - vMapUv * 0.83), sTurn);
+#elif defined(SURF_LOOSE)
+{
+  vec3 dx = dFdx(vSp), dy = dFdy(vSp), k = vec3(1.0 / uSScale);
+  bool byX = abs(sN.x) > abs(sN.z);
+  if (vSo.z > 0.5) {
+    sLu = sUv * k.x + vSo.xy;
+    sDx = (sFlat > 0.5 ? dx.xz : byX ? dx.zy : dx.xy) * k.x; sDy = (sFlat > 0.5 ? dy.xz : byX ? dy.zy : dy.xy) * k.x;
+  } else { sLu = vMapUv; sDx = dFdx(vMapUv); sDy = dFdy(vMapUv); }
 }
-const plaster = (h, s, l) => (g, S) => {
-  g.fillStyle = hsl(h, s, l); g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 26; i++) { g.fillStyle = hsl(h, s - 6, l + R(-9, 5), 0.16); g.beginPath(); g.ellipse(R(0, S), R(0, S), R(12, 50), R(8, 30), R(0, 3), 0, 7); g.fill(); }
-  speckle(g, S, 1500, h, s, l, 9);
-  g.strokeStyle = hsl(h, 12, l - 26, 0.4);
-  for (let i = 0; i < 3; i++) { let x = R(30, S - 30), y = R(30, S - 60); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x += R(-9, 9), y += R(3, 10)); g.stroke(); }
-};
-const bricks = (h, s, l, rows, cols, mortar, dl = 7) => (g, S) => {
-  g.fillStyle = mortar; g.fillRect(0, 0, S, S);
-  const H = S / rows, W = S / cols;
-  for (let r = 0; r < rows; r++) for (let c = -1; c < cols; c++) {
-    g.fillStyle = hsl(h + R(-5, 5), s + R(-8, 8), l + R(-dl, dl));
-    g.fillRect((c + (r % 2 ? 0.5 : 0)) * W + 1.5, r * H + 1.5, W - 3, H - 3);
-    if (c === -1 && r % 2) g.fillRect((cols - 0.5) * W + 1.5, r * H + 1.5, W - 3, H - 3);
+vec4 sampledDiffuseColor = textureGrad(map, sLu, sDx, sDy);
+#else
+vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+#endif
+vec2 sAt = clamp((vSp.xz + sN.xz * 0.12) / vec2(${(PW * CELL).toFixed(1)}, ${(PH * CELL).toFixed(1)}) + 0.5, 0.001, 0.999) * vec2(0.5, 1.0);
+vec4 sPlan = texture2D(uSPlan, sAt);
+float sOut = 1.0 - sPlan.b * step(-0.1, vSp.y), sWall = 1.0 - sFlat;
+#ifdef SURF_UNDER
+float sFine = texture2D(uSMacro, sUv * 1.37).b;
+// it breaks where walls get wet or knocked: the foot, the corners, under the sills; hardly ever elsewhere
+float sWeak = 0.115 * sRamp(1.1, 0.0, vSp.y) + 0.10 * texture2D(uSPlan, sAt + vec2(0.5, 0.0)).r * sRamp(6.5, 1.0, vSp.y);
+sWeak = max(sWeak, 0.085 * max(sPlan.r * sRamp(0.35, 0.8, vSp.y) * step(vSp.y, 0.97), sPlan.g * sRamp(3.3, 3.8, vSp.y) * step(vSp.y, 3.97)));
+float sL = sA.g * 0.62 + sB.r * 0.2 + sB.b * 0.12 + sFine * 0.06 + sWeak;
+sLoss = smoothstep(0.748, 0.758, sL) * sOut * sWall;
+vec3 sUnder = texture2D(uSUC, sUv / uSUS).rgb;
+// the broken edge of the render: grubby towards it, then its shadow on the masonry
+sampledDiffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.70, 0.75, sL) * sOut * sWall;
+sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sUnder * mix(0.55, 0.92, smoothstep(0.754, 0.79, sL)), sLoss);
+#endif
+diffuseColor *= sampledDiffuseColor;
+{
+  vec3 c = diffuseColor.rgb;
+  // slow drift in brightness and warmth
+  c *= 1.0 + uSVary * ((sA.r - 0.5) * 0.75 + (sB.g - 0.5) * 0.42);
+  c *= 1.0 + uSVary * (sA.g - 0.5) * vec3(0.16, 0.02, -0.2);
+  sRough += uSVary * (sB.r - 0.5) * 0.16;
+  float y = vSp.y, d = uSDirt * sOut;
+  if (d > 0.0) {
+    float n = texture2D(uSMacro, vec2((sUv.x + sUv.y * 0.02) * 0.53, sUv.y * 0.03)).b, n2 = texture2D(uSMacro, vec2(sUv.x * 1.9, sUv.y * 0.09 + 0.3)).b;
+    float run = sRamp(0.42, 0.72, n * 0.6 + n2 * 0.45);
+    // rain: faint streaks everywhere, heavy ones from the sills down
+    float s0 = sPlan.r * step(y, 0.97) * exp(-max(0.97 - y, 0.0) * 1.3), s1 = sPlan.g * step(y, 3.97) * exp(-max(3.97 - y, 0.0) * 0.9);
+    float streak = sWall * d * (run * 0.07 + max(s0, s1) * (0.10 + run * 0.5));
+    c *= mix(vec3(1.0), vec3(0.42, 0.40, 0.35), clamp(streak, 0.0, 0.85));
+    // splashed earth and moss climbing from the foot of the wall
+    float foot = sWall * d * sRamp(0.15 + sA.r * 0.55 + (sB.b - 0.5) * 0.5, 0.0, y) * step(-0.05, y);
+    c = mix(c, c * vec3(0.55, 0.49, 0.40), foot * 0.65);
+    c = mix(c, vec3(0.052, 0.062, 0.022) * (0.6 + sB.b), foot * smoothstep(0.52, 0.72, sB.b * 0.6 + sA.g * 0.4) * 0.6);
+    // and lying along it on the ground
+    float edge = (1.0 - sWall) * d * step(0.0, sN.y) * smoothstep(0.12, 0.75, sPlan.a + (sB.b - 0.5) * 0.5) * step(-0.05, y) * step(y, 0.06);
+    c = mix(c, vec3(0.092, 0.075, 0.05) * (0.55 + sB.b), edge * 0.62);
+    sRough += 0.1 * edge;
+    // below the quays: wet, dark, a band of green at the waterline
+    float low = sRamp(0.0 + (sB.g - 0.5) * 0.35, -0.55, y);
+    c *= mix(vec3(1.0), vec3(0.42, 0.44, 0.38), low);
+    c = mix(c, vec3(0.030, 0.040, 0.014) * (0.5 + sB.b * 1.2), low * smoothstep(0.35, 0.6, sB.b * 0.6 + sB.g * 0.4) * 0.75);
+    sWet = max(sWet, low * 0.8);
   }
-  speckle(g, S, 900, h, s, l, 12, 0.22);
-};
-const cobbles = (h, s, l) => (g, S) => {
-  g.fillStyle = hsl(h, s, l - 18); g.fillRect(0, 0, S, S);
-  const n = 9, d = S / n;
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-    const x = (c + 0.5 + (r % 2) * 0.5) * d, y = (r + 0.5) * d;
-    g.fillStyle = hsl(h + R(-8, 8), s, l + R(-8, 8));
-    for (const ox of [0, -S]) { g.beginPath(); g.ellipse(x + ox, y, d * R(0.4, 0.48), d * R(0.36, 0.46), R(-0.3, 0.3), 0, 7); g.fill(); }
-  }
-  speckle(g, S, 700, h, s, l, 14, 0.25);
-};
-const boards = (h, s, l, n = 6) => (g, S) => {
-  const W = S / n;
-  for (let i = 0; i < n; i++) {
-    const L = l + R(-5, 5);
-    g.fillStyle = hsl(h, s, L); g.fillRect(i * W, 0, W, S);
-    for (let k = 0; k < 9; k++) { g.fillStyle = hsl(h, s, L + R(-8, 5), 0.4); g.fillRect(i * W + R(1, W - 2), 0, R(0.5, 2), S); }
-    g.fillStyle = hsl(h, s, l - 20); g.fillRect(i * W, 0, 2, S);
-    g.fillStyle = hsl(h, 10, 18, 0.7); g.fillRect(i * W + W / 2, 8, 3, 3); g.fillRect(i * W + W / 2, S - 12, 3, 3);
-  }
-};
-const fuzz = (h, s, l, n, len, dl = 9) => (g, S) => {
-  g.fillStyle = hsl(h, s, l); g.fillRect(0, 0, S, S);
-  g.lineWidth = 1.6;
-  for (let i = 0; i < n; i++) { g.strokeStyle = hsl(h + R(-14, 14), s + R(-8, 10), l + R(-dl, dl), 0.7); const x = R(0, S), y = R(0, S); g.beginPath(); g.moveTo(x, y); g.lineTo(x + R(-len, len) * 0.6, y - R(0, len)); g.stroke(); }
-};
-const leaves = (h, s, l) => (g, S) => {
-  g.fillStyle = hsl(h, s, l - 12); g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 1500; i++) { g.fillStyle = hsl(h + R(-14, 12), s + R(-10, 8), l + R(-11, 9)); g.beginPath(); g.ellipse(R(0, S), R(0, S), R(3, 6), R(1.5, 3.5), R(0, 3), 0, 7); g.fill(); }
-};
-const tiles = (h, s, l) => (g, S) => {
-  const n = 10, d = S / n;
-  for (let r = 0; r < n; r++) for (let c = -1; c <= n; c++) {
-    const x = (c + (r % 2) * 0.5) * d;
-    g.fillStyle = hsl(h + R(-4, 4), s, l + R(-6, 6)); g.fillRect(x, r * d, d - 1, d);
-    g.fillStyle = hsl(h, s, l - 18, 0.75); g.fillRect(x, (r + 1) * d - 3, d, 3);
-  }
-};
-const crateTex = (g, S) => {
-  boards(32, 36, 42, 5)(g, S);
-  g.fillStyle = hsl(30, 36, 32); for (const [x, y, w, h] of [[0, 0, S, 26], [0, S - 26, S, 26], [0, 0, 26, S], [S - 26, 0, 26, S]]) g.fillRect(x, y, w, h);
-  g.save(); g.translate(S / 2, S / 2); g.rotate(Math.PI / 4); g.fillRect(-S * 0.62, -12, S * 1.24, 24); g.restore();
-};
-// key: [painter, metres per tile, fit (stretch one tile over each face)]
-const MATS = {
-  cream: [plaster(42, 38, 74), 4], rose: [plaster(14, 34, 66), 4], plaster: [plaster(40, 14, 76), 4],
-  brick: [bricks(13, 32, 43, 16, 6, '#a39a8c'), 2], stone: [bricks(38, 12, 58, 8, 4, '#77705f', 9), 2.4], flag: [bricks(40, 8, 50, 4, 4, '#4d4a44', 5), 3],
-  cobble: [cobbles(34, 8, 48), 2.2], grass: [fuzz(78, 24, 38, 3600, 10), 5], mud: [plaster(34, 26, 24), 5], dirt: [plaster(30, 26, 40), 4],
-  planks: [boards(28, 32, 36), 1.4], barn: [boards(10, 30, 35, 8), 2.4], crate: [crateTex, 1, true],
-  sandbag: [bricks(42, 26, 56, 4, 3, '#6d6247', 5), 1.1], hedge: [leaves(92, 26, 29), 1.8], hay: [fuzz(44, 56, 54, 3000, 16, 14), 1.8],
-  bark: [boards(26, 22, 26, 7), 1], iron: [plaster(210, 6, 24), 2], truck: [plaster(80, 14, 34), 3], cart: [boards(26, 34, 32, 5), 1.2], roof: [tiles(14, 32, 41), 2.6],
-};
-const mats = {};
-export function material(key) {
-  return (mats[key] ||= new THREE.MeshLambertMaterial({ map: tex(MATS[key][0]), vertexColors: true }));
+  diffuseColor.rgb = max(c, vec3(0.0));
+}
+`;
+const swap = (src, what, by) => { if (!src.includes(what)) throw new Error(`shader chunk changed: ${what}`); return src.replace(what, by); };
+function patch(shader, own, kind) {
+  Object.assign(shader.uniforms, shared, own);
+  shader.vertexShader = swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vSp; varying vec3 vSn;\n#ifdef SURF_LOOSE\nvarying vec3 vSo;\n#endif');
+  shader.vertexShader = swap(shader.vertexShader, '#include <project_vertex>', `#include <project_vertex>
+    { mat4 w = modelMatrix;
+    #ifdef USE_INSTANCING
+      w = w * instanceMatrix;
+    #endif
+    #ifdef SURF_LOOSE
+      vSo = vec3(0.0);
+      #ifdef USE_INSTANCING
+        vSo = vec3(fract(w[3].xz * 7.31 + w[3].y * 3.7), 1.0);
+      #endif
+    #endif
+      vSp = (w * vec4(transformed, 1.0)).xyz; vSn = mat3(w) * objectNormal; }`);
+  let f = swap(shader.fragmentShader, '#include <common>', `#include <common>${HEAD}`);
+  f = swap(f, '#include <map_fragment>', COLOUR);
+  f = swap(f, '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    roughnessFactor = mix(roughnessFactor + sRough, 0.95, sLoss); roughnessFactor = clamp(mix(roughnessFactor, 0.14, sWet), 0.05, 1.0);`);
+  let n = THREE.ShaderChunk.normal_fragment_maps;
+  const sample = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;';
+  n = swap(n, sample, `${sample}
+    ${kind === 'SURF_LOOSE' ? 'mapN = textureGrad(normalMap, sLu, sDx, sDy).xyz * 2.0 - 1.0;' : ''}
+    ${kind === 'SURF_BREAK' ? 'vec3 turned = texture2D(normalMap, 0.37 - vNormalMapUv * 0.83).xyz * 2.0 - 1.0; mapN = mix(mapN, vec3(-turned.xy, turned.z), sTurn);' : ''}
+    ${own.uSUN ? 'mapN = mix(mapN, texture2D(uSUN, sUv / uSUS).xyz * 2.0 - 1.0, sLoss);' : ''}
+    mapN.xy *= 1.0 - 0.75 * sWet;`);
+  shader.fragmentShader = swap(f, '#include <normal_fragment_maps>', n);
 }
 
-export const scaleOf = (key) => MATS[key][1];
-export const fitOf = (key) => !!MATS[key][2];
+const mats = {};
+export function material(key) {
+  if (mats[key]) return mats[key];
+  const [, o] = MATS[key], rel = o.tex || key, orm = map(rel, 'o');
+  const m = (mats[key] = new THREE.MeshStandardMaterial({
+    name: key, vertexColors: true, map: map(key, 'c'), normalMap: map(rel, 'n'), aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1,
+    normalScale: new THREE.Vector2().setScalar(o.normal ?? 1),
+  }));
+  if (o.glass) Object.assign(m, { transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 });
+  const own = { uSVary: { value: o.vary }, uSDirt: { value: o.dirt }, uSScale: { value: MATS[key][0] } };
+  if (o.under) Object.assign(own, { uSUC: { value: map(o.under, 'c') }, uSUN: { value: map(o.under, 'n') }, uSUS: { value: MATS[o.under][0] } });
+  const kind = o.under ? 'SURF_UNDER' : o.breakup ? 'SURF_BREAK' : o.loose ? 'SURF_LOOSE' : '';
+  if (kind) m.defines = { ...m.defines, [kind]: '' };
+  m.onBeforeCompile = (s) => patch(s, own, kind);
+  m.customProgramCacheKey = () => `surface ${kind}`;
+  return m;
+}
+
+export const scaleOf = (key) => MATS[key][0];
+export const fitOf = (key) => !!MATS[key][1].fit;
 export const MATERIAL_KEYS = Object.keys(MATS);
