@@ -18,7 +18,7 @@ export const M = { face: 0, axis: 1, flat: 2, tumble: 3 };
 const MAX = 1400, STRIDE = 24;
 const VERT = `
   attribute vec4 iPos, iAxis, iCol, iUv, iFx, iPlane;
-  uniform vec3 uSunDir;
+  uniform vec3 uFxSun;
   varying vec2 vA, vB, vQ; varying vec4 vCol, vFx, vPlane; varying vec3 vL, vW; varying float vTex, vMix, vSoft, vCard;
   #include <common>
   #include <fog_pars_vertex>
@@ -28,7 +28,7 @@ const VERT = `
     vec2 s = q * iPos.w * vec2(1.0, iFx.w);
     float mode = iAxis.w, rot = 0.0;
     vec4 mv; vec3 wp;
-    vec3 L = (viewMatrix * vec4(uSunDir, 0.0)).xyz;
+    vec3 L = (viewMatrix * vec4(uFxSun, 0.0)).xyz;
     vCard = 1.0;
     if (mode < 0.5) {
       rot = iAxis.x;
@@ -51,7 +51,7 @@ const VERT = `
       mat3 r = mode < 2.5 ? rx * rz : ry * rx * rz;
       wp = iPos.xyz + r * vec3(s, 0.0);
       mv = viewMatrix * vec4(wp, 1.0);
-      vCard = 0.35 + 0.65 * abs(dot(r[2], uSunDir));
+      vCard = 0.35 + 0.65 * abs(dot(r[2], uFxSun));
     }
     gl_Position = projectionMatrix * mv;
     vec4 mvPosition = mv; vec3 transformed = wp;
@@ -65,7 +65,7 @@ const VERT = `
   }`;
 const FRAG = `
   uniform sampler2D tSmoke, tFire, tSprite;
-  uniform vec3 uSun, uSky, uGround, uLamp, uGlowCol, uSunDir; uniform vec4 uGlow;
+  uniform vec3 uSun, uSky, uGround, uFxLamp, uGlowCol, uFxSun; uniform vec4 uGlow;
   varying vec2 vA, vB, vQ; varying vec4 vCol, vFx, vPlane; varying vec3 vL, vW; varying float vTex, vMix, vSoft, vCard;
   #ifdef SOFT_DEPTH
     uniform sampler2D tDepth; uniform vec4 uDepth; // near, far, 1/width, 1/height
@@ -78,7 +78,7 @@ const FRAG = `
   void main() {
     vec4 t; vec3 lit = vec3(0.0), em = vec3(0.0); float a;
     vec3 glow = uGlowCol * uGlow.w / (1.5 + dot(vW - uGlow.xyz, vW - uGlow.xyz));
-    vec3 sun = uSun * vFx.y, lamp = uLamp * vFx.z;
+    vec3 sun = uSun * vFx.y, lamp = uFxLamp * vFx.z;
     if (vTex < 1.5) {
       float R, G, B, h = 0.0;
       if (vTex < 0.5) { t = texture2D(tSmoke, vA); R = t.r; G = t.g; B = t.b; }
@@ -131,8 +131,8 @@ export class Particles {
     ['iPos', 'iAxis', 'iCol', 'iUv', 'iFx', 'iPlane'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)));
     g.instanceCount = 0;
     this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uSun: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uLamp: { value: new THREE.Color(1, 0.55, 0.22) },
-      uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uGlow: { value: new THREE.Vector4() }, uGlowCol: { value: new THREE.Color(1, 0.6, 0.28) },
+      uSun: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uFxLamp: { value: new THREE.Color(1, 0.55, 0.22) },
+      uFxSun: { value: new THREE.Vector3(0, 1, 0) }, uGlow: { value: new THREE.Vector4() }, uGlowCol: { value: new THREE.Color(1, 0.6, 0.28) },
     }]);
     Object.assign(this.uniforms, { tSmoke: { value: SMOKE }, tFire: { value: FIRE }, tSprite: { value: SPRITES }, tDepth: { value: null }, uDepth: { value: new THREE.Vector4() } });
     this.mat = new THREE.ShaderMaterial({

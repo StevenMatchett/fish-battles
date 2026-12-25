@@ -111,7 +111,7 @@ export class Fx {
       if (o.isHemisphereLight && o.visible) hemi = o;
     }
     if (sun) {
-      u.uSunDir.value.copy(sun.position).sub(sun.target.position).normalize();
+      u.uFxSun.value.copy(sun.position).sub(sun.target.position).normalize();
       u.uSun.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
     }
     const env = this.scene.environment ? this.scene.environmentIntensity ?? 1 : 0;
@@ -124,7 +124,7 @@ export class Fx {
   }
   /** Light at a spot: does the sun reach it, how close is a street lamp. */
   lit(x, y, z) {
-    const s = this.parts.uniforms.uSunDir.value;
+    const s = this.parts.uniforms.uFxSun.value;
     let lamp = 0;
     if (this.night) for (const l of lamps) { const d = (l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2; if (d < 90) lamp += 2.2 / (2.5 + d); }
     return { sun: rayWorld(x, y, z, s.x, s.y, s.z, 40) < 40 ? 0.12 : 1, lamp };

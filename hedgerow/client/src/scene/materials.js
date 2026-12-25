@@ -76,14 +76,14 @@ function plan() {
   return t;
 }
 export const weather = { wet: 0.35 };
-const shared = { uMacro: { value: texture('surf_macro.webp') }, uPlan: { value: plan() }, uWet: { get value() { return weather.wet; } } };
+const shared = { uMacro: { value: texture('surf_macro.webp') }, uPlan: { value: plan() }, uSurfWet: { get value() { return weather.wet; } } };
 
 // ---------------------------------------------------------------- shader
 // One addition to the standard material for every key; strengths are uniforms, so the whole town needs only
 // three programs (plain, `breakup` ground, render that has fallen off).
 const HEAD = `
 varying vec3 vSp; varying vec3 vSn;
-uniform sampler2D uMacro, uPlan; uniform float uWet, uVary, uDirt, uPuddle;
+uniform sampler2D uMacro, uPlan; uniform float uSurfWet, uVary, uDirt, uPuddle;
 #ifdef SURF_UNDER
 uniform sampler2D uUnderC, uUnderN; uniform float uUnderS;
 #endif
@@ -147,9 +147,9 @@ diffuseColor *= sampledDiffuseColor;
   }
   #ifndef SURF_UNDER
   if (uPuddle > 0.0) {
-    float lie = uWet * 0.13 + sA.r * 0.72 + sA.b * 0.13 + sB.g * 0.15;
+    float lie = uSurfWet * 0.13 + sA.r * 0.72 + sA.b * 0.13 + sB.g * 0.15;
     float p = uPuddle * sOut * step(0.9, sN.y);
-    sWet = max(sWet, p * max(smoothstep(0.60, 0.70, lie), uWet * 0.35));
+    sWet = max(sWet, p * max(smoothstep(0.60, 0.70, lie), uSurfWet * 0.35));
     c *= 1.0 - 0.45 * p * smoothstep(0.58, 0.68, lie);
   }
   #endif
