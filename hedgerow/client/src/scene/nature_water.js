@@ -109,10 +109,15 @@ export class Water {
     const z = this.pos.z, c = Math.max(0, Math.min(Math.abs(this.pos.x - (z < -3.5 ? -8 : z > 3.5 ? 8 : 0)) - 3.5, Math.hypot(Math.max(0, Math.abs(this.pos.x) - 11.5), Math.max(0, Math.abs(z) - 3.5))));
     // nothing to do when no stretch of the canal is in view
     this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (!REACHES.some((b) => this.frustum.intersectsBox(b))) return;
+    if (!REACHES.some((b) => this.frustum.intersectsBox(b))) { this.fresh = false; return; }
     const k = this.on ? 1 - THREE.MathUtils.smoothstep(c, 9, 15) : 0;
     this.u.uMirrorOn.value = k;
-    if (k <= 0 || this.pos.y < WATER_Y + 0.02) { this.u.uMirrorOn.value = 0; return; }
+    if (k <= 0 || this.pos.y < WATER_Y + 0.02) { this.u.uMirrorOn.value = 0; this.fresh = false; return; }
+    // every second frame is enough: the picture is looked up by world position, so an old one still lines up
+    this.turn = !this.turn;
+    if (!this.turn && this.target && this.fresh) return;
+    this.fresh = true;
+    this.small ||= this.props(scene);
     renderer.getDrawingBufferSize(this.size);
     const w = Math.min(1024, Math.round(this.size.x / 2)), h = Math.round((w * this.size.y) / this.size.x);
     if (!this.target) this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
@@ -130,13 +135,19 @@ export class Water {
     P[2] = cl.x; P[6] = cl.y; P[10] = cl.z + 1 - 0.003; P[14] = cl.w;
     m.projectionMatrixInverse.copy(m.projectionMatrix).invert();
     this.u.uMirrorM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
-    const was = [renderer.getRenderTarget(), renderer.shadowMap.autoUpdate, renderer.shadowMap.needsUpdate, renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()], shown = this.hide.map((o) => o.visible);
-    this.hide.forEach((o) => { o.visible = false; }); this.mesh.visible = false;
+    const was = [renderer.getRenderTarget(), renderer.shadowMap.autoUpdate, renderer.shadowMap.needsUpdate, renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()], off = [...this.hide, ...this.small], shown = off.map((o) => o.visible);
+    off.forEach((o) => { o.visible = false; }); this.mesh.visible = false;
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(scene, m);
     renderer.setRenderTarget(was[0], was[3], was[4]); renderer.shadowMap.autoUpdate = was[1]; renderer.shadowMap.needsUpdate = was[2];
-    this.hide.forEach((o, i) => { o.visible = shown[i]; }); this.mesh.visible = true;
+    off.forEach((o, i) => { o.visible = shown[i]; }); this.mesh.visible = true;
     this.u.uMirror.value = this.target.texture;
+  }
+  /** Repeated props under about a metre: nobody can make them out in moving water. */
+  props(scene) {
+    const list = [];
+    scene.traverse((o) => { if (!o.isInstancedMesh || this.hide.includes(o)) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < 1.3) list.push(o); });
+    return list;
   }
   setNight(on) {
     const k = LOOK[on ? 'night' : 'day'], u = this.u;

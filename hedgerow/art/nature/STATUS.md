@@ -6,19 +6,19 @@ Branch `claude/hedgerow-nature`. Saint-Merle is an original town; all foliage he
 - Canal with flow, scum, duckweed and a planar mirror (`nature.reflections`, off in the low preset).
 - Backdrop: canal running on between poplars, fields, hedgerows, farms, church, wooded skyline.
 
-## In progress: written, syntax checked, NOT yet seen in the game
-Answers to the review of the first merged version:
-1. Canal darker and calmer: `LOOK` in `nature_water.js`.
-2. Continuous sward with worn paths: `buildTurf`, `PATHS`, `wornAt` in `nature_ground.js`, texture `nat_turf`.
-3. Ivy with smaller, ragged leaves: `ivy` in `foliage.py`, `buildIvy`.
-4. Duller flowers, dimmed at night: `foliage.py`, `Nature.setNight`.
-5. Sharper hedge faces: full-size normal maps, denser tile.
-6. Fewer triangles: tree LOD at 24 m, hedge/ivy/plant chunks thinned by distance (`thin`), culling to the view (`sees` in `nature.js`), foliage left out of the mirror.
+- Second pass, seen by day and night: dark calm canal, continuous sward with earthen paths (`PATHS`), finer ivy, duller flowers,
+  denser hedge tile, tree LOD at 24 m, hedge/ivy/plant chunks thinned by distance, culling to the view.
+- The mirror runs only when the canal is in view and near, every second frame, without small props or loose foliage.
+
+## Measured per frame (halved `shot.cjs` output, which adds two frames; low preset, mirror forced on)
+- Nature without the mirror: about 85k (canal, north) to 290k triangles (grass, hedge close up), about 40-80 draw calls.
+- Mirror: about 290k triangles and 75 calls on average in the `canal` view, almost all of it the town.
 
 ## Next, in order
-1. Look at the six points above by day and night (views square, canal, quay, yard2, hedge2, ivy, north, mill, bridge2); fix what fails.
-2. Measure per frame: target < 120 calls and < 600k triangles for nature (before this pass about 900k plus the mirror). `shot.cjs` prints two frames added together, so halve its numbers.
-3. `npx vite build --config hedgerow/vite.config.js`; check for console errors.
+1. Ivy outline still shows round clumps against pale walls: add a few trailing-shoot cards at the rim.
+2. Look at everything at the high preset on a real GPU (only software rendering at the low preset has been possible here).
+3. Hedge faces in deep shade are dark and soft within 1 m.
+4. Straw-coloured seed heads stand out a little too evenly on sunny lawns.
 
 ## Rebuild the textures
 Python with `bpy` 5.x, numpy, scipy, pillow. The scans come from `npm pack aframe-enviropacks@0.10.0`, unpacked.
