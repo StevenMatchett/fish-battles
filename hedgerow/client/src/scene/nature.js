@@ -11,12 +11,12 @@ export class Nature {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.name = 'nature';
-    const g = this.group, trees = buildTrees(g), hedges = buildHedges(g), turf = buildTurf(g); // puddles are part of the paving (materials.js)
+    const g = this.group, trees = buildTrees(g), hedges = buildHedges(g), turf = buildTurf(g);
     this.plants = buildPlants(g);
     this.grass = new Grass(g);
     buildFar(g);
-    this.water = new Water(g, [turf, this.grass.near, this.grass.far, ...hedges.meshes, ...this.plants.meshes]);
-    this.follow = [trees, hedges.follow, this.plants.follow, (v) => this.grass.follow(v)];
+    this.water = new Water(g, [turf, this.grass.near, this.grass.far, hedges.mesh, this.plants.mesh]);
+    this.follow = [trees, (v) => hedges.follow(v), (v) => this.plants.follow(v), (v) => this.grass.follow(v)];
     // the camera itself is only seen at draw time; what to show is then decided before the next frame
     this.water.onCamera = (c) => { this.camera = c; };
     this.key = '';
@@ -25,7 +25,7 @@ export class Nature {
   /** False on weak machines: the canal then reflects only scene.environment. */
   set reflections(on) { this.water.on = on; }
   get reflections() { return this.water.on; }
-  setNight(on) { this.water.setNight(on); U.uThru.value = on ? 0.35 : 1; this.plants.material.color.setScalar(on ? 0.6 : 1); }
+  setNight(on) { this.water.setNight(on); U.uThru.value = on ? 0.35 : 1; this.plants.mesh.material.color.setScalar(on ? 0.6 : 1); }
   /** cam: THREE.Vector3 */
   update(dt, t, cam) {
     U.uTime.value = t % 3600;
