@@ -98,7 +98,9 @@ function grow(kind) {
   return { bark: bark.geometry(), leaves: leaves.geometry(), lodBark: lodBark.geometry(), lodLeaves: lod.geometry() };
 }
 
+/** Returns the meshes only the canal's mirror draws, and the ones it leaves out. */
 export function buildTrees(group) {
+  const only = [], skip = [];
   const kinds = KINDS.map(grow), R = random(5);
   const barkMat = new THREE.MeshStandardMaterial({ map: TEX.bark, normalMap: TEX.barkN, roughness: 0.93, vertexColors: true });
   barkMat.normalScale.setScalar(1.4);
@@ -121,16 +123,20 @@ export function buildTrees(group) {
   // poplars down both banks of the canal, where the view runs furthest
   for (const [side, x0, x1] of [[-1, -13.6, -2.4], [1, 2.4, 13.6]]) for (let i = 0; i < 9; i++) for (const x of [x0, x1]) put(far[2], x + R(-0.4, 0.4), 0, side * (39 + i * 9 + R(-1, 1)), R(1.05, 1.25), R(1.15, 1.45));
   const add = (geo, mat, list, shadow, depth) => {
-    if (!list.length) return;
+    if (!list.length) return null;
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((q, i) => m.setMatrixAt(i, q));
     m.castShadow = shadow; m.receiveShadow = shadow;
     if (depth) m.customDepthMaterial = depth;
     m.computeBoundingSphere();
     group.add(m);
+    return m;
   };
   kinds.forEach((k, i) => {
-    add(k.bark, barkMat, near[i], true); add(k.leaves, leafMat, near[i], true, depthMat);
+    skip.push(add(k.bark, barkMat, near[i], true), add(k.leaves, leafMat, near[i], true, depthMat));
+    only.push(add(k.lodBark, barkMat, near[i], false), add(k.lodLeaves, leafMat, near[i], false));
     add(k.lodBark, barkMat, far[i], false); add(k.lodLeaves, leafMat, far[i], false);
   });
+  for (const m of only) m.visible = false;
+  return { only, skip };
 }

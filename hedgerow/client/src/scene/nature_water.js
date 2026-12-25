@@ -22,9 +22,9 @@ function shoreMap() {
 }
 
 export class Water {
-  /** hide: objects left out of the mirror image (grass and small plants). */
-  constructor(group, hide) {
-    this.hide = hide;
+  /** hide: objects left out of the mirror image (grass, loose leaves, detailed trees); only: their cheap stand-ins. */
+  constructor(group, hide, only) {
+    this.hide = hide; this.only = only;
     this.on = true;
     this.u = {
       uShore: { value: shoreMap() }, uScum: { value: TEX.scum }, uWaveN: { value: TEX.waterN }, uMirror: { value: null }, uMirrorOn: { value: 0 }, uMirrorM: { value: new THREE.Matrix4() }, uNight: { value: 0 },
@@ -40,7 +40,7 @@ export class Water {
         vec3 wave(vec2 p, vec2 f) {
           vec2 q = vec2(dot(p, vec2(-f.y, f.x)), dot(p, f)); // along the stream
           vec3 a = texture2D(uWaveN, q * 0.23 - vec2(uTime * 0.004, uTime * 0.022)).xyz * 2.0 - 1.0, b = texture2D(uWaveN, p.yx * 0.61 + vec2(uTime * 0.019, -uTime * 0.013)).xyz * 2.0 - 1.0, c = texture2D(uWaveN, p * 1.9 + uTime * vec2(0.03, 0.041)).xyz * 2.0 - 1.0;
-          return vec3(a.xy * 0.55 + b.xy * 0.35 + c.xy * 0.16, 1.0);
+          return vec3(a.xy * 0.55 + b.xy * 0.35 + c.xy * 0.09, 1.0);
         }
         void main() {`)
         .replace('#include <map_fragment>', /* glsl */`
@@ -50,14 +50,14 @@ export class Water {
           vec3 wv = wave(vP.xz, flow);
           vec3 sc = texture2D(uScum, drift * 0.42 + wv.xy * 0.02).rgb; float cloud = texture2D(uScum, vP.xz * 0.045 - flow * uTime * 0.002).b, cloud2 = texture2D(uScum, vP.xz * 0.17 + 0.3).b;
           float still = clamp((cloud2 - 0.5) * 2.2 + (cloud - 0.5) * 1.6 + 0.5, 0.0, 1.0);          // where the stream slackens
-          float froth = smoothstep(0.30, 0.75, sc.r * (0.35 + 1.1 * exp(-shore * 5.0) + 0.45 * still * exp(-shore * 1.1))) * (0.35 + 0.65 * exp(-shore * 2.0));
+          float froth = smoothstep(0.42, 0.95, sc.r * (0.3 + 0.95 * exp(-shore * 7.0) + 0.3 * still * exp(-shore * 1.5))) * (0.35 + 0.65 * exp(-shore * 2.0));
           float weed = smoothstep(0.35, 0.6, sc.g) * smoothstep(0.32, 0.62, still * 0.75 + 0.62 * exp(-shore * 1.5) - 0.12);
           float film = smoothstep(0.35, 0.8, still) * exp(-shore * 0.9) * 0.35;
           // light lost on the way to the bed and back: brown-green water, clear for only a hand's depth
           float path = ${(WATER_Y - BED_Y).toFixed(3)} * (1.0 + 1.0 / max(0.68, view.y)); vec3 body = diffuseColor.rgb * (0.75 + 0.5 * cloud);
           diffuseColor.rgb = mix(body, body * vec3(1.35, 1.25, 1.0), film);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.150, 0.030) * (0.7 + 0.6 * sc.g), weed);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.31, 0.24), froth * 0.75);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.185, 0.135), froth * 0.65);
           float cover = max(weed, froth * 0.8), glance = pow(1.0 - max(view.y, 0.0), 5.0);
           diffuseColor.a = max(1.0 - exp(-path * 1.35) * (1.0 - glance), cover);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness + min(far * 0.0035, 0.12) + film * 0.12, 0.72, cover);')
@@ -107,11 +107,11 @@ export class Water {
     m.projectionMatrixInverse.copy(m.projectionMatrix).invert();
     this.u.uMirrorM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
     const was = [renderer.getRenderTarget(), renderer.shadowMap.autoUpdate, renderer.shadowMap.needsUpdate, renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()], shown = this.hide.map((o) => o.visible);
-    this.hide.forEach((o) => { o.visible = false; }); this.mesh.visible = false;
+    this.hide.forEach((o) => { o.visible = false; }); this.only.forEach((o) => { o.visible = true; }); this.mesh.visible = false;
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(scene, m);
     renderer.setRenderTarget(was[0], was[3], was[4]); renderer.shadowMap.autoUpdate = was[1]; renderer.shadowMap.needsUpdate = was[2];
-    this.hide.forEach((o, i) => { o.visible = shown[i]; }); this.mesh.visible = true;
+    this.hide.forEach((o, i) => { o.visible = shown[i]; }); this.only.forEach((o) => { o.visible = false; }); this.mesh.visible = true;
     this.u.uMirror.value = this.target.texture;
   }
   setNight(on) { this.u.uNight.value = on ? 1 : 0; this.mat.color.set(on ? 0x0b0f0e : 0x2b2f1c); this.mat.roughness = on ? 0.05 : 0.07; }

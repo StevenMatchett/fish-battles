@@ -11,12 +11,11 @@ export class Nature {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.name = 'nature';
-    buildTrees(this.group);
-    buildHedges(this.group);
+    const trees = buildTrees(this.group), leaves = buildHedges(this.group);
     buildFar(this.group);
     const plants = buildPlants(this.group), puddles = buildPuddles(this.group);
     this.grass = new Grass(this.group);
-    this.water = new Water(this.group, [plants, puddles, this.grass.near, this.grass.far]);
+    this.water = new Water(this.group, [plants, puddles, this.grass.near, this.grass.far, ...leaves, ...trees.skip], trees.only);
     scene.add(this.group);
   }
   /** False on weak machines: the canal then reflects only scene.environment. */
