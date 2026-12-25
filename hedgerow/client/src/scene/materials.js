@@ -13,17 +13,19 @@ import { texture } from './assets.js';
 //   vary   strength of the slow colour drift that hides the repeat
 //   dirt   how much rain, sills and splashing mark it
 //   breakup  cover the repeat by blending in a second, turned copy (only for loose stuff without joints)
+//   loose  instanced pieces of it (field stones, filled bags) are scaled every which way, so they take the
+//          texture from world space instead of their stretched UVs
 //   under  render: the masonry that shows where it has fallen off
 //   fit, normal (strength), glass }]
 const MATS = {
   cream: [3.2, { vary: 1, dirt: 1, under: 'stone' }], rose: [3.2, { tex: 'cream', vary: 1, dirt: 1, under: 'brick' }],
   plaster: [3.2, { tex: 'cream', vary: 0.7, dirt: 0.35, normal: 0.6 }],
-  brick: [2, { vary: 1, dirt: 0.8 }], stone: [3.2, { vary: 0.9, dirt: 0.8 }], limestone: [1.5, { vary: 0.7, dirt: 0.7 }], concrete: [2.4, { vary: 0.8, dirt: 0.9 }],
+  brick: [2, { vary: 1, dirt: 0.8 }], stone: [3.2, { vary: 0.9, dirt: 0.8, loose: true }], limestone: [1.5, { vary: 0.7, dirt: 0.7 }], concrete: [2.4, { vary: 0.8, dirt: 0.9 }],
   flag: [3, { vary: 0.7, dirt: 0.6 }], cobble: [4, { vary: 1.1, dirt: 1 }],
   grass: [4, { vary: 1, dirt: 0.5, breakup: true }], mud: [4, { vary: 1, dirt: 0.6, breakup: true }], dirt: [2.5, { vary: 1, dirt: 0.5, breakup: true }],
   planks: [2, { vary: 0.9, dirt: 0.5 }], barn: [1.5, { vary: 1.1, dirt: 0.8 }], timber: [1, { vary: 0.8, dirt: 0.6 }], trim: [1, { vary: 0.5, dirt: 0.6 }], cart: [1, { vary: 0.7, dirt: 0.6 }],
   crate: [1, { fit: true, vary: 0.8, dirt: 0.7 }],
-  sandbag: [0.8, { vary: 0.7, dirt: 0.7 }], canvas: [1, { vary: 0.6, dirt: 0.5 }], rope: [0.25, { vary: 0.4, dirt: 0.3 }],
+  sandbag: [0.8, { vary: 0.7, dirt: 0.7, loose: true }], canvas: [1, { vary: 0.6, dirt: 0.5, loose: true }], rope: [0.25, { vary: 0.4, dirt: 0.3 }],
   hedge: [1.6, { vary: 1.2, dirt: 0 }], hay: [1.6, { vary: 0.9, dirt: 0.3 }], bark: [1.2, { vary: 0.7, dirt: 0.5 }],
   iron: [1, { vary: 0.5, dirt: 0.3 }], metalDark: [1, { vary: 0.4, dirt: 0.2 }], truck: [2, { vary: 0.5, dirt: 0.7 }],
   roof: [2.4, { vary: 1.1, dirt: 0 }], slate: [2.4, { vary: 1, dirt: 0 }],
@@ -79,12 +81,15 @@ const shared = { uSMacro: { value: texture('surf_macro.webp') }, uSPlan: { value
 
 // ---------------------------------------------------------------- shader
 // One addition to the standard material for every key; strengths are uniforms, so the whole town needs only
-// three programs (plain, `breakup` ground, render that has fallen off).
+// four programs (plain, `breakup` ground, `loose` pieces, render that has fallen off).
 const HEAD = `
 varying vec3 vSp; varying vec3 vSn;
 uniform sampler2D uSMacro, uSPlan; uniform float uSVary, uSDirt;
 #ifdef SURF_UNDER
 uniform sampler2D uSUC, uSUN; uniform float uSUS;
+#endif
+#ifdef SURF_LOOSE
+varying vec3 vSo; uniform float uSScale; vec2 sLu, sDx, sDy;
 #endif
 float sWet = 0.0, sRough = 0.0, sLoss = 0.0, sTurn = 0.0;
 float sRamp(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
@@ -97,6 +102,16 @@ vec3 sA = texture2D(uSMacro, sUv * 0.071 + 0.13).rgb, sB = texture2D(uSMacro, sU
 #ifdef SURF_BREAK
 sTurn = smoothstep(0.42, 0.58, sB.g * 0.7 + sA.g * 0.3);
 vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, 0.37 - vMapUv * 0.83), sTurn);
+#elif defined(SURF_LOOSE)
+{
+  vec3 dx = dFdx(vSp), dy = dFdy(vSp), k = vec3(1.0 / uSScale);
+  bool byX = abs(sN.x) > abs(sN.z);
+  if (vSo.z > 0.5) {
+    sLu = sUv * k.x + vSo.xy;
+    sDx = (sFlat > 0.5 ? dx.xz : byX ? dx.zy : dx.xy) * k.x; sDy = (sFlat > 0.5 ? dy.xz : byX ? dy.zy : dy.xy) * k.x;
+  } else { sLu = vMapUv; sDx = dFdx(vMapUv); sDy = dFdy(vMapUv); }
+}
+vec4 sampledDiffuseColor = textureGrad(map, sLu, sDx, sDy);
 #else
 vec4 sampledDiffuseColor = texture2D(map, vMapUv);
 #endif
@@ -148,13 +163,19 @@ diffuseColor *= sampledDiffuseColor;
 }
 `;
 const swap = (src, what, by) => { if (!src.includes(what)) throw new Error(`shader chunk changed: ${what}`); return src.replace(what, by); };
-function patch(shader, own, breakup) {
+function patch(shader, own, kind) {
   Object.assign(shader.uniforms, shared, own);
-  shader.vertexShader = swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vSp; varying vec3 vSn;');
+  shader.vertexShader = swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vSp; varying vec3 vSn;\n#ifdef SURF_LOOSE\nvarying vec3 vSo;\n#endif');
   shader.vertexShader = swap(shader.vertexShader, '#include <project_vertex>', `#include <project_vertex>
     { mat4 w = modelMatrix;
     #ifdef USE_INSTANCING
       w = w * instanceMatrix;
+    #endif
+    #ifdef SURF_LOOSE
+      vSo = vec3(0.0);
+      #ifdef USE_INSTANCING
+        vSo = vec3(fract(w[3].xz * 7.31 + w[3].y * 3.7), 1.0);
+      #endif
     #endif
       vSp = (w * vec4(transformed, 1.0)).xyz; vSn = mat3(w) * objectNormal; }`);
   let f = swap(shader.fragmentShader, '#include <common>', `#include <common>${HEAD}`);
@@ -164,7 +185,8 @@ function patch(shader, own, breakup) {
   let n = THREE.ShaderChunk.normal_fragment_maps;
   const sample = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;';
   n = swap(n, sample, `${sample}
-    ${breakup ? 'vec3 turned = texture2D(normalMap, 0.37 - vNormalMapUv * 0.83).xyz * 2.0 - 1.0; mapN = mix(mapN, vec3(-turned.xy, turned.z), sTurn);' : ''}
+    ${kind === 'SURF_LOOSE' ? 'mapN = textureGrad(normalMap, sLu, sDx, sDy).xyz * 2.0 - 1.0;' : ''}
+    ${kind === 'SURF_BREAK' ? 'vec3 turned = texture2D(normalMap, 0.37 - vNormalMapUv * 0.83).xyz * 2.0 - 1.0; mapN = mix(mapN, vec3(-turned.xy, turned.z), sTurn);' : ''}
     ${own.uSUN ? 'mapN = mix(mapN, texture2D(uSUN, sUv / uSUS).xyz * 2.0 - 1.0, sLoss);' : ''}
     mapN.xy *= 1.0 - 0.75 * sWet;`);
   shader.fragmentShader = swap(f, '#include <normal_fragment_maps>', n);
@@ -179,12 +201,12 @@ export function material(key) {
     normalScale: new THREE.Vector2().setScalar(o.normal ?? 1),
   }));
   if (o.glass) Object.assign(m, { transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 });
-  const own = { uSVary: { value: o.vary }, uSDirt: { value: o.dirt } };
+  const own = { uSVary: { value: o.vary }, uSDirt: { value: o.dirt }, uSScale: { value: MATS[key][0] } };
   if (o.under) Object.assign(own, { uSUC: { value: map(o.under, 'c') }, uSUN: { value: map(o.under, 'n') }, uSUS: { value: MATS[o.under][0] } });
-  const kind = o.under ? 'under' : o.breakup ? 'break' : 'plain';
-  if (kind !== 'plain') m.defines = { ...m.defines, [kind === 'under' ? 'SURF_UNDER' : 'SURF_BREAK']: '' };
-  m.onBeforeCompile = (s) => patch(s, own, o.breakup);
-  m.customProgramCacheKey = () => `surf-${kind}`;
+  const kind = o.under ? 'SURF_UNDER' : o.breakup ? 'SURF_BREAK' : o.loose ? 'SURF_LOOSE' : '';
+  if (kind) m.defines = { ...m.defines, [kind]: '' };
+  m.onBeforeCompile = (s) => patch(s, own, kind);
+  m.customProgramCacheKey = () => `surface ${kind}`;
   return m;
 }
 
