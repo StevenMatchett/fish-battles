@@ -96,7 +96,7 @@ export function bagWall(k, b) {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0, L = alongX ? b.x1 - b.x0 : b.z1 - b.z0, D = alongX ? b.z1 - b.z0 : b.x1 - b.x0, rows = 7, h = b.y1 / rows;
   k.at((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2, alongX ? 0 : Math.PI / 2, () => {
     k.box('sandbag', L - 0.3, b.y1 - 0.15, D - 0.3, 0, (b.y1 - 0.15) / 2, 0, { tint: 0.35, hide: '-y' });
-    const bag = (x, y, z, w, d, ry) => k.put(`bag${Math.floor(R() * BAGS)}`, x + R.r(-0.02, 0.02), y + R.r(-0.012, 0.012), z, { sx: w, sy: h * R.r(1.28, 1.5), sz: d, ry: ry + R.r(-0.09, 0.09), rz: R.r(-0.05, 0.05), rx: R.r(-0.05, 0.05), tint: mul(hex(R.pick([0xcdbb93, 0xc4b18a, 0xb9ab8a, 0xd2c39f])), R.r(1.0, 1.35)) });
+    const bag = (x, y, z, w, d, ry) => k.put(`bag${Math.floor(R() * BAGS)}`, x + R.r(-0.02, 0.02), y + R.r(-0.012, 0.012), z, { sx: w, sy: h * R.r(1.28, 1.5), sz: d, ry: ry + R.r(-0.09, 0.09), rz: R.r(-0.05, 0.05), rx: R.r(-0.05, 0.05), tint: mul(hex(R.pick([0xcdbb93, 0xc4b18a, 0xb9ab8a, 0xd2c39f])), R.r(2.1, 2.9)) });
     for (let r = 0; r < rows; r++) {
       const y = (r + 0.48) * h, ends = r % 3 === 2, inset = r * 0.008;
       if (ends) { const n = Math.round(L / 0.32); for (let i = 0; i < n; i++) bag(((i + 0.5) / n - 0.5) * (L - 0.04), y, 0, D + 0.02 - inset, 0.36, Math.PI / 2 * R.pick([-1, 1])); } else for (const s of [-1, 1]) {

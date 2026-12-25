@@ -33,9 +33,9 @@ export function roof(k, b) {
       const tone = (x, a) => (0.8 + 0.3 * noise3(x * 0.45 + seed, a * 0.45, 2)) * (0.9 + 0.2 * noise3(x * 2.6, a * 2.6, seed));
       const moss = (x, a) => Math.max(0, noise3(x * 0.8, a * 0.5, seed + 9) - 0.52) * 1.6 * (0.4 + 0.6 * (a / across));
       const keep = (i, j) => !gone(-half + (2 * half * (i + 0.5)) / nx, s, ((j + 0.5) / nz) * across);
-      k.grid(key, nx, nz, (u, v) => { const [x, a] = P(u, v); return [x, yTop(x, a), s * a]; }, { off: 0, flipped: s < 0, keep, uv: (u, v) => [2 * half * u, (-v * across) / cs], tintOf: (u, v) => { const [x, a] = P(u, v), t = tone(x, a), m = moss(x, a); return [t * (1 - 0.35 * m), t * (1 - 0.12 * m), t * (1 - 0.45 * m)]; } });
+      k.grid(key, nx, nz, (u, v) => { const [x, a] = P(u, v); return [x, yTop(x, a), s * a]; }, { off: 0, flipped: s > 0, keep, uv: (u, v) => [2 * half * u, (-v * across) / cs], tintOf: (u, v) => { const [x, a] = P(u, v), t = tone(x, a), m = moss(x, a); return [t * (1 - 0.35 * m), t * (1 - 0.12 * m), t * (1 - 0.45 * m)]; } });
       const lx = Math.round(nx / 3), lz = 5; // boarding underneath
-      k.grid('planks', lx, lz, (u, v) => { const [x, a] = P(u, v); return [x, yTop(x, a) - lift, s * a]; }, { flipped: s > 0, tint: 0.45, keep: (i, j) => !gone(-half + (2 * half * (i + 0.5)) / lx, s, ((j + 0.5) / lz) * across), uv: (u, v) => [2 * half * u, v * across] });
+      k.grid('planks', lx, lz, (u, v) => { const [x, a] = P(u, v); return [x, yTop(x, a) - lift, s * a]; }, { flipped: s < 0, tint: 0.45, keep: (i, j) => !gone(-half + (2 * half * (i + 0.5)) / lx, s, ((j + 0.5) / lz) * across), uv: (u, v) => [2 * half * u, v * across] });
       // rafters: tails show under the eaves, whole lengths in the holes
       for (let x = -half + 0.1; x <= half - 0.05; x += 0.6) {
         const inHole = holes.some((h) => h[1] === s && Math.abs(x - h[0]) < h[3] * 1.3), a0 = inHole ? 0.15 : W - 0.25, a1 = across - 0.05, m = (a0 + a1) / 2;
