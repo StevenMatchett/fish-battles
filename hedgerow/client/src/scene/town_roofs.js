@@ -49,7 +49,7 @@ export function roof(k, b) {
       // tiles you can count: eaves, verges, and slipped or lifted ones across the slope
       for (let x = -half + 0.1; x < half; x += 0.215) for (const lay of [0, 1]) { if (R() < 0.03) continue; const a = across - 0.12 - lay * 0.03 + R.r(-0.015, 0.03), X = x + lay * 0.1; k.put(tileName, X, yTop(x, a) - 0.012 + lay * 0.02, s * a, { rx: s * ang - s * 0.04, ry: R.r(-0.04, 0.04), rz: R.r(-0.02, 0.02), tint: vary(0.95, 0.18) }); }
       for (const e of [-1, 1]) for (let a = 0.15; a < across; a += 0.27) k.put(tileName, e * (half - 0.05), yTop(e * half, a) + 0.008, s * a, { rx: s * ang - s * 0.05, ry: R.r(-0.04, 0.04), tint: vary(0.95, 0.18) });
-      for (let i = 0; i < L * across * 0.9; i++) { const x = R.r(-half + 0.2, half - 0.2), a = R.r(0.3, across - 0.3); if (!gone(x, s, a)) k.put(tileName, x, yTop(x, a) + R.r(0.002, 0.014), s * a, { rx: s * ang - s * R.r(0.01, 0.08), ry: R() < 0.15 ? R.r(-0.35, 0.35) : R.r(-0.03, 0.03), tint: vary(0.9, 0.26) }); }
+      for (let i = 0; i < L * across * 0.4; i++) { const x = R.r(-half + 0.2, half - 0.2), a = R.r(0.3, across - 0.3); if (!gone(x, s, a)) k.put(tileName, x, yTop(x, a) + R.r(0.002, 0.014), s * a, { rx: s * ang - s * R.r(0.01, 0.08), ry: R() < 0.15 ? R.r(-0.35, 0.35) : R.r(-0.03, 0.03), tint: vary(0.72, 0.22) }); }
       // barge boards
       for (const e of [-1, 1]) k.box('timber', 0.035, 0.2, across / cs, e * (half - 0.03), yTop(half, across / 2) - 0.12, s * across * 0.5, { rx: s * ang, c: 0.008, tint: 0.85 });
       gutter(k, half, across, s, yTop, b, W);

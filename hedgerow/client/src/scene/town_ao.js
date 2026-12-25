@@ -55,7 +55,7 @@ export function skyVolume(extra = []) {
   }
   for (let ch = 0; ch < 5; ch++) { const S = sum[ch], k = 1 / tot[ch]; for (let c = 0; c < N; c++) S[c] *= k; }
   vis = null;
-  const FLOOR = 0.34;
+  const FLOOR = 0.7; // the light grid does room-scale darkness; this is only contact shading
   return (x, y, z, nx, ny, nz) => {
     const gx = (x + nx * 0.3 - X0) / D - 0.5, gy = (y + ny * 0.3 - Y0) / D - 0.5, gz = (z + nz * 0.3 - Z0) / D - 0.5;
     const i = Math.floor(gx), j = Math.floor(gy), k = Math.floor(gz), fx = gx - i, fy = gy - j, fz = gz - k;

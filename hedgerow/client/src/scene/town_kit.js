@@ -11,6 +11,7 @@ const own = {
   // still water in basins and troughs, soot-black voids
   pool: () => new THREE.MeshStandardMaterial({ color: 0x1d2a26, roughness: 0.08, metalness: 0, vertexColors: true }),
   void: () => new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, vertexColors: true }),
+  ember: () => new THREE.MeshStandardMaterial({ color: 0x40100a, emissive: 0xff5a18, emissiveIntensity: 2.2, roughness: 0.9, vertexColors: true }),
   brass: () => new THREE.MeshStandardMaterial({ color: 0x9a7434, roughness: 0.42, metalness: 0.85, vertexColors: true }),
   ware: () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, vertexColors: true }), // pots, produce, paper: colour from tint
 };
@@ -112,7 +113,9 @@ for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _v = new THREE.Vector3();
 
 export class Kit {
-  constructor() { this.m = new THREE.Matrix4(); this.bufs = new Map(); this.protos = new Map(); this.shadowless = new Set(['glass', 'pool', 'void']); this.group = 0; }
+  constructor() { this.m = new THREE.Matrix4(); this.bufs = new Map(); this.protos = new Map(); this.shadowless = new Set(['glass', 'pool', 'void']); this.near = 0; }
+  /** Draw fn's pieces as detail shown only within `r` metres. */
+  close(r, fn) { const was = this.near; this.near = r; fn(); this.near = was; }
   /** Run fn with the origin moved (and turned, order YXZ-ish euler). */
   at(x, y, z, ry, fn, rx = 0, rz = 0) {
     const keep = this.m;
@@ -122,9 +125,10 @@ export class Kit {
   }
   buf(key, x = 0, z = 0) {
     const e = this.m.elements, wx = e[0] * x + e[8] * z + e[12], wz = e[2] * x + e[10] * z + e[14];
-    const k = `${key}|${wx > 0 ? 1 : 0}${wz > 0 ? 1 : 0}`;
+    // fine detail is cut into smaller cells that finish() can switch off at a distance
+    const n = this.near, k = this.single ? key : n ? `${key}|${Math.floor(wx / 15)},${Math.floor(wz / 16)}|${n}` : `${key}|${wx > 0 ? 1 : 0}${wz > 0 ? 1 : 0}`;
     let b = this.bufs.get(k);
-    if (!b) { this.bufs.set(k, (b = new Buf())); b.key = key; }
+    if (!b) { this.bufs.set(k, (b = new Buf())); b.key = key; b.near = n; }
     return b;
   }
   /** Positions (flat array), indices; normals computed unless given; uv: function(x,y,z,nx,ny,nz,i) or box projection. */
@@ -256,12 +260,13 @@ export class Kit {
   }
   // ------------------------------------------------------------ instances
   /** Define a repeated piece: build(kit) draws it at the origin. */
-  proto(name, build, { cast = true } = {}) {
+  proto(name, build, { cast = true, near = 0 } = {}) {
     const k = new Kit();
+    k.single = true;
     build(k);
     const parts = new Map();
     for (const b of k.bufs.values()) { if (!parts.has(b.key)) parts.set(b.key, []); parts.get(b.key).push(b); }
-    this.protos.set(name, { parts: [...parts].map(([key, list]) => [key, joined(list)]), list: [], tints: [], cast });
+    this.protos.set(name, { parts: [...parts].map(([key, list]) => [key, joined(list)]), list: [], tints: [], cast, near });
   }
   put(name, x, y, z, { rx = 0, ry = 0, rz = 0, s = 1, sx = s, sy = s, sz = s, tint = 1, up = 0.6 } = {}) {
     const p = this.protos.get(name), m = this.m.clone().multiply(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _s.set(sx, sy, sz)));
@@ -271,6 +276,7 @@ export class Kit {
   finish(occ) {
     const g = new THREE.Group();
     let tris = 0, calls = 0;
+    const detail = [];
     for (const b of this.bufs.values()) {
       if (occ) for (let i = 0; i < b.n; i++) {
         const j = i * 3, k = occ(b.p[j], b.p[j + 1], b.p[j + 2], b.nn[j], b.nn[j + 1], b.nn[j + 2]);
@@ -280,13 +286,14 @@ export class Kit {
       m.name = b.key; m.receiveShadow = true; m.castShadow = !this.shadowless.has(b.key);
       if (['grass', 'cobble', 'mud', 'sign'].includes(b.key)) m.castShadow = false;
       m.matrixAutoUpdate = false;
+      if (b.near) { m.geometry.computeBoundingSphere(); m.castShadow = false; detail.push([m, m.geometry.boundingSphere, b.near]); }
       g.add(m); calls++; tris += b.i.length / 3;
     }
     for (const [name, p] of this.protos) {
       if (!p.list.length) continue;
       // big sets are split by map quarter so the ones behind you are culled
       const split = p.list.length > 120, groups = new Map();
-      p.list.forEach((m, i) => { const q = split ? (m.elements[12] > 0 ? 1 : 0) + (m.elements[14] > 0 ? 2 : 0) : 0; if (!groups.has(q)) groups.set(q, []); groups.get(q).push(i); });
+      p.list.forEach((m, i) => { const q = p.near && p.list.length > 60 ? Math.floor(m.elements[12] / 22) * 10 + Math.floor(m.elements[14] / 32) : split ? (m.elements[12] > 0 ? 1 : 0) + (m.elements[14] > 0 ? 2 : 0) : 0; if (!groups.has(q)) groups.set(q, []); groups.get(q).push(i); });
       for (const ids of groups.values()) for (const [key, geo] of p.parts) {
         const im = new THREE.InstancedMesh(geo, mat(key), ids.length);
         ids.forEach((id, i) => {
@@ -298,10 +305,15 @@ export class Kit {
         im.name = `${name}:${key}`; im.castShadow = p.cast && !this.shadowless.has(key); im.receiveShadow = true;
         im.computeBoundingSphere();
         im.matrixAutoUpdate = false;
+        if (p.near) detail.push([im, im.boundingSphere, p.near]);
         g.add(im); calls++; tris += (geo.index.count / 3) * ids.length;
       }
     }
-    g.userData = { calls, tris };
+    // one always-drawn mesh carries the switch: it runs before each view is drawn and settles the next one
+    const lead = g.children.find((m) => m.name === 'grass') || g.children[0], at = new THREE.Vector3();
+    lead.frustumCulled = false;
+    lead.onBeforeRender = (r, s, cam) => { at.setFromMatrixPosition(cam.matrixWorld); for (const [m, b, d] of detail) m.visible = at.distanceTo(b.center) - b.radius < d; };
+    g.userData = { calls, tris, detail: detail.length };
     return g;
   }
 }

@@ -65,7 +65,9 @@ export function buildTown() {
   openings(k);
   roofs(k, decor);
   for (const d of decor) if (d.type === 'waterwheel') P.millWheel(k, d);
-  quays(k); signs(k); cables(k); furnish(k); debris(k);
+  quays(k); signs(k); cables(k);
+  k.close(26, () => furnish(k));
+  debris(k);
   const group = k.finish(skyVolume(eaveBoxes()));
   group.name = 'town';
   return group;

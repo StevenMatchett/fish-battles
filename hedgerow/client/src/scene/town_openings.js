@@ -22,7 +22,7 @@ function casement(k) {
   for (const y of [0.35, 0.65]) k.box('trim', 0.84, 0.025, 0.026, 0.5, y, 0, { c: 0.004 });
   k.box('metalDark', 0.02, 0.5, 0.012, 0.95, 0.5, 0.026, { c: 0.003 });
 }
-export function openingProtos(k) { k.proto('shutter', shutter); k.proto('casement', casement); }
+export function openingProtos(k) { k.proto('shutter', shutter); k.proto('casement', casement, { near: 38, cast: false }); }
 
 /** Broken pane: teeth of glass left round the edge of a w x h light at x0,y0. */
 function teeth(k, x0, y0, w, h, z) {

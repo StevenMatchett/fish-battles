@@ -54,6 +54,7 @@ function weather(x, y, z, nx, nz, b) {
   return k * (1 - 0.86 * Math.min(1, soot));
 }
 
+const FLAT = new Set(['cream', 'rose', 'brick', 'barn', 'plaster', 'grass', 'cobble', 'mud', 'dirt', 'flag', 'planks']);
 const FACES = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
 /** One box's visible faces, cut into cells so occlusion and dirt have somewhere to live. */
 export function surface(k, b, { key = () => b.m, tess = 0.5, tint = () => 1, faces } = {}) {
@@ -68,7 +69,8 @@ export function surface(k, b, { key = () => b.m, tess = 0.5, tint = () => 1, fac
     const ts = typeof tess === 'function' ? tess(nor) : tess;
     const np = Math.max(1, Math.ceil((hi[p] - lo[p]) / ts - 0.01)), nq = Math.max(1, Math.ceil((hi[q] - lo[q]) / ts - 0.01));
     const pt = (u, v) => { const a = [0, 0, 0]; a[ax] = plane; a[p] = lo[p] + (hi[p] - lo[p]) * u; a[q] = lo[q] + (hi[q] - lo[q]) * v; return a; };
-    const hid = (u, v) => { const a = pt(u, v); a[ax] += s * 0.004; return solidAt(...a, b); };
+    // only flat-sided neighbours hide a face; props are smaller than the box they stand in
+    const hid = (u, v) => { const a = pt(u, v); a[ax] += s * 0.004; const q = solidAt(...a, b); return q && ((FLAT.has(q.m) && (q.m !== 'planks' || (q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1 && q.y1 - q.y0 < 0.25))) || (q.m === 'stone' && b.m === 'stone')); };
     k.grid(K, np, nq, pt, {
       off: 0, flipped: (ax === 2 ? 1 : -1) * s < 0, uv: (u, v, a) => [a[p], a[q]], tintOf: (u, v, a) => tint(a, nor),
       keep: (i, j) => ![[0.5, 0.5], [0.03, 0.03], [0.97, 0.97], [0.03, 0.97], [0.97, 0.03]].every(([a, c]) => hid((i + a) / np, (j + c) / nq)),
@@ -119,7 +121,7 @@ export function masonry(k, b) {
     const top = framed ? b.storey - 0.12 : b.top - 0.14;
     for (let y = 0, i = R() < 0.5 ? 0 : 1; y < top - 0.08; i++) {
       const h = Math.min(top - y, R.r(0.27, 0.36));
-      block('limestone', y + 0.004, y + h - 0.004, 0.022 + R.r(0, 0.01), (i % 2 ? 0.3 : 0.5) + R.r(-0.03, 0.03), (i % 2 ? 0.5 : 0.3) + R.r(-0.03, 0.03), { c: 0.028, jag: 0.006, tint: vary(mul(STONE, y < 0.4 ? 0.72 : 0.95), 0.12), hide: (sx > 0 ? '+x' : '-x') + (sz > 0 ? '+z' : '-z') });
+      block('limestone', y + 0.004, y + h - 0.004, 0.012 + R.r(0, 0.007), (i % 2 ? 0.3 : 0.5) + R.r(-0.03, 0.03), (i % 2 ? 0.5 : 0.3) + R.r(-0.03, 0.03), { c: 0.016, jag: 0.004, tint: vary(mul(STONE, y < 0.4 ? 0.62 : 0.84), 0.16), hide: (sx > 0 ? '+x' : '-x') + (sz > 0 ? '+z' : '-z') });
       y += h;
     }
     if (framed) block('timber', b.storey, b.top, 0.035, 0.2, 0.2, { c: 0.02 });
@@ -147,9 +149,9 @@ export function masonry(k, b) {
       }
     });
     if (!stone && !barn) chips(k, s, b, framed);
-    if (!barn) skirting(k, s, b);
+    if (!barn) k.close(26, () => skirting(k, s, b));
   }
-  beams(k, b);
+  k.close(34, () => beams(k, b));
 }
 
 /** Board-and-batten cladding on the barn. */

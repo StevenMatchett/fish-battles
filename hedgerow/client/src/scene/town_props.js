@@ -13,6 +13,7 @@ export function blob(k, key, nu, nv, e, bump, seed, o = {}) {
     return o.shape ? o.shape(x, y, z) : [x, y, z];
   }, { tint: o.tint, tintOf: o.tintOf, uv: (u, v, p) => (Math.abs(p[1]) > 0.42 ? [p[0] * (o.us || 0.4), p[2] * (o.us || 0.4)] : [u * (o.us || 0.4) * 4, p[1] * (o.us || 0.4)]) });
 }
+const FINE = { cast: false, near: 24 };
 const STONES = 6, BAGS = 4;
 export function propProtos(k) {
   for (let i = 0; i < STONES; i++) k.proto(`stone${i}`, (q) => blob(q, 'stone', 7, 4, 5, 0.18, i * 7.3));
@@ -58,11 +59,11 @@ export function propProtos(k) {
     for (const x of [-0.24, 0.24]) for (const [w, h, y, z] of [[0.012, 1.02, 0, 0.505], [0.012, 1.02, 0, -0.505]]) { q.box('rope', w, h, 0.012, x, y, z, { c: 0, tint: 0.7 }); q.box('rope', w, 0.012, 1.02, x, 0.507, 0, { c: 0, tint: 0.7 }); }
     for (let i = 0; i < 16; i++) { const s = Math.floor(R() * 3), p = [R.r(-0.5, 0.5), R.r(-0.5, 0.5), R.r(-0.5, 0.5)]; p[s] = Math.sign(p[s]) * 0.505; q.box('hay', R.r(0.08, 0.24), 0.006, 0.006, ...p, { rx: R() * 6, ry: R() * 6, rz: R() * 6, c: 0, tint: vary(1.2, 0.2) }); }
   });
-  k.proto('rubble0', (q) => { q.box('stone', 1, 0.7, 0.8, 0, 0, 0, { c: 0, jag: 0.17, tint: 0.9 }); });
-  k.proto('rubble1', (q) => { q.box('brick', 1, 0.45, 0.5, 0, 0, 0, { c: 0, jag: 0.07, tint: 0.9 }); });
-  k.proto('rubble2', (q) => { q.box('plaster', 1, 0.22, 0.75, 0, 0, 0, { c: 0, jag: 0.13, tint: 0.85 }); });
-  k.proto('splinter', (q) => { q.box('timber', 1, 0.05, 0.1, 0, 0, 0, { c: 0, jag: 0.03 }); }, { cast: false });
-  k.proto('veg', (q) => q.lathe('ware', [[0.8, -0.55], [1, 0], [0.78, 0.6], [0.25, 0.86], [0, 0.72]], 7, 0, 0, 0), { cast: false });
+  k.proto('rubble0', (q) => { q.box('stone', 1, 0.7, 0.8, 0, 0, 0, { c: 0, jag: 0.17, tint: 0.9 }); }, FINE);
+  k.proto('rubble1', (q) => { q.box('brick', 1, 0.45, 0.5, 0, 0, 0, { c: 0, jag: 0.07, tint: 0.9 }); }, FINE);
+  k.proto('rubble2', (q) => { q.box('plaster', 1, 0.22, 0.75, 0, 0, 0, { c: 0, jag: 0.13, tint: 0.85 }); }, FINE);
+  k.proto('splinter', (q) => { q.box('timber', 1, 0.05, 0.1, 0, 0, 0, { c: 0, jag: 0.03 }); }, FINE);
+  k.proto('veg', (q) => q.lathe('ware', [[0.8, -0.55], [1, 0], [0.78, 0.6], [0.25, 0.86], [0, 0.72]], 7, 0, 0, 0), FINE);
   k.proto('ring', (q) => { q.box('metalDark', 0.16, 0.16, 0.03, 0, 0, -0.01, { c: 0.01 }); q.ring('metalDark', 0.11, 0.016, 0, -0.1, -0.05, { rx: 0.15, n: 18, seg: 6 }); q.lathe('metalDark', [[0.03, 0], [0.03, 0.06], [0, 0.07]], 8, 0, 0, -0.01, { rx: -Math.PI / 2 }); });
 }
 
@@ -228,7 +229,7 @@ export function bed(k, b) {
 export function lorry(k, b, turn) {
   // An open-cab market lorry, no maker's mark. Everything up to 1.5 m fills the solid box; above that only
   // thin hoops and a bare windscreen frame, so it never looks like cover it isn't.
-  const g = hex(0x59604a, 1.15), rust = hex(0x5b3a26, 1.1), key = 'truck', o = (c = 0.03, t = g) => ({ c, tint: vary(t, 0.06) }), W = 1.8;
+  const g = [1.75, 1.8, 1.5], rust = [2.6, 1.5, 0.95], key = 'truck', o = (c = 0.03, t = g) => ({ c, tint: vary(t, 0.06) }), W = 1.8;
   k.at((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2, turn, () => { // front towards +x, 3.9 long
     k.box('void', 3.3, 0.5, 1.2, 0, 0.42, 0, { c: 0 }); for (const s of [-1, 1]) k.box('metalDark', 3.7, 0.12, 0.08, 0, 0.58, s * 0.42, { c: 0.01, tint: 0.7 });
     for (const [x, s] of [[-1.22, 1], [-1.22, -1], [1.28, 1], [1.28, -1]]) wheel(k, x, 0.42, s * 0.77, 0.42, 0.2, s, rust);
