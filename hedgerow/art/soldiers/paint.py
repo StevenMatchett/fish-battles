@@ -167,7 +167,7 @@ def skin():
         hb = hairline(P.reshape(-1, 3)).reshape(S, S); jag = .006 * strokes; sc = face * ss(-.006, .012, hb + jag) * .88 * (1 - ear); alb = alb * (1 - sc[..., None]) + dark * sc[..., None]; alb = alb * (1 - brow[..., None] * .9) + dark * .8 * brow[..., None]
         st = nd.gaussian_filter(rng.standard_normal((S, S)), (9, .8)); st /= st.std(); st2 = nd.gaussian_filter(rng.standard_normal((S, S)), (26, 2.4)); st2 /= st2.std()
         hc = dark * np.clip(1 + .34 * st + .3 * st2, .25, 2.4)[..., None]; box = (U > .55) & (W > .48); alb[box] = hc[box]; rough[box] = .62; h[box] = (.0006 * st + .0009 * st2)[box]
-        a_[hair & (kind == 'hair')] = ss(-.004, .010, (hb + .0045 * st + .002 * st2))[hair & (kind == 'hair')]; a_[box & ~hair] = 1
+        a_[hair & (kind == 'hair')] = ss(-.004, .010, (hb + .003 * st + .002 * st2))[hair & (kind == 'hair')]; a_[box & ~hair] = 1
         # hands: knuckles, nails, grime in the creases
         alb[hand] *= np.array([1.0, .95, .93]); gr = hand * ss(.5, .75, n1 * .6 + n2 * .5) * .5 + face * ss(.62, .8, N2.fbm(P, 18)) * .22; alb = alb * (1 - gr[..., None] * .5) + lin('5a4636') * gr[..., None] * .5; rough += gr * .15 + hand * .06
         rough -= face * .10 * (nose + ss(1.67, 1.69, y)) * n1
