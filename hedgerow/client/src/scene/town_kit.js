@@ -6,7 +6,7 @@ import { material, scaleOf, MATERIAL_KEYS } from './materials.js';
 import { boxes } from '@shared/map.js';
 
 // ---------------------------------------------------------------- materials (with stand-ins)
-const STAND_IN = { burlap: 'canvas', timber: 'planks', trim: 'plaster', metalDark: 'iron', slate: 'roof', concrete: 'stone', limestone: 'plaster', canvas: 'plaster', rope: 'hay', glass: 'iron' };
+const STAND_IN = { sandbag: 'canvas', timber: 'planks', trim: 'plaster', metalDark: 'iron', slate: 'roof', concrete: 'stone', limestone: 'plaster', canvas: 'plaster', rope: 'hay', glass: 'iron' };
 const own = {
   // still water in basins and troughs, soot-black voids
   pool: () => new THREE.MeshStandardMaterial({ color: 0x1d2a26, roughness: 0.08, metalness: 0, vertexColors: true }),
@@ -62,8 +62,10 @@ export function noise3(x, y, z) {
 }
 
 // ---------------------------------------------------------------- what is solid where
+const PROP = 13; // metres at which props turn plain
 const CX = 22, CZ = 22; // size of the cells detail is switched in
 const SMALL = new Set(['trim', 'metalDark', 'ware', 'brass', 'rope']); // too slight to be worth a shadow
+const PLAIN = { void: [0.002, 0.002, 0.002], brass: [0.33, 0.175, 0.035] }; // drawn with the plain coloured material: one draw call fewer each
 const NEAR_ONLY = new Set(['ware', 'brass', 'rope', 'void', 'glass', 'pool']); // no distant twin
 const CELL = 2, grid = new Map(), solids = boxes.filter((b) => b.m !== 'none');
 for (const b of solids) {
@@ -153,6 +155,7 @@ export class Kit {
   }
   /** Positions (flat array), indices; normals computed unless given; uv: function(x,y,z,nx,ny,nz,i) or box projection. */
   raw(key, pos, idx, opt = {}) {
+    if (PLAIN[key]) { opt = { ...opt, tint: mul(PLAIN[key], typeof opt.tint === 'number' ? opt.tint : 1), tints: null }; key = 'ware'; }
     if (this.far && !this.near && !this.plain && !this.single && !NEAR_ONLY.has(key)) { this.plain = true; this.raw(key, pos, idx, { ...opt, off: opt.off ?? 0 }); this.plain = false; }
     let { tint = 1, uv, nrm, flat = false, off, tints } = opt;
     if (flat) {
@@ -189,6 +192,7 @@ export class Kit {
    * The longest side runs along the texture's v, so grain follows the piece.
    */
   box(key, w, h, d, x, y, z, o = {}) {
+    if (PLAIN[key]) { o = { ...o, tint: mul(PLAIN[key], typeof o.tint === 'number' ? o.tint : 1) }; key = 'ware'; }
     const { tint = 1, jag = 0, hide } = o, c = (o.c ?? 0.012) < 0.0075 ? 0 : o.c ?? 0.012; // a bevel nobody can see isn't worth 32 triangles
     if (this.far && !this.near && !this.plain && !this.single && !NEAR_ONLY.has(key)) {
       // the distant twin
@@ -336,12 +340,19 @@ export class Kit {
         im.name = `${name}:${key}`; im.castShadow = p.cast && !this.shadowless.has(key) && !(key === 'trim' || key === 'rope'); im.receiveShadow = true;
         im.computeBoundingSphere();
         im.matrixAutoUpdate = false;
-        if (p.far) detail.push([im, im.boundingSphere, away ? -20 : 20]); else if (p.near) detail.push([im, im.boundingSphere, p.near]);
+        if (p.far) detail.push([im, im.boundingSphere, away ? -PROP : PROP]); else if (p.near) detail.push([im, im.boundingSphere, p.near]);
         g.add(im); calls++; tris += (geo.index.count / 3) * ids.length;
       }
     }
     // both versions of a cell switch at the same distance from the cell's middle
     for (const m of pairs) detail.push([m, { center: new THREE.Vector3(...m.userData.cell), radius: 13 }, m.userData.near]);
+    // Shadow maps only need the plain versions. Children are walked in order while a map is drawn, so an empty first
+    // mesh swaps the plain ones in and an empty last one puts things back.
+    const near = detail.filter((e) => e[0].castShadow && (e[0].userData.near > 0 || e[2] === PROP)), away = detail.filter((e) => e[0].castShadow && (e[0].userData.near < 0 || e[2] === -PROP)), was = new Map();
+    const mark = (fn) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); const m = new THREE.Mesh(geo, mat('ware')); m.name = 'mark'; m.castShadow = true; m.frustumCulled = false; m.onBeforeShadow = fn; return m; };
+    const first = mark(() => { for (const [m] of [...near, ...away]) was.set(m, m.visible); for (const [m] of near) m.visible = false; for (const [m] of away) m.visible = true; });
+    g.add(mark(() => { for (const [m, v] of was) m.visible = v; was.clear(); }));
+    g.children.unshift(first); first.parent = g;
     // one always-drawn mesh carries the switch: it runs before each view is drawn and settles the next one
     const lead = g.children.find((m) => m.name === 'grass') || g.children[0], at = new THREE.Vector3();
     lead.frustumCulled = false;

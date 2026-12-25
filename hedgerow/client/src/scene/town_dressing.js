@@ -42,7 +42,6 @@ export function debris(k) {
       for (let i = 0; i < s.len * 2.6; i++) { const u = R.r(-0.1, s.len + 0.1), out = 0.08 + Math.pow(R(), 2.2) * 0.8, [x, z] = s.at(u, out); if (canal(x, z) || solidAt(x, 0.1, z)) continue; pebble(k, x, z, 0.02, R.r(0.025, 0.1)); }
       for (const o of s.ops) if (o.soot) { const [x, z] = s.at(o.u, 0.45); if (!canal(x, z)) heap(k, x, z, 0.7, 34); }
     }
-    for (const [x, z, r] of b.fallen || []) if (!canal(x, z)) heap(k, x, z, Math.min(0.62, 0.25 + r * 0.6), Math.round(8 + r * 22));
     // indoors: plaster dust, splinters, a scatter by the doors
     for (let i = 0; i < b.w * b.d * 0.55; i++) { const x = R.r(b.x0 + 0.5, b.x1 - 0.5), z = R.r(b.z0 + 0.5, b.z1 - 0.5), f = b.floors > 1 && R() < 0.4 ? 3 : 0.02; if (solidAt(x, f + 0.2, z) || !solidAt(x, f - 0.04, z)) continue; if (R() < 0.25) k.put('splinter', x, f + 0.02, z, { sx: R.r(0.15, 0.5), ry: R() * 6, tint: vary(1, 0.3) }); else pebble(k, x, z, f, R.r(0.02, 0.075), R() < 0.7 ? 2 : 0); }
   }
