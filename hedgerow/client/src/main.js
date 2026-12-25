@@ -256,7 +256,8 @@ function onEvent(e) {
       const r = people.soldiers.get(e.s);
       if (!r) break;
       if (e.k !== 'reload') r.swing = 1;
-      sfx(e.k, r.root.position, undefined, e.k === 'reload' ? 14 : 20);
+      const gun = snaps.at(-1)?.p.get(e.s)?.gun;
+      sfx(e.k, r.root.position, e.k === 'reload' ? WEAPON_KEYS[gun] : undefined, e.k === 'reload' ? 14 : 20);
       break;
     }
     case 'swipe': { const r = people.drowned.get(e.id); if (r) { r.swing = 1; sfx('groan', r.root.position, undefined, 26); } break; }

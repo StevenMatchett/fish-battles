@@ -13,10 +13,11 @@ const VIEWS = {
   p.on('pageerror', (e) => console.log('PAGE ERROR', e.stack.slice(0, 500)));
   p.on('console', (m) => { if (m.type() === 'error' && !/ERR_|fonts/.test(m.text())) console.log('console', m.text().slice(0, 300)); });
   await p.goto(`${url}/hedgerow/?debug`, { waitUntil: 'domcontentloaded' });
-  await p.waitForFunction(() => window.__game, { timeout: 60000 });
+  await p.waitForFunction(() => window.__game, { timeout: 120000 });
+  p.setDefaultTimeout(120000);
   await p.click(`.mode:nth-child(${when === 'night' ? 3 : 2})`);
   await p.click('text=Play with bots');
-  await p.waitForFunction(() => window.__game.me.alive, { timeout: 60000 });
+  await p.waitForFunction(() => window.__game.me.alive, { timeout: 120000 });
   await p.addStyleTag({ content: '#hud{opacity:0!important}' });
   await p.evaluate(() => { window.iv = setInterval(() => { const v = window.view; if (v) { const b = __game.me.body; Object.assign(b, { x: v[0], y: v[1], z: v[2], yaw: v[3], pitch: v[4], vx: 0, vy: 0, vz: 0 }); __game.me.camY = v[1]; } }, 4); });
   for (const v of (list || Object.keys(VIEWS).join()).split(',')) {

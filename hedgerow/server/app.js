@@ -16,8 +16,8 @@ export function createGameServer({ name = 'hedgerow', timeScale = Number(process
   const MAX_SOCKETS = 1000;
   const PING_INTERVAL_MS = 30_000;
   // Token bucket per socket: movement streams at 30/s and automatic fire adds up to 11/s.
-  const RATE_BURST = 120;
-  const RATE_PER_SEC = 70;
+  const RATE_BURST = 120 * TIME_SCALE; // sped-up test clocks send proportionally more
+  const RATE_PER_SEC = 70 * TIME_SCALE;
 
 
   // ------------------------------------------------------------------ rooms
