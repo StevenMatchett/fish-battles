@@ -18,6 +18,7 @@ import { Post } from './scene/post.js';
 import { Quality } from './scene/post_quality.js';
 import { ready, startSize, textureSize } from './scene/assets.js';
 import { MOON_DIR, SUN_DIR } from './scene/light_const.js';
+import { watchShaders } from './scene/lite.js';
 import { People } from './scene/people.js';
 import { ViewModel } from './scene/viewmodel.js';
 import { Fx } from './scene/fx.js';
@@ -26,6 +27,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 // Anti-aliasing, tone mapping and pixel ratio all happen in scene/post.js.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+watchShaders(renderer, (text) => $('toasts').append(h('div', {}, text)));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;

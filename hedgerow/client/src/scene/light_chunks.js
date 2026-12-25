@@ -6,9 +6,10 @@
 //  - street lamps come from the same grid (true occlusion, any number of them); shadowed spot lights only
 //    subtract the light that moving things block
 //  - aerial perspective by day, fog by night
-// Texture units: the masonry material needs 9 of the 16 a GPU must offer; this adds 7 (environment, dfg table,
-// three sun maps, one lamp map, the grid), so there is no room for another.
+// Texture units: the masonry material needs 7 of the 16 a GPU must offer (packOrm in lite.js saves two); this adds 7 (environment, dfg table,
+// three sun maps, one lamp map, the grid).
 import * as THREE from 'three';
+import { setAoChunk } from './lite.js';
 import { boxes } from '@shared/map.js';
 import { GRID, SUN_DIR } from './light_const.js';
 
@@ -228,3 +229,4 @@ C.aomap_fragment += /* glsl */`
   #endif
 #endif
 `;
+setAoChunk(C.aomap_fragment);

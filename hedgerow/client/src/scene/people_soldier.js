@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { preload, model, texture } from './assets.js';
+import { LITE, packOrm } from './lite.js';
 import { Rig, V, turn, mix, ease, clamp } from './rig.js';
 
 preload('soldier');
@@ -21,7 +22,19 @@ const HAIR = { m1: 0xb79468, m2: 0x4a423e, m3: 0x5a5350, m4: 0xd8d2c8, f1: 0xe0a
 const HEADS = ['m1', 'm3', 'f1', 'm2', 'm4', 'f2'];
 const LODS = [0, 11, 27];
 
+/** Colour and dye only. */
+function liteKit(dye) {
+  const m = new THREE.MeshStandardMaterial({ map: T.kit, roughness: 0.85 }), c = new THREE.Color(dye);
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { dye: { value: c }, dyeMap: { value: T.kitM } });
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 dye; uniform sampler2D dyeMap;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n        diffuseColor.rgb *= mix(vec3(1.0), dye, texture2D(dyeMap, vMapUv).g);');
+  };
+  m.customProgramCacheKey = () => 'sol-kit-lite';
+  return m;
+}
 function kitMaterial(dye) {
+  if (LITE) return liteKit(dye);
   const m = new THREE.MeshStandardMaterial({ map: T.kit, normalMap: T.kitN, aoMap: T.kitO, roughnessMap: T.kitO, metalnessMap: T.kitO, roughness: 1, metalness: 1, aoMapIntensity: 1 });
   m.normalScale.set(1, -1); // painted v-up, sampled v-down
   const c = new THREE.Color(dye);
@@ -39,12 +52,14 @@ function kitMaterial(dye) {
         normal = normalize(tbn * mapN);`)
       // wool scatters light at grazing angles
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);\n        diffuseColor.rgb *= 1.0 + rim * 0.9;');
+    packOrm(s);
   };
   m.customProgramCacheKey = () => 'sol-kit';
   return m;
 }
 function skinMaterial(head) {
   const m = new THREE.MeshStandardMaterial({ map: T[head[0]], normalMap: T.skinN, roughnessMap: T.skinO, roughness: 1, metalness: 0, alphaTest: 0.42 });
+  if (LITE) { m.normalMap = m.roughnessMap = null; m.roughness = 0.6; }
   m.normalScale.set(0.9, -0.9);
   const tone = new THREE.Color(SKIN[head]), hair = new THREE.Color(HAIR[head]).multiplyScalar(1.6);
   m.onBeforeCompile = (s) => {

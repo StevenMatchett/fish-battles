@@ -6,6 +6,7 @@
 //   root   scale it yourself (DROWNED[kind].scale); feet at its origin, facing -z
 //   swing  set to 1 on a swipe; it runs down by itself
 //   drips  Object3Ds that water runs off: getWorldPosition() them; wet is 1 fresh from the canal, 0.25 dry
+import { LITE } from './lite.js';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { preload, model } from './assets.js';
@@ -65,6 +66,7 @@ const TINTS = { wader: [0xffffff, 0xd9d2bf, 0xc3cfc9, 0xe3cfb8, 0xaeb7a2], eel: 
 function makeMaterial(k, name) {
   const m = k.mat.clone();
   m.color.set(TINTS[name][Math.floor(Math.random() * TINTS[name].length)]);
+  if (LITE) { m.normalMap = m.aoMap = m.roughnessMap = m.metalnessMap = null; m.roughness = 0.6; m.metalness = 0; }
   m.emissiveIntensity = 2.6;
   m.userData.sway = { value: new V3() };
   // weed and hair live in the right-hand strip of the atlas; they lag behind the body

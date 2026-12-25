@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { boxes, decor } from '@shared/map.js';
 import { texture } from './assets.js';
+import { LITE, packOrm } from './lite.js';
 
 // key: [metres per tile, {
 //   tex    another key's normal and ORM (the paint differs, the relief doesn't)
@@ -35,7 +36,7 @@ const MATS = {
 
 const maps = {};
 const map = (key, part) => (maps[key + part] ||= texture(`surf_${key}_${part}.webp`, { srgb: part === 'c' }));
-for (const [key, [, o]] of Object.entries(MATS)) { map(key, 'c'); map(o.tex || key, 'n'); map(o.tex || key, 'o'); }
+for (const [key, [, o]] of Object.entries(MATS)) { map(key, 'c'); if (!LITE) { map(o.tex || key, 'n'); map(o.tex || key, 'o'); } }
 
 // ---------------------------------------------------------------- where things are, for the weathering
 // A plan of the town, 10 cm per pixel: r/g window sills on the ground/first floor (stains run down from
@@ -205,12 +206,18 @@ function patch(shader, own, kind) {
     ${own.uSUN ? 'mapN = mix(mapN, texture2D(uSUN, sUv / uSUS).xyz * 2.0 - 1.0, sLoss);' : ''}
     mapN.xy *= (1.0 - 0.75 * sWet) * (1.0 - sPool);`);
   shader.fragmentShader = swap(f, '#include <normal_fragment_maps>', n);
+  packOrm(shader);
 }
 
 const mats = {};
 export function material(key) {
   if (mats[key]) return mats[key];
-  const [, o] = MATS[key], rel = o.tex || key, orm = map(rel, 'o');
+  const [, o] = MATS[key];
+  if (LITE) {
+    const metal = key === 'iron' || key === 'metalDark';
+    return (mats[key] = new THREE.MeshStandardMaterial({ name: key, vertexColors: true, map: map(key, 'c'), roughness: o.glass ? 0.15 : metal ? 0.55 : 0.88, metalness: metal ? 0.6 : 0, ...(o.glass && { transparent: true, depthWrite: false, side: THREE.DoubleSide }) }));
+  }
+  const rel = o.tex || key, orm = map(rel, 'o');
   const m = (mats[key] = new THREE.MeshStandardMaterial({
     name: key, vertexColors: true, map: map(key, 'c'), normalMap: map(rel, 'n'), aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1,
     normalScale: new THREE.Vector2().setScalar(o.normal ?? 1),
