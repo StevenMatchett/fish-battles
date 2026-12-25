@@ -12,13 +12,13 @@ FRAMES = int(os.environ.get('FRAMES', 45))
 rng = np.random.default_rng({'wader': 3, 'eel': 7, 'barge': 11}[KIND])
 U = 'macrodetails/universal-male-'
 SPEC = {
- 'wader': dict(height=1.86, low=12300, m={U + 'old-minmuscle-minweight': .55, U + 'old-averagemuscle-minweight': .45, 'macrodetails/caucasian-male-old': 1, 'macrodetails/height/male-old-minmuscle-minweight-maxheight': .35,
+ 'wader': dict(height=1.81, low=12300, m={U + 'old-minmuscle-minweight': .55, U + 'old-averagemuscle-minweight': .45, 'macrodetails/caucasian-male-old': 1, 'macrodetails/height/male-old-minmuscle-minweight-maxheight': .35,
    'cheek/@-cheek-volume-decr': 1.5, 'cheek/@-cheek-inner-decr': 1, 'cheek/@-cheek-bones-incr': .7, 'head/head-fat-decr': 1, 'eyes/@-eye-bag-incr': .8, 'stomach/stomach-pregnant-incr': .35, 'neck/neck-scale-horiz-decr': .4,
    'armslegs/@-hand-fingers-length-incr': .8, 'armslegs/@-hand-scale-incr': .3, 'eyes/@-eye-height2-decr': .6, 'eyes/@-eye-height1-decr': .5, 'ears/@-ear-scale-incr': .4}),
- 'eel': dict(height=2.0, low=11500, m={U + 'old-averagemuscle-minweight': .6, U + 'young-minmuscle-minweight': .4, 'macrodetails/caucasian-male-old': .5, 'macrodetails/caucasian-male-young': .5, 'macrodetails/height/male-young-minmuscle-minweight-maxheight': .5,
+ 'eel': dict(height=1.93, low=11500, m={U + 'old-averagemuscle-minweight': .6, U + 'young-minmuscle-minweight': .4, 'macrodetails/caucasian-male-old': .5, 'macrodetails/caucasian-male-young': .5, 'macrodetails/height/male-young-minmuscle-minweight-maxheight': .5,
    'cheek/@-cheek-volume-decr': 1.8, 'cheek/@-cheek-inner-decr': 1.3, 'cheek/@-cheek-bones-incr': .5, 'head/head-fat-decr': 1.4, 'head/head-scale-vert-incr': .35, 'mouth/mouth-scale-horiz-incr': 1.2, 'nose/nose-volume-decr': 1, 'nose/nose-scale-depth-decr': 1,
    'ears/@-ear-scale-decr': 1, 'measure/measure-upperarm-length-incr': 1, 'measure/measure-lowerarm-length-incr': 1.2, 'measure/measure-lowerleg-height-incr': .7, 'measure/measure-waist-circ-decr': .8, 'armslegs/@-hand-fingers-length-incr': 1.6, 'armslegs/@-hand-scale-incr': .6, 'neck/neck-scale-vert-incr': .4}),
- 'barge': dict(height=1.88, low=12600, m={U + 'old-maxmuscle-maxweight': .7, U + 'old-averagemuscle-maxweight': .3, 'macrodetails/caucasian-male-old': 1, 'macrodetails/height/male-old-maxmuscle-maxweight-maxheight': .2,
+ 'barge': dict(height=1.88, low=13400, m={U + 'old-maxmuscle-maxweight': .7, U + 'old-averagemuscle-maxweight': .3, 'macrodetails/caucasian-male-old': 1, 'macrodetails/height/male-old-maxmuscle-maxweight-maxheight': .2,
    'neck/neck-double-incr': 1, 'neck/neck-scale-horiz-incr': 1, 'neck/neck-scale-vert-decr': .6, 'eyes/@-eye-bag-incr': 1, 'armslegs/@-hand-scale-incr': 1, 'armslegs/@-lowerarm-muscle-incr': .7, 'armslegs/@-upperarm-shoulder-muscle-incr': 1, 'mouth/mouth-angles-down': 1, 'head/head-fat-incr': .5, 'armslegs/@-foot-scale-incr': .6}),
 }[KIND]
 
@@ -310,7 +310,7 @@ if KIND == 'barge':
         for tt in tr:
             h = tt.ray_cast(Vector(to_b(c + d_ * .9)), Vector(to_b(-d_)))
             if h[0] is not None: best = max(best, .9 - h[3])
-        path.append(c + d_ * (best + .012))
+        path.append(c + d_ * (best + .034))
     path = np.array(path)
     for _ in range(6): path = np.maximum(0, 0) + (np.roll(path, 1, 0) + 2 * path + np.roll(path, -1, 0)) / 4
     seg = np.linalg.norm(np.roll(path, -1, 0) - path, axis=1); L = np.concatenate([[0], np.cumsum(seg)]); nl = int(L[-1] / .062); hi, lo = [], []; cc = path.mean(0)
@@ -318,7 +318,7 @@ if KIND == 'barge':
         s0 = (k + .5) * L[-1] / nl; p = np.array([np.interp(s0, L, np.append(path[:, m], path[0, m])) for m in range(3)]); p2 = np.array([np.interp((s0 + .01) % L[-1], L, np.append(path[:, m], path[0, m])) for m in range(3)])
         T = (p2 - p) / np.linalg.norm(p2 - p); O = p - cc; O -= T * (O @ T); O /= np.linalg.norm(O); Q = np.cross(T, O); A = (O + Q) / 2 ** .5 if k % 2 else (O - Q) / 2 ** .5
         def link(n, sd): a = np.arange(n) * 2 * np.pi / n; return tube([p + T * (np.cos(q) * .021 + np.sign(np.cos(q)) * .018) + A * np.sin(q) * .023 for q in a], .0085, sd, True, up=np.cross(T, A))
-        hi.append(link(20, 10)); lo.append(link(6, 3))
+        hi.append(link(20, 10)); lo.append(link(8, 4))
     rigid('chain', hi, lo); print('links', nl)
 
 # eyes and teeth

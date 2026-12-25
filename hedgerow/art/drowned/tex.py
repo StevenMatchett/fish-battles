@@ -37,9 +37,9 @@ g = lambda c, r, Q=P: np.exp(-((Q - c) ** 2).sum(1) / (2 * r * r))
 big, mid = fbm(P, 7, 4, 1), fbm(P, 22, 4, 2)
 
 # ---------------------------------------------------------------- skin
-PAL = {'wader': dict(base='a9ab93', pale='c9c6b0', green='6f7c5c', blue='6b7580', red='8a5a50', dark='3e4034', vein='46525a', rough=.6),
+PAL = {'wader': dict(base='b4b9ac', pale='d6d6c8', green='84917a', blue='7f8d98', red='8a5a50', dark='3e4034', vein='46525a', rough=.6),
        'eel': dict(base='707a70', pale='a9ab98', green='4c5e4d', blue='4b5b63', red='7a544c', dark='2a302c', vein='34444a', rough=.52),
-       'barge': dict(base='9d9a84', pale='bdb79d', green='66714f', blue='5e6769', red='8f5f4e', dark='39382c', vein='4d565a', rough=.6)}[KIND]
+       'barge': dict(base='adada0', pale='cfccba', green='66714f', blue='5e6769', red='8f5f4e', dark='39382c', vein='4d565a', rough=.6)}[KIND]
 C = {k: srgb(v) for k, v in PAL.items() if k != 'rough'}
 def skin(P, N, ao, under=False):
     """colour, roughness, height for any point of the body"""
@@ -94,7 +94,7 @@ def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False
         sb = np.exp(-((T - .045) / .0022) ** 2); hh -= .0012 * sb; c *= (1 - .3 * sb)[:, None]
     seam = np.exp(-(X / .0022) ** 2) * (abs(M[:, 2]) > .5); hh -= .0012 * seam; c *= (1 - .3 * seam)[:, None]
     col[k], rough[k], h[k], alpha[k] = c, np.clip(r, .15, .95), hh, al
-if KIND == 'wader': cloth('shirt', '8d8b7c', 'a8a590', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
+if KIND == 'wader': cloth('shirt', '3d4a58', '66747f', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
 if KIND == 'eel': cloth('trousers', '56604f', '7b8270', .0026, hole=.24, fray=.045)
 if KIND == 'barge': cloth('trousers', '555962', '7a7c78', .0028, hole=.15); cloth('sack', '75623f', '93805a', .0058, hole=.2, fray=.04, rgh=.95)
 
@@ -157,7 +157,7 @@ for L in range(4):
         base = [srgb('3b4126'), srgb('2c3520'), srgb('463f24'), srgb('1d1914')][L] * tone; mid_ = (1 - .35 * np.exp(-(dd / .2) ** 2)) if L < 3 else 1
         sc_[on] = (base * (.45 + .65 * shade * mid_)[..., None])[on]; sn[on] = (np.sign(lx - cx) * dd * .8)[on]; sa[on] = 1
 j = distance_transform_edt(sa < .5, return_distances=False, return_indices=True); sc_ = sc_[j[0], j[1]]
-strip = (slice(None), slice(x0, SZ)); ALB[strip] = sc_; A[strip] = sa; RGH[strip] = np.where(li == 3, .3, .22 + .25 * q3(6, 3)); MET[strip] = 0; AO[strip] = .85; nn[strip] = np.stack([sn, sn * 0, np.sqrt(1 - sn ** 2)], -1); EM[strip] = 0
+strip = (slice(None), slice(x0, SZ)); ALB[strip] = sc_; A[strip] = sa; RGH[strip] = np.where(li == 3, .42, .42 + .25 * q3(6, 3)); MET[strip] = 0; AO[strip] = .85; nn[strip] = np.stack([sn, sn * 0, np.sqrt(1 - sn ** 2)], -1); EM[strip] = 0
 
 # ---------------------------------------------------------------- save
 os.makedirs(DST, exist_ok=True); enc = lambda a: np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055); u8 = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)[::-1]
