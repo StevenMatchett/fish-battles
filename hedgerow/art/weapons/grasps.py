@@ -5,7 +5,7 @@ def pinch(at, fingers, palm, groups, w=0.013, **k):
     return dict(at=at, fingers=fingers, palm=palm, groups=groups, pinch=w, push=False, start={3: [0.7, 0.7, 0.4], 4: [0.8, 0.9, 0.5], 5: [0.9, 1.0, 0.6]}, cap={3: [0.75, 0.75, 0.45], 4: [0.9, 1.0, 0.6], 5: [1.0, 1.1, 0.7]}, **k)
 
 
-rifle = lambda at, trig: dict(at=at, fingers=[-0.16, 0.1, -0.98], cap={5: [1.0, 1.1, 0.7]}, palm=[-1, -0.02, 0.1], trigger=trig, thumb=[-0.12, 0.32, 0.05])
+rifle = lambda at, trig: dict(at=[at[0], at[1] - 0.006, at[2] - 0.026], fingers=[-0.15, -0.1, -0.98], palm=[-1, -0.02, 0.13], trigger=trig, thumb=[-0.12, 0.32, 0.05], start={3: [0.35, 0.5, 0.3], 4: [0.35, 0.5, 0.3], 5: [0.35, 0.5, 0.3]}, cap={5: [1.0, 1.1, 0.7]})
 pistol = lambda at, trig, **k: dict(at=at, fingers=[-0.32, 0.08, -0.94], palm=[-0.92, 0.06, -0.36], trigger=trig, thumb=[0.0, 0.15, 0.75], start={3: [0.45, 0.6, 0.35], 4: [0.4, 0.5, 0.3], 5: [0.4, 0.5, 0.3]}, **k)
 under = lambda at: dict(at=at, fingers=[0.72, 0.12, -0.68], palm=[0.12, 1, 0.02])
 GRASPS = {
