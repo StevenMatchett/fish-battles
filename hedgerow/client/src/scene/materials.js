@@ -124,11 +124,11 @@ float sFine = texture2D(uSMacro, sUv * 1.37).b;
 float sWeak = 0.115 * sRamp(1.1, 0.0, vSp.y) + 0.10 * texture2D(uSPlan, sAt + vec2(0.5, 0.0)).r * sRamp(6.5, 1.0, vSp.y);
 sWeak = max(sWeak, 0.085 * max(sPlan.r * sRamp(0.35, 0.8, vSp.y) * step(vSp.y, 0.97), sPlan.g * sRamp(3.3, 3.8, vSp.y) * step(vSp.y, 3.97)));
 float sL = sA.g * 0.62 + sB.r * 0.2 + sB.b * 0.12 + sFine * 0.06 + sWeak;
-sLoss = smoothstep(0.750, 0.756, sL) * sOut * sWall;
+sLoss = smoothstep(0.748, 0.758, sL) * sOut * sWall;
 vec3 sUnder = texture2D(uSUC, sUv / uSUS).rgb;
-// the broken edge of the render: a pale rim, then its shadow on the masonry
-sampledDiffuseColor.rgb *= 1.0 + 0.22 * smoothstep(0.737, 0.749, sL) * sOut * sWall;
-sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sUnder * mix(0.38, 0.95, smoothstep(0.754, 0.777, sL)), sLoss);
+// the broken edge of the render: grubby towards it, then its shadow on the masonry
+sampledDiffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.70, 0.75, sL) * sOut * sWall;
+sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sUnder * mix(0.55, 0.92, smoothstep(0.754, 0.79, sL)), sLoss);
 #endif
 diffuseColor *= sampledDiffuseColor;
 {
