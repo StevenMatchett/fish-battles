@@ -54,15 +54,15 @@ def skin(P, N, ao, under=False):
     ey = sum(g(e, .019, P) for e in EY); c = lerp(c, lerp(C['red'][None], C['dark'][None], np.array([.6])) * .8, .85 * smooth(.1, 1.1, ey * (.75 + .5 * mid)))                # bruised sockets
     my = EY[0][1] - .073; mouth = np.exp(-((y - my) / .012) ** 2 - (x / .034) ** 2) * (z < J['head'][2] - .03); c = lerp(c, C['dark'][None], .7 * mouth)
     c = c * (1 - .3 * wr)[:, None] * (.86 + .28 * fine)[:, None]
-    dirt = smooth(.5, .72, fbm(P, 16, 4, 61) + .35 * (1 - ao) + .22 * smooth(.35, .05, y)); c = lerp(c, srgb('2f2a1f')[None], .62 * dirt)     # canal mud
+    dirt = smooth(.5, .72, fbm(P, 16, 4, 61) + .35 * (1 - ao) + .22 * smooth(.35, .05, y)) * (1 - .7 * smooth(neckY, neckY + .06, y)); c = lerp(c, srgb('2f2a1f')[None], .62 * dirt)     # canal mud
     r = PAL['rough'] + .16 * (fine - .5) + .25 * dirt - .26 * smooth(.45, .7, fbm(P, 11, 3, 71)) - .1 * ey
     hh = -.0011 * wr - .00022 * (1 - np.clip(pore * 1.6, 0, 1)) + .0008 * (fine - .5) + .0007 * ve + .0006 * dirt
     if KIND == 'eel':
         belly = smooth(.15, .75, -N[:, 2]) * smooth(hipY, hipY + .1, y) * smooth(neckY + .1, neckY - .1, y); c = lerp(c, C['pale'][None] * .75, .55 * belly)
         cd = cell(P * [1, .6, 1], 260, 9); hh += .0005 * (1 - cd[0]); c = c * (.8 + .4 * cd[2])[:, None]; r -= .05
         spots = smooth(.36, .22, cell(P, 34, 15)[0] + .2 * mid) * smooth(-.2, .5, N[:, 2] + .3 * abs(N[:, 0])); c = lerp(c, C['dark'][None], .7 * spots)
-    return c, np.clip(r, .2, .95), hh
-GAIN = {'wader': 1.22, 'eel': 1.3, 'barge': 1.15}[KIND]  # pale enough to find by moonlight
+    return c, np.clip(r, .36, .95), hh
+GAIN = np.array({'wader': [.46, .47, .41], 'eel': [.74, .66, .60], 'barge': [.46, .49, .41]}[KIND])  # lit skin must peak at a pale grey-green, never white: eyes and outline do the finding
 s = is_('skin'); k = s & (head < .5); ao[k] = .34 + .66 * ao[k]; AO[mask] = ao; col[s], rough[s], h[s] = skin(P[s], N[s], ao[s])
 col[s] = np.clip(col[s] * GAIN, 0, .8)
 tip = np.minimum(np.linalg.norm(P - d['tip'][0], axis=1), np.linalg.norm(P - d['tip'][1], axis=1)); k = s & (hand > .6); col[k] = lerp(col[k], C['dark'][None], .75 * smooth(.085, .02, tip[k]) + .25 * smooth(.45, .6, mid[k]))
@@ -96,7 +96,7 @@ def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False
         sb = np.exp(-((T - .045) / .0022) ** 2); hh -= .0012 * sb; c *= (1 - .3 * sb)[:, None]
     seam = np.exp(-(X / .0022) ** 2) * (abs(M[:, 2]) > .5); hh -= .0012 * seam; c *= (1 - .3 * seam)[:, None]
     col[k], rough[k], h[k], alpha[k] = c, np.clip(r, .15, .95), hh, al
-if KIND == 'wader': cloth('shirt', '4b5b6b', '8393a0', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
+if KIND == 'wader': cloth('shirt', '484e53', '7a8084', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
 if KIND == 'eel': cloth('trousers', '4a453c', '716a5b', .0026, hole=.24, fray=.045)
 if KIND == 'barge': cloth('trousers', '555962', '7a7c78', .0028, hole=.15); cloth('sack', '655c4a', '867c68', .0058, hole=.2, fray=.04, rgh=.95)
 
