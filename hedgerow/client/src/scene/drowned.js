@@ -72,6 +72,9 @@ function makeMaterial(k, name) {
     sh.uniforms.sway = m.userData.sway;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 sway;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (uv.x > 0.8955) { float hang = uv.y * uv.y; transformed += sway * hang * (0.75 + 0.5 * fract(uv.x * 311.0 + position.x * 7.0)); }');
+    // a film of water catches the sky at grazing angles, so the outline holds against the dark
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float rim = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += vec3(0.42, 0.58, 0.68) * rim * rim * rim * RIM; }')
+      .replace('#include <common>', '#include <common>\n#define RIM 0.022');
   };
   m.customProgramCacheKey = () => 'drowned';
   return m;

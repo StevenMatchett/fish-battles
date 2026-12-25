@@ -62,7 +62,9 @@ def skin(P, N, ao, under=False):
         cd = cell(P * [1, .6, 1], 260, 9); hh += .0005 * (1 - cd[0]); c = c * (.8 + .4 * cd[2])[:, None]; r -= .05
         spots = smooth(.36, .22, cell(P, 34, 15)[0] + .2 * mid) * smooth(-.2, .5, N[:, 2] + .3 * abs(N[:, 0])); c = lerp(c, C['dark'][None], .7 * spots)
     return c, np.clip(r, .2, .95), hh
+GAIN = {'wader': 1.22, 'eel': 1.3, 'barge': 1.15}[KIND]  # pale enough to find by moonlight
 s = is_('skin'); k = s & (head < .5); ao[k] = .34 + .66 * ao[k]; AO[mask] = ao; col[s], rough[s], h[s] = skin(P[s], N[s], ao[s])
+col[s] = np.clip(col[s] * GAIN, 0, .8)
 tip = np.minimum(np.linalg.norm(P - d['tip'][0], axis=1), np.linalg.norm(P - d['tip'][1], axis=1)); k = s & (hand > .6); col[k] = lerp(col[k], C['dark'][None], .75 * smooth(.085, .02, tip[k]) + .25 * smooth(.45, .6, mid[k]))
 k = s & (foot > .5); col[k] = lerp(col[k], srgb('2b261c')[None], .5 + .4 * smooth(.4, .6, mid[k]))
 cv = s & (head > .5); q_ = P[cv]; ins = smooth(.012, .004, cKDTree(d['cav']).query(q_)[0]) * smooth(.75, .45, ao[cv]); col[cv] = lerp(col[cv], srgb('1a1010')[None], ins)                                              # mouth cavity
@@ -94,8 +96,8 @@ def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False
         sb = np.exp(-((T - .045) / .0022) ** 2); hh -= .0012 * sb; c *= (1 - .3 * sb)[:, None]
     seam = np.exp(-(X / .0022) ** 2) * (abs(M[:, 2]) > .5); hh -= .0012 * seam; c *= (1 - .3 * seam)[:, None]
     col[k], rough[k], h[k], alpha[k] = c, np.clip(r, .15, .95), hh, al
-if KIND == 'wader': cloth('shirt', '3d4a58', '66747f', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
-if KIND == 'eel': cloth('trousers', '3a3630', '5a5448', .0026, hole=.24, fray=.045)
+if KIND == 'wader': cloth('shirt', '4b5b6b', '8393a0', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
+if KIND == 'eel': cloth('trousers', '4a453c', '716a5b', .0026, hole=.24, fray=.045)
 if KIND == 'barge': cloth('trousers', '555962', '7a7c78', .0028, hole=.15); cloth('sack', '655c4a', '867c68', .0058, hole=.2, fray=.04, rgh=.95)
 
 # ---------------------------------------------------------------- props
@@ -162,8 +164,10 @@ strip = (slice(None), slice(x0, SZ)); ALB[strip] = sc_; A[strip] = sa; RGH[strip
 # ---------------------------------------------------------------- save
 os.makedirs(DST, exist_ok=True); enc = lambda a: np.where(a <= .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055); u8 = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)[::-1]
 print('mean albedo', enc(ALB[mask]).mean(0).round(2), 'rough', RGH[mask].mean().round(2))
-save = lambda a, f, q, **kw: Image.fromarray(a).save(f'{DST}/{f}', 'WEBP', quality=q, method=6, **kw)
-save(np.dstack([u8(enc(ALB)), u8(A)]), f'{KIND}_albedo.webp', 86, exact=True); save(u8(nn * .5 + .5), f'{KIND}_normal.webp', 88)
-save(np.dstack([u8(AO), u8(RGH), u8(MET)]), f'{KIND}_orm.webp', 84)
-Image.fromarray(u8(enc(EM))).resize((1024, 1024), Image.LANCZOS).save(f'{DST}/{KIND}_emissive.webp', 'WEBP', quality=88)
+# shipped sizes: decoded with mips, all four maps come to about 24 MB per kind
+def fit(a, w, h):  # channels apart, so cut-out alpha never darkens the colour under it
+    return np.dstack([np.asarray(Image.fromarray(c).resize((w, h), Image.BOX if SZ % w == 0 and SZ % h == 0 else Image.LANCZOS)) for c in np.moveaxis(a, 2, 0)])
+save = lambda a, f, q, w, h, **kw: Image.fromarray(fit(a, w, h)).save(f'{DST}/{f}', 'WEBP', quality=q, method=6, **kw)
+save(np.dstack([u8(enc(ALB)), u8(A)]), f'{KIND}_albedo.webp', 90, 2048, 1024, exact=True); save(u8(nn * .5 + .5), f'{KIND}_normal.webp', 92, 1024, 1024)
+save(np.dstack([u8(AO), u8(RGH), u8(MET)]), f'{KIND}_orm.webp', 88, 1024, 1024); save(u8(enc(EM)), f'{KIND}_emissive.webp', 90, 512, 512)
 for f in ('albedo', 'normal', 'orm', 'emissive'): print(f, os.path.getsize(f'{DST}/{KIND}_{f}.webp') // 1024, 'KB')
