@@ -11,6 +11,7 @@ single service):
 | `/thirty-one/` | [🃏 Thirty-One](thirty-one/README.md) — the card game at a cartoon bar table |
 | `/reef-guardians/` | [🐚 Reef Guardians](reef-guardians/README.md) — co-op tower defense, one role per player |
 | `/reef-siege/` | [🔫 Reef Siege](reef-siege/README.md) — the same idea in first person: shoot *and* build |
+| `/hedgerow/` | [🌿 Hedgerow](hedgerow/README.md) — first-person shooter: Deathmatch, Team Deathmatch, co-op Night Tide |
 | `/<game>/ws` | that game's WebSocket server |
 | `/health` | health check |
 
@@ -31,9 +32,10 @@ npm run dev:fish   # server (node --watch) + vite for Fish Battles on :5173/fish
 npm run dev:31     # server (node --watch) + vite for Thirty-One on :5174/thirty-one/
 npm run dev:reef   # server (node --watch) + vite for Reef Guardians on :5175/reef-guardians/
 npm run dev:siege  # server (node --watch) + vite for Reef Siege on :5176/reef-siege/
+npm run dev:hedgerow # server (node --watch) + vite for Hedgerow on :5177/hedgerow/
 npm test           # every game's headless sim (quick)
-npm run sim:fish / sim:31 / sim:reef / sim:siege   # full sims
-npm run bots:fish / bots:31 / bots:reef / bots:siege -- <ws url> ...   # fake players over WebSockets
+npm run sim:fish / sim:31 / sim:reef / sim:siege / sim:hedgerow   # full sims
+npm run bots:fish / bots:31 / bots:reef / bots:siege / bots:hedgerow -- <ws url> ...   # fake players over WebSockets
 npm run models:fish / npm run models:31      # rebuild a game's Blender models (Blender 4.5+)
 ```
 
@@ -48,6 +50,7 @@ fish-battles/    client/ (vite, base /fish-battles/), server/app.js (rooms + ws)
 thirty-one/      client/ (vite, base /thirty-one/),   server/app.js (rooms + ws), shared/, blender/
 reef-guardians/  client/ (vite, base /reef-guardians/), server/app.js (rooms + ws), shared/ (procedural art, no blender/ yet)
 reef-siege/      client/ (vite, base /reef-siege/),   server/app.js (rooms + ws), shared/ (first person; procedural art)
+hedgerow/        client/ (vite, base /hedgerow/),     server/app.js (rooms + ws), shared/, art/ (asset scripts)
 ```
 
 Each game keeps its own client, server logic, shared code, models and tests; they share only
