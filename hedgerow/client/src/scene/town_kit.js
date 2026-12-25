@@ -13,12 +13,12 @@ const own = {
   void: () => new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, vertexColors: true }),
   flame: () => new THREE.MeshStandardMaterial({ color: 0x3a2410, emissive: 0xffa348, emissiveIntensity: 2.6, roughness: 0.6, vertexColors: true }),
   ember: () => new THREE.MeshStandardMaterial({ color: 0x40100a, emissive: 0xff5a18, emissiveIntensity: 2.2, roughness: 0.9, vertexColors: true }),
-  // overhead wire: never thinner than about a pixel, and it fades by as much as it was thickened
+  // overhead wire: never thinner than about two pixels, and it fades by as much as it was thickened
   wire: () => {
     const m = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.7, transparent: true, depthWrite: false });
     m.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
-        .replace('#include <begin_vertex>', `vec3 transformed = position; { float d = distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), r = 0.012, w = max(r, d * 0.0012); transformed += objectNormal * (w - r); vThin = r / w; }`);
+        .replace('#include <begin_vertex>', `vec3 transformed = position; { float d = distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), r = 0.012, w = max(r, d * 0.0021); transformed += objectNormal * (w - r); vThin = r / w; }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= clamp(vThin * 1.25, 0.22, 1.0);');
     };
     m.customProgramCacheKey = () => 'town-wire';

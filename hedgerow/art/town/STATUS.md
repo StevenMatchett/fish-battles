@@ -22,7 +22,7 @@ Town: 186-582k triangles, 72-345 draw calls; shadow casters 400-481k triangles, 
 
 ## Next, in order
 1. Draw calls: open street and canal views draw 270-345 town meshes against a share of 250. Atlas or merge small materials.
-2. Black band along the slate ridge of the east row house: the light grid's stepped roof (hedgerow/art/sky/export_boxes.mjs) stands above the real slope there. Needs steps that fit inside the slope and a re-bake.
+2. Black band under the ridge of the east slate row house. Confirmed by switching inputs off one at a time: it goes when the light grid is off and stays when shadows are off, so the mesh is sound. The likely reason is the stepped roof in hedgerow/art/sky/export_boxes.mjs standing above the real slope near the ridge; not yet tested by a re-bake.
 3. Lorry sheet metal is plain up close; stair undersides are bare.
 
 ## Tools

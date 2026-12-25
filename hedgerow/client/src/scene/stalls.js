@@ -114,7 +114,7 @@ function lantern(k, x, y, z) {
   for (const e of [-1, 1]) k.tube('metalDark', [[x + e * 0.052, y + 0.03, z], [x + e * 0.056, y + 0.1, z], [x + e * 0.04, y + 0.165, z]], 0.004, 4);
   k.tube('metalDark', [[x - 0.045, y + 0.16, z], [x - 0.03, y + 0.24, z], [x + 0.03, y + 0.24, z], [x + 0.045, y + 0.16, z]], 0.003, 4);
 }
-const LIGHT = { ammo: [0.62, 0, 0.1], vest: [0.4, 0, 0.12], forge: [0.42, 0, 0.3], wasp: [0.64, 0, 0.1], knocker: [0.64, 0, 0.1], warden: [0, 0, 0.32], anvil: [0, 0, 0.32], heron: [0.12, 1.365, -0.12] };
+const LIGHT = { ammo: [0.62, 0, 0.1], vest: [0.4, 0, 0.12], forge: [0.42, 0, 0.3], wasp: [0.64, 0, 0.1], knocker: [0.64, 0, 0.1], warden: [0, 0, 0.32], anvil: [0, 0, 0.32], heron: [0.6, 0, 0.12] };
 
 const BUILD = { ammo, vest, forge, bell, wasp: crateTop, knocker: crateTop, warden: trestle, anvil: trestle, heron: wallRack };
 const cache = {};
