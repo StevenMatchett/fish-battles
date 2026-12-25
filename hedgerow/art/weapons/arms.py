@@ -137,14 +137,14 @@ def sleeve():
     from scipy.ndimage import gaussian_filter as gf
     P, W = A['P'], A['W']; arm = (W[:, :3].sum(1) > 0.4); pts = P[arm]
     e, w0 = H['fore'], H['hand']; up = unit((H['upper'] - e)[None])[0]; fd = unit((e - w0)[None])[0]
-    raw = np.array([w0 + fd * s for s in np.linspace(-0.012, np.linalg.norm(e - w0), 60)] + [e + up * s for s in np.linspace(0.004, 0.17, 40)])
+    raw = np.array([w0 + fd * s for s in np.linspace(-0.026, np.linalg.norm(e - w0), 60)] + [e + up * s for s in np.linspace(0.004, 0.17, 40)])
     for _ in range(60): raw[1:-1] = 0.5 * raw[1:-1] + 0.25 * (raw[:-2] + raw[2:])
     L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(raw, axis=0), axis=1))]; tot = L[-1]
     axis = lambda s: np.stack([np.interp(s, L, raw[:, i]) for i in range(3)], -1); tang = lambda s: unit(axis(np.minimum(s + 0.004, tot)) - axis(np.maximum(s - 0.004, 0)))
     samp = np.linspace(0, tot, 60); C = axis(samp); dd = np.linalg.norm(pts[:, None] - C[None], axis=2); near = dd.argmin(1); rad = np.array([np.percentile(dd[near == i, i], 85) if (near == i).sum() > 6 else np.nan for i in range(60)])
     ok = ~np.isnan(rad); rad = gf(np.interp(samp, samp[ok], rad[ok]), 3); print('arm radius', rad.min().round(4), rad.max().round(4), 'length', tot.round(3))
     r0 = lambda s: np.interp(s, samp, rad) + np.interp(s, [0, 0.055, 0.075, 0.13, tot], [0.0025, 0.0042, 0.0125, 0.013, 0.013])
-    CUFF = 0.058; elbow = np.linalg.norm(e - w0) + 0.012; Hs, Ws = 2048, 2048
+    CUFF = 0.058; elbow = np.linalg.norm(e - w0) + 0.026; Hs, Ws = 2048, 2048
     def coords(s, th):
         c = 0.045; return np.stack([np.cos(th) * c, np.sin(th) * c, s], -1).reshape(-1, 3).astype(np.float32)
     def macro(s, th):
@@ -192,7 +192,7 @@ def sleeve():
         r = r0(sr) + off + lm; flat = 1 - 0.13 * np.exp(-(sr / 0.09) ** 2)
         for j, tt in enumerate(t_): V.append(c + bx_ * np.cos(tt) * r[j] * (1.06 if sr < 0.09 else 1.0) + by * np.sin(tt) * r[j] * flat); UV.append((tt / (2 * np.pi), min(vs, tot) / tot))
         # smooth analytic weights along the sleeve: hand -> twist -> fore -> upper
-        el = np.linalg.norm(e - w0) + 0.012; w = np.zeros(len(BONES)); kf = ss(el + 0.045, el - 0.045, sr); tw_ = ss(el * 0.85, el * 0.25, sr); w[0] = 1 - kf; w[1] = kf * (1 - tw_); w[2] = kf * tw_; WW += [w] * (nt + 1)
+        el = np.linalg.norm(e - w0) + 0.026; w = np.zeros(len(BONES)); kf = ss(el + 0.045, el - 0.045, sr); tw_ = ss(el * 0.85, el * 0.25, sr); w[0] = 1 - kf; w[1] = kf * (1 - tw_); w[2] = kf * tw_; WW += [w] * (nt + 1)
     for i in range(len(rows) - 1):
         for j in range(nt): a_, b_ = i * (nt + 1) + j, (i + 1) * (nt + 1) + j; I += [(a_, b_, a_ + 1), (a_ + 1, b_, b_ + 1)]
     V, UV, WW = np.array(V), np.array(UV), np.array(WW)

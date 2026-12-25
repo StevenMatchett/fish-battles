@@ -33,7 +33,7 @@ export class Arms {
       this.sides[s] = {
         bones, fingers: FINGERS.map((n) => bones[n]), rest, sg, L1: rest.u.distanceTo(rest.e), L2: rest.e.length(),
         fore: rest.e.clone().negate().normalize(), upper: rest.e.clone().sub(rest.u).normalize(), tw: rest.t.length() / rest.e.length(),
-        shoulder: s === 'R' ? V(0.25, -0.24, 0.3) : V(-0.22, -0.3, 0.1), pole: V(0.6 * sg, -1, 0.15).normalize(),
+        shoulder: s === 'R' ? V(0.24, -0.44, 0.14) : V(-0.22, -0.3, 0.1), pole: V(0.6 * sg, -1, 0.15).normalize(),
         neutral: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0, -1.1 * sg)),
       };
     }
