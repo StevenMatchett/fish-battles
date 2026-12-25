@@ -36,17 +36,21 @@ for (const [key, [, o]] of Object.entries(MATS)) { map(key, 'c'); map(o.tex || k
 
 // ---------------------------------------------------------------- where things are, for the weathering
 // A plan of the town, 10 cm per pixel: r/g window sills on the ground/first floor (stains run down from
-// them), b indoors, a how close the nearest wall foot is (dirt and moss gather there).
+// them), b indoors, a how close the nearest wall foot is (dirt and moss gather there). Beside it, a second
+// plan: r house corners, where render breaks first.
 const PW = 1024, PH = 768, CELL = 0.1;
 function plan() {
-  const a = new Uint8Array(PW * PH * 4);
+  const a = new Uint8Array(PW * PH * 4), out = new Uint8Array(PW * PH * 8);
   const fill = (ch, x0, z0, x1, z1, v) => {
     const at = (q, n) => Math.min(n, Math.max(0, Math.round(q / CELL + n / 2)));
     for (let j = at(z0, PH); j < at(z1, PH); j++) for (let i = at(x0, PW); i < at(x1, PW); i++) a[(j * PW + i) * 4 + ch] = v;
   };
-  const foot = new Float32Array(PW * PH);
+  const corners = [], foot = new Float32Array(PW * PH);
   for (const b of boxes) {
-    if (b.y0 === 0 && b.y1 === 0.02) fill(2, b.x0 - 0.05, b.z0 - 0.05, b.x1 + 0.05, b.z1 + 0.05, 255);
+    if (b.y0 === 0 && b.y1 === 0.02) {
+      fill(2, b.x0 - 0.05, b.z0 - 0.05, b.x1 + 0.05, b.z1 + 0.05, 255);
+      for (const x of [b.x0 - 0.3, b.x1 + 0.3]) for (const z of [b.z0 - 0.3, b.z1 + 0.3]) corners.push([x, z]);
+    }
     if (b.m !== 'none' && b.y0 > -0.6 && b.y0 < 0.05 && b.y1 > 0.5) fill(3, b.x0, b.z0, b.x1, b.z1, 255);
   }
   for (const d of decor) {
@@ -61,7 +65,12 @@ function plan() {
     for (let k = 0; k < src.length; k++) { let s = 0; for (let q = -r; q <= r; q++) s += src[k + q * step] || 0; dst[k] = s / (2 * r + 1); }
   }
   for (let k = 0; k < foot.length; k++) a[k * 4 + 3] = Math.min(255, foot[k] * 1.6);
-  const t = new THREE.DataTexture(a, PW, PH);
+  for (let j = 0; j < PH; j++) out.set(a.subarray(j * PW * 4, (j + 1) * PW * 4), j * PW * 8);
+  for (const [cx, cz] of corners) for (let dj = -12; dj <= 12; dj++) for (let di = -12; di <= 12; di++) {
+    const i = Math.round(cx / CELL + PW / 2) + di, j = Math.round(cz / CELL + PH / 2) + dj;
+    if (i >= 0 && j >= 0 && i < PW && j < PH) { const k = (j * PW * 2 + PW + i) * 4; out[k] = Math.max(out[k], 255 * Math.max(0, 1 - Math.hypot(di, dj) / 10)); }
+  }
+  const t = new THREE.DataTexture(out, PW * 2, PH);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
@@ -92,16 +101,20 @@ vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, 0.37 - vMa
 #else
 vec4 sampledDiffuseColor = texture2D(map, vMapUv);
 #endif
-vec4 sPlan = texture2D(uPlan, (vSp.xz + sN.xz * 0.12) / vec2(${(PW * CELL).toFixed(1)}, ${(PH * CELL).toFixed(1)}) + 0.5);
+vec2 sAt = clamp((vSp.xz + sN.xz * 0.12) / vec2(${(PW * CELL).toFixed(1)}, ${(PH * CELL).toFixed(1)}) + 0.5, 0.001, 0.999) * vec2(0.5, 1.0);
+vec4 sPlan = texture2D(uPlan, sAt);
 float sOut = 1.0 - sPlan.b * step(-0.1, vSp.y), sWall = 1.0 - sFlat;
 #ifdef SURF_UNDER
 float sFine = texture2D(uMacro, sUv * 1.37).b;
-float sL = sA.g * 0.5 + sB.r * 0.3 + sB.b * 0.14 + sFine * 0.1 + 0.05 * ramp(1.3, 0.0, vSp.y);
-sLoss = smoothstep(0.685, 0.691, sL) * sOut * sWall;
+// it breaks where walls get wet or knocked: the foot, the corners, under the sills; hardly ever elsewhere
+float sWeak = 0.115 * ramp(1.1, 0.0, vSp.y) + 0.10 * texture2D(uPlan, sAt + vec2(0.5, 0.0)).r * ramp(6.5, 1.0, vSp.y);
+sWeak = max(sWeak, 0.085 * max(sPlan.r * ramp(0.35, 0.8, vSp.y) * step(vSp.y, 0.97), sPlan.g * ramp(3.3, 3.8, vSp.y) * step(vSp.y, 3.97)));
+float sL = sA.g * 0.62 + sB.r * 0.2 + sB.b * 0.12 + sFine * 0.06 + sWeak;
+sLoss = smoothstep(0.750, 0.756, sL) * sOut * sWall;
 vec3 sUnder = texture2D(uUnderC, sUv / uUnderS).rgb;
 // the broken edge of the render: a pale rim, then its shadow on the masonry
-sampledDiffuseColor.rgb *= 1.0 + 0.22 * smoothstep(0.672, 0.684, sL) * sOut * sWall;
-sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sUnder * mix(0.38, 0.95, smoothstep(0.689, 0.712, sL)), sLoss);
+sampledDiffuseColor.rgb *= 1.0 + 0.22 * smoothstep(0.737, 0.749, sL) * sOut * sWall;
+sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sUnder * mix(0.38, 0.95, smoothstep(0.754, 0.777, sL)), sLoss);
 #endif
 diffuseColor *= sampledDiffuseColor;
 {
@@ -116,11 +129,11 @@ diffuseColor *= sampledDiffuseColor;
     float run = ramp(0.42, 0.72, n * 0.6 + n2 * 0.45);
     // rain: faint streaks everywhere, heavy ones from the sills down
     float s0 = sPlan.r * step(y, 0.97) * exp(-max(0.97 - y, 0.0) * 1.3), s1 = sPlan.g * step(y, 3.97) * exp(-max(3.97 - y, 0.0) * 0.9);
-    float streak = sWall * d * (run * 0.16 + max(s0, s1) * (0.18 + run * 0.62));
+    float streak = sWall * d * (run * 0.07 + max(s0, s1) * (0.10 + run * 0.5));
     c *= mix(vec3(1.0), vec3(0.42, 0.40, 0.35), clamp(streak, 0.0, 0.85));
     // splashed earth and moss climbing from the foot of the wall
-    float foot = sWall * d * ramp(0.25 + sA.r * 0.75 + (sB.b - 0.5) * 0.5, 0.0, y) * step(-0.05, y);
-    c = mix(c, c * vec3(0.55, 0.49, 0.40), foot * 0.8);
+    float foot = sWall * d * ramp(0.15 + sA.r * 0.55 + (sB.b - 0.5) * 0.5, 0.0, y) * step(-0.05, y);
+    c = mix(c, c * vec3(0.55, 0.49, 0.40), foot * 0.65);
     c = mix(c, vec3(0.052, 0.062, 0.022) * (0.6 + sB.b), foot * smoothstep(0.52, 0.72, sB.b * 0.6 + sA.g * 0.4) * 0.6);
     // and lying along it on the ground
     float edge = (1.0 - sWall) * d * step(0.0, sN.y) * smoothstep(0.12, 0.75, sPlan.a + (sB.b - 0.5) * 0.5) * step(-0.05, y) * step(y, 0.06);

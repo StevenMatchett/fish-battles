@@ -103,19 +103,19 @@ def flag():
 
 def cobble():
     m = 4.0; px = metres(m); s = 410; n = 36
-    wx = noise(s, 2, 8) * 6 + noise(s + 1, 24, 110) * 1.7; wy = noise(s + 2, 1, 6) * 9 + noise(s + 3, 24, 110) * 1.7
-    ids, *_ = courses(rng(s).uniform(.85, 1.15, n), lambda k, r: r.uniform(.8, 1.45, 30), s + 4, wx=wx, wy=wy)
+    wx = noise(s, 2, 8) * 5 + noise(s + 1, 24, 160) * 1.5; wy = noise(s + 2, 1, 6) * 7 + noise(s + 3, 24, 160) * 1.5
+    ids, *_ = courses(rng(s).uniform(.78, 1.22, n), lambda k, r: r.uniform(.7, 1.6, 30), s + 4, wx=wx, wy=wy)
     L = Laid(ids); fine = noise(s + 5, 80, 600, .2); mid = noise(s + 6, 20, 100, .6)
-    j = (.0032 + .003 * L.rand(s + 7) + .0014 * mid + .001 * fine) / px; d = L.d - j; dm = np.maximum(d, 0) * px; face = step(-1.5, 2, d)
+    j = (.0024 + .0026 * L.rand(s + 7) + .0013 * mid + .001 * fine) / px; d = L.d - j; dm = np.maximum(d, 0) * px; face = step(-1.5, 2, d)
     sink = noise(s + 10, 1, 5) * .006; cx, cy = centre(L)
     h = .017 * (1 - np.exp(-dm / L.rand(s + 8, .006, .013))) + .03 * np.minimum(dm, .04) + L.scatter(scan_h('rock_05', 1.1, 40), s + 9) * 1.1 + L.norm(s + 11) * .0032 + sink
     h += (L.norm(s + 12) * (xx - cx) + L.norm(s + 13) * (yy - cy)).clip(-40, 40) * px * .022
-    dirt = .0062 + noise(s + 14, 8, 40, .7) * .0022 + sink + noise(s + 15, 150, 700, 0) * .0007
+    dirt = .0074 + noise(s + 14, 8, 40, .7) * .0022 + sink + noise(s + 15, 150, 700, 0) * .0007
     H = np.maximum(lerp(.004 + sink, h, face), dirt); top = step(.0002, .0028, H - dirt)
     col = pick(L, [(122, 118, 112), (108, 106, 103), (134, 128, 118), (96, 95, 95), (128, 116, 102), (112, 112, 116), (141, 131, 116)], [5, 5, 4, 3, 2.2, 2, 1.4], s + 16, .07, .012)
     col = col * L.scatter(tone(S('rock_05', 'diff'), .86, 40, .75), s + 9) * (1 + .07 * noise(s + 17, 250, 1000, 0))[..., None]  # granite's salt and pepper
     polish = step(.012, .03, dm) * step(-.5, 1.2, noise(s + 18, 2, 12)); col = col * (1 + .07 * polish)[..., None]
-    earth = rgb(84, 74, 60) * (1 + .13 * noise(s + 19, 60, 700, .1) + .12 * noise(s + 20, 3, 20))[..., None]
+    earth = rgb(112, 101, 83) * (1 + .13 * noise(s + 19, 60, 700, .1) + .12 * noise(s + 20, 3, 20))[..., None]
     gr = step(1.35, 1.6, noise(s + 21, 180, 900, 0)); earth = mix3(earth, rgb(136, 128, 114), gr * .6)
     mo = step(.6, 1.6, noise(s + 22, 7, 60, .7) + .25 * fine); earth = mix3(earth, rgb(74, 78, 44) * (1 + .22 * fine[..., None]), mo * .75)
     film = step(.3, 1.8, noise(s + 23, 8, 60, .7)) * .4 * (1 - .4 * polish)
@@ -128,30 +128,30 @@ def cobble():
 render_m = 3.2; _r = []
 def line(e):
     """Distance in px to where e is 0, however slowly e changes there."""
-    return e / np.maximum(np.hypot(np.roll(e, 1, 0) - np.roll(e, -1, 0), np.roll(e, 1, 1) - np.roll(e, -1, 1)) / 2, .25)
+    return e / np.maximum(np.hypot(np.roll(e, 1, 0) - np.roll(e, -1, 0), np.roll(e, 1, 1) - np.roll(e, -1, 1)) / 2, .6)
 def render_h():
     metres(render_m); s = 510
-    trowel = noise(s, 3, 20, .8, 1, 1.6) * .0017 + noise(s + 1, 14, 90, .7, 1.5, 1) * .0006
+    trowel = noise(s, 5, 20, .6, 1, 1.6) * .0011 + noise(s + 1, 14, 90, .7, 1.5, 1) * .0006
     grit = scan_h('sandstone_cracks', 1.6, 40) * .8 + noise(s + 2, 160, 900, 0) * .00022 + warp(from_normal(fitout('wall.plaster-clay', 1), 1.), noise(s + 3, 2, 8) * 20, 0) * .25
     pit = step(2.1, 2.8, noise(s + 4, 60, 300, .1)); chip = step(2.45, 2.6, noise(s + 5, 14, 160, .6))
     wxy = noise(s + 6, 5, 50, .8) * 22, noise(s + 7, 5, 50, .8) * 22
-    _, d0, d1 = cells(9, s + 8); crack = np.exp(-(line(warp(d1 - d0, *wxy)) / 1.1) ** 2) * step(.1, 1.1, noise(s + 9, 1.5, 8))
+    _, d0, d1 = cells(7, s + 28); crack = np.exp(-(line(warp(d1 - d0, *[w * .6 for w in wxy])) / .7) ** 2) * step(.3, 1.3, noise(s + 9, 1.5, 8)) * .55
     _, d0, d1 = cells(260, s + 10); craze = np.exp(-(line(warp(d1 - d0, wxy[0] * .4, wxy[1] * .4)) / .9) ** 2) * step(.8, 1.7, noise(s + 11, 1.5, 9)) * .7
     return trowel + grit - pit * .0012 - chip * .003 - crack * .003 - craze * .0012, dict(crack=crack, craze=craze, chip=chip, pit=pit)
 def render_col(base, s, under, dirt=1.):
     if not _r: _r.append(render_h())
     H, k = _r[0]; under = np.float32(under)
-    col = base * (1 + .02 * noise(s, 2, 6) + .035 * noise(s + 1, 8, 90, .6) + .02 * noise(s + 2, 150, 900, 0))[..., None]
-    col = col * clip(lerp(1, flat(fitout('wall.plaster-white', 0, 2), 300), .55 * dirt), 0, 1.5)
-    col = mix3(col, under, step(-.2, 1.4, noise(s + 3, 6, 50, .8)) * .3)  # limewash worn through
-    col = col * (1 - np.float32([.07, .09, .12]) * dirt * step(.3, 2., noise(s + 4, 6, 90, .7, .8, 1.5))[..., None])
-    col = col * (1 - .1 * dirt * step(0, 1.6, noise(s + 5, 3, 60, .7)))[..., None]
+    col = base * (1 + .02 * noise(s, 2, 6) + .02 * noise(s + 1, 8, 90, .6) + .02 * noise(s + 2, 150, 900, 0))[..., None]
+    col = col * clip(lerp(1, flat(fitout('wall.plaster-white', 0, 2), 300), .3 * dirt), 0, 1.5)
+    col = mix3(col, under, step(-.2, 1.4, noise(s + 3, 6, 50, .8)) * .2)  # limewash worn through
+    col = col * (1 - np.float32([.035, .045, .06]) * dirt * step(.3, 2., noise(s + 4, 6, 90, .7, .8, 1.5))[..., None])
+    col = col * (1 - .05 * dirt * step(0, 1.6, noise(s + 5, 8, 60, .6)))[..., None]
     col = col * (1 - .5 * k['crack'] - .3 * k['craze'] - .22 * k['pit'])[..., None]
     return H, mix3(col, under * .92, k['chip'] * .8), clip(.9 + .03 * noise(s + 6, 4, 60) + .05 * k['chip'])
 def cream():
-    H, c, r = render_col(rgb(196, 185, 162), 540, rgb(176, 167, 149)); save('cream', render_m, H, c, r, size=2048, orm=1024, q=(80, 74, 66))
-def rose(): colour_only('rose', render_col(rgb(174, 146, 129), 560, rgb(181, 164, 147))[1])
-def plaster(): colour_only('plaster', render_col(rgb(196, 189, 174), 580, rgb(182, 174, 158), .6)[1])
+    H, c, r = render_col(rgb(206, 196, 174), 540, rgb(176, 167, 149)); save('cream', render_m, H, c, r, size=2048, orm=1024, q=(80, 74, 66))
+def rose(): colour_only('rose', render_col(rgb(186, 159, 142), 560, rgb(181, 164, 147))[1])
+def plaster(): colour_only('plaster', render_col(rgb(204, 199, 186), 580, rgb(182, 174, 158), .6)[1])
 def colour_only(key, c, size=1024, q=80):
     f = f'{OUT}/surf_{key}_c.webp'; Image.fromarray((clip(shrink(c, size)) * 255 + .5).astype(np.uint8)).save(f, quality=q, method=6)
     print(key, os.path.getsize(f) // 1024, 'KB', np.round(c.mean((0, 1)) * 255), flush=True)
@@ -193,9 +193,9 @@ def slate():
 # ---------------------------------------------------------------- wood (grain runs up the tile)
 def planks():
     m = 2.0; metres(m); s = 710; c = S('WoodFloor041', 'diff'); h = from_normal(S('WoodFloor041', 'nor'), m, True); h -= blur(h, 200)
-    c = c * lerp(1, .24 / np.maximum(blur(lum(c), 22), .05), .62)[..., None]  # even out the photo's pale boards
-    c = lerp(c, lum(c)[..., None] * rgb(268, 252, 232), .5) * 1.18
-    worn = step(-.2, 1.6, noise(s, 2, 30, .8, 1, 2.5)); c = mix3(c, (lum(c) * 1.1 + .055)[..., None] * rgb(255, 238, 212), worn * .5)
+    c = c * lerp(1, .24 / np.maximum(blur(lum(c), 22), .05), .7)[..., None]  # even out the photo's pale boards
+    c = lerp(c, lum(c)[..., None] * rgb(268, 252, 232), .4) * 1.62
+    worn = step(-.2, 1.6, noise(s, 2, 30, .8, 1, 2.5)); c = mix3(c, (lum(c) * 1.05 + .05)[..., None] * rgb(255, 238, 212), worn * .5)
     dirt = step(.4, 1.9, noise(s + 1, 3, 50, .8)); c = c * (1 - .22 * dirt)[..., None]
     save('planks', m, h * 5 + (lum(flat(c, 12)) - 1) * .0004, c, clip(.78 - .1 * worn + .12 * dirt))
 def barn():
@@ -345,12 +345,12 @@ def sandbag():
     m = 1.2; px = metres(m); s = 1340; w, th = weave(240, s + 1, 1.4); wx = noise(s + 2, 3, 12) * 9; wy = noise(s + 3, 3, 12) * 10
     ids, *_ = courses([1, 1.04, .96, 1.02, 1, .98], lambda k, r: [1, 1.05], s + 4, bond=lambda k: (k % 2) * .25 + rng(k + 3).uniform(-.05, .05), wx=wx, wy=wy, jitter=.06); L = Laid(ids); d = L.d * px
     crease = noise(s + 5, 7, 40, .8, .7, 1.5); H = np.sqrt(1 - (1 - clip(d / .075)) ** 2) * .055 + crease * .0024 * (1 + 1.4 * np.exp(-d / .03)) + w * .0008 + noise(s + 6, 3, 9) * .004
-    col = pick(L, [(150, 130, 97), (139, 121, 92), (160, 142, 110), (128, 114, 88)], [3, 3, 2, 2], s + 7, .06, .012) * (1 + .035 * th)[..., None] * lerp(.55, 1.06, w)[..., None]
+    col = pick(L, [(168, 150, 118), (156, 140, 112), (178, 162, 132), (146, 133, 107)], [3, 3, 2, 2], s + 7, .06, .012) * (1 + .035 * th)[..., None] * lerp(.62, 1.06, w)[..., None]
     # the sewn mouth: a line of stitches down one end of each bag
     end = nd.gaussian_filter1d(L.d, 2, axis=1, order=1, mode='wrap') > .6
     sx = np.exp(-((d - .024) / .0016) ** 2) * (np.cos(yy * px / .011 * 2 * np.pi) > -.2) * end; col = mix3(col, rgb(182, 168, 136), sx * .8); H = H + sx * .0016
     col = mix3(col, rgb(108, 94, 72) * lerp(.7, 1, w)[..., None], step(-.2, 1.7, noise(s + 9, 2, 40, .8)) * .55) * (1 - .22 * step(.5, 1.8, noise(s + 10, 1.5, 12)))[..., None]
-    save('sandbag', m, H, col * lerp(.45, 1, step(0, .02, d))[..., None], .95, nstr=.8, ao=.7, cavity=.5)
+    save('sandbag', m, H, col * lerp(.6, 1, step(0, .012, d))[..., None], .95, nstr=.7, ao=.35, cavity=.35)
 def canvas():
     m = 1.0; metres(m); s = 1370; h, t = weave(256, s, .5); c = rgb(122, 118, 92) * (1 + .025 * t + .03 * noise(s + 6, 4, 30, .8))[..., None] * lerp(.72, 1.04, h)[..., None]
     save('canvas', m, h * .0005 + noise(s + 5, 2, 9, 1.2) * .004, c * (1 - .2 * step(0, 2.6, noise(s + 7, 5, 300, .6)))[..., None], .92, q=(70, 64, 60))
@@ -361,9 +361,9 @@ def rope():
 
 # ---------------------------------------------------------------- metal, glass, cast and cut stone
 def iron():
-    m = 1.0; metres(m); s = 1410; ham = noise(s, 9, 40, .4); w = noise(s + 1, 2, 60, .8); ru = step(.7, 1.7, .75 * w + .75 * noise(s + 2, 40, 500, .4)); pits = noise(s + 3, 80, 600, .2)
+    m = 1.0; metres(m); s = 1410; ham = noise(s, 9, 40, .4); w = noise(s + 1, 2, 60, .8); ru = step(1.5, 2.6, .9 * w + .6 * noise(s + 2, 40, 500, .5)); pits = noise(s + 3, 80, 600, .2)
     rc = mix3(rgb(94, 62, 44) * (1 + .15 * pits)[..., None], rgb(126, 80, 50) * (1 + .12 * pits)[..., None], step(.2, 1.4, noise(s + 4, 12, 200, .5)))
-    save('iron', m, ham * .0005 + ru * (.0003 + pits * .00018), mix3(rgb(52, 52, 52) * (1 + .1 * ham)[..., None], rc, ru * .85), lerp(.55 + .06 * ham, .9, ru), .75 * (1 - ru), q=(74, 70, 66))
+    save('iron', m, ham * .0005 + ru * (.0003 + pits * .00018), mix3(rgb(52, 52, 52) * (1 + .1 * ham)[..., None], rc, ru * .6), lerp(.55 + .06 * ham, .9, ru), .75 * (1 - ru), q=(74, 70, 66))
 def metalDark():
     m = 1.0; metres(m); s = 1440; b = scan('Metal009', 'rough'); b = b / blur(b, 60); w = noise(s, 2, 60, .8); scr = step(2.2, 2.7, noise(s + 1, 60, 500, .1, 1, 40)) + step(2.4, 2.8, noise(s + 2, 60, 500, .1, 30, 1))
     ru = step(2.2, 3., w + .7 * noise(s + 3, 60, 500, .3)) * .6; c = mix3(rgb(74, 76, 80) * (1 + .06 * w + .35 * scr)[..., None], rgb(98, 68, 50), ru * .7)
@@ -390,8 +390,8 @@ def limestone():
 
 def macro():
     """Slow variation the shader reads in world space: R broad, G medium, B fine (for ragged edges)."""
-    a = [noise(1610, 1, 7, .9), noise(1611, 3, 24, .8), noise(1612, 5, 90, .55)]
-    Image.fromarray((np.dstack([clip(shrink(q, 256) * .2 + .5) for q in a]) * 255 + .5).astype(np.uint8)).save(f'{OUT}/surf_macro.webp', lossless=True)
+    a = [noise(1610, 1, 7, .9), noise(1611, 3, 24, .8), noise(1612, 5, 110, .8)]
+    Image.fromarray((np.dstack([clip(shrink(q, 512) * .2 + .5) for q in a]) * 255 + .5).astype(np.uint8)).save(f'{OUT}/surf_macro.webp', quality=92, method=6)
 
 
 ALL = dict(stone=stone, brick=brick, flag=flag, cobble=cobble, cream=cream, rose=rose, plaster=plaster, roof=roof_, slate=slate, planks=planks, barn=barn, timber=timber, trim=trim, cart=cart, crate=crate,
