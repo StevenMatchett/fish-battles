@@ -214,12 +214,12 @@ C.aomap_fragment += /* glsl */`
       sky *= clamp( 1.0 + 1.15 * dot( sn.xz, gd ), 0.3, 1.8 );
       // in a room light comes off every surface, so ceilings are not left with the dark underside of the sky
       float room = 1.0 - smoothstep( 0.12, 0.6, g.r );
-      reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, hlMean * RECIPROCAL_PI * material.diffuseColor, room * 0.8 ) * ( sky + 0.07 );
+      reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, hlMean * RECIPROCAL_PI * material.diffuseColor, room * 0.8 ) * ( sky + 0.12 );
       reflectedLight.indirectSpecular *= clamp( sky * 1.15, 0.015, 1.0 );
       reflectedLight.indirectDiffuse += ( hlBounce * g.g * g.g * clamp( 1.0 + 0.7 * dot( sn.xz, gd ), 0.4, 1.6 ) + hlLampAmb ) * RECIPROCAL_PI * material.diffuseColor;
     }
   #else
-    reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * hlViewer.x + hlLamp * hlViewer.z * 0.5 * RECIPROCAL_PI * material.diffuseColor;
+    reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * hlViewer.x + hlLamp * hlViewer.z * ( 0.13 + 0.11 * normal.y ) * RECIPROCAL_PI * material.diffuseColor; // lamps hang overhead
     reflectedLight.indirectSpecular *= mix( 0.08, 1.0, hlViewer.x );
     reflectedLight.directDiffuse *= hlViewer.y;
     #ifdef STANDARD
