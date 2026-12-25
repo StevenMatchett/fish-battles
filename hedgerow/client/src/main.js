@@ -1,0 +1,596 @@
+// The client: connection, first-person controller (stances, lean, sprint, aim), prediction of your own
+// body and shots, interpolation of everyone else, and the render loop.
+import * as THREE from 'three';
+import {
+  STAND, CROUCH, PRONE, STANCES, PLAYER, WEAPONS, WEAPON_KEYS, CLASSES, SWAP_TIME, INTERP_MS, NIGHT, SHOP, TEAMS, MODES, GRENADE, MELEE,
+  shotDirs, spreadOf, angDiff,
+} from '@shared/constants.js';
+import { STATIONS } from '@shared/map.js';
+import { makeBody, stepBody, setStance, eyeOf, rayWorld, rayHit, rayBody, canSee, inWater } from '@shared/physics.js';
+import { state, on, prefs, settings, nameOf, isMate, myInfo, canPause } from './state.js';
+import { createConnection, send } from './net.js';
+import { Menus } from './ui/menu.js';
+import { Hud } from './ui/hud.js';
+import { h } from './ui/dom.js';
+import { sfx, unlock, listen } from './audio.js';
+import { World } from './scene/world.js';
+import { People } from './scene/people.js';
+import { ViewModel } from './scene/viewmodel.js';
+import { Fx } from './scene/fx.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.92;
+renderer.autoClear = false;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.06, 220);
+camera.rotation.order = 'YXZ';
+const world = new World(scene, renderer);
+const people = new People(scene);
+const vm = new ViewModel();
+const fx = new Fx(scene);
+const hud = new Hud($('hud'));
+
+// ---------------------------------------------------------------- my own body and hands
+const me = {
+  body: makeBody(), corr: -1, alive: false, ads: 0, adsOn: false, lean: 0, sprint: false, camY: 0, roll: 0,
+  guns: [], cur: 0, fireAt: 0, swapT: 0, reloadT: 0, meleeT: 0, nadeT: 0, seq: Math.floor(Math.random() * 1e6), recoil: 0, sentAt: 0, step: 0, lastShot: -1e9, shake: 0, blockFire: false,
+};
+const keys = new Set();
+const mouse = { dx: 0, dy: 0, fire: false, aim: false };
+let clock = null; // server ms = performance.now() - clock
+let snaps = [];
+const locked = () => document.pointerLockElement === canvas;
+const playing = () => state.screen === 'game' && !state.paused && !menus.open;
+const serverNow = () => performance.now() - (clock ?? 0);
+
+function toast(message) {
+  const d = h('div', {}, message);
+  $('toasts').append(d);
+  setTimeout(() => d.remove(), 2600);
+}
+
+// ---------------------------------------------------------------- connection + rooms
+let pending = null; // what to do after joining: { solo?: mode }
+const net = {
+  send,
+  join(o) {
+    unlock();
+    pending = { solo: o.solo };
+    prefs.del('session');
+    connect({ t: 'join', name: o.name, cls: o.cls, room: o.room });
+  },
+  leave() {
+    send({ t: 'leave' });
+    prefs.del('session');
+    history.replaceState(null, '', import.meta.env.BASE_URL);
+    conn.wantOpen = false;
+    toJoin();
+  },
+  resume() { grab(); },
+};
+const menus = new Menus($('screens'), net);
+const conn = createConnection();
+function connect(msg) {
+  if (conn.isOpen()) send(msg); else { conn.send(msg); conn.connect(); }
+}
+function toJoin(error = '') {
+  state.screen = 'join';
+  state.gameover = null;
+  state.you = -1;
+  leaveMatch();
+  menus.join(error);
+}
+on('net:open', () => {
+  // a dropped connection picks its seat back up
+  const s = prefs.get('session', null);
+  if (state.you >= 0 && s) send({ t: 'join', name: prefs.get('name', ''), room: s.room, token: s.token });
+});
+on('net:close', () => { if (!conn.wantOpen && state.screen !== 'join') toJoin(); });
+
+on('net:msg', (m) => {
+  switch (m.t) {
+    case 'welcome':
+      state.you = m.you;
+      state.room = m.room;
+      prefs.set('session', { room: m.room, token: m.token });
+      history.replaceState(null, '', `${import.meta.env.BASE_URL}?room=${m.room}`);
+      if (pending?.solo) {
+        send({ t: 'set_options', mode: pending.solo });
+        send({ t: 'add_bots', count: pending.solo === 'night' ? 3 : 7 });
+        send({ t: 'start' });
+        grab();
+      }
+      pending = null;
+      break;
+    case 'error':
+      prefs.del('session');
+      conn.wantOpen = false;
+      conn.ws?.close();
+      toJoin(m.message);
+      break;
+    case 'toast': toast(m.message); break;
+    case 'lobby': onLobby(m); break;
+    case 's': onSnap(m); break;
+    case 'gameover':
+      state.gameover = m;
+      state.screen = 'over';
+      if (locked()) document.exitPointerLock();
+      $('hud').classList.add('hidden');
+      menus.over(m);
+      break;
+    default: break;
+  }
+});
+
+function onLobby(m) {
+  const was = state.phase;
+  Object.assign(state, { hostSlot: m.hostSlot, options: m.options, phase: m.phase, paused: m.paused });
+  state.players = new Map(m.players.map((p) => [p.slot, p]));
+  if (m.phase === 'lobby') {
+    state.gameover = null;
+    state.screen = 'lobby';
+    leaveMatch();
+    menus.lobby();
+  } else if (m.phase === 'playing' && (state.screen !== 'game' || was !== 'playing')) enterMatch();
+}
+
+function enterMatch() {
+  state.screen = 'game';
+  state.gameover = null;
+  snaps = [];
+  clock = null;
+  people.clear(); fx.clear(); hud.reset();
+  const night = state.options.mode === 'night';
+  world.setNight(night);
+  vm.setNight(night);
+  const t = myInfo()?.team ?? 0;
+  vm.setSleeve(state.options.mode === 'tdm' ? TEAMS[t].cloth : 0x5d6b52);
+  $('hud').classList.remove('hidden');
+  menus.hide();
+  hud.say(MODES[state.options.mode].name, night ? 'Stay together. Revive the fallen. Spend your scrap.' : state.options.mode === 'tdm' ? `You fight for the ${TEAMS[t].name}` : `First to ${state.options.score} kills`);
+  grab();
+}
+function leaveMatch() {
+  if (locked()) document.exitPointerLock();
+  $('hud').classList.add('hidden');
+  people.clear(); fx.clear();
+  snaps = [];
+  me.alive = false;
+  world.setNight(false);
+}
+
+// ---------------------------------------------------------------- snapshots
+const P = (a) => ({ slot: a[0], x: a[1], y: a[2], z: a[3], yaw: a[4], pitch: a[5], stance: a[6], lean: a[7], alive: !!(a[8] & 1), down: !!(a[8] & 2), ads: !!(a[8] & 4), sprint: !!(a[8] & 8), air: !!(a[8] & 16), reload: !!(a[8] & 32), shield: !!(a[8] & 64), gun: a[9], hp: a[14] });
+const Z = (a) => ({ id: a[0], kind: a[1], x: a[2], y: a[3], z: a[4], yaw: a[5], hp: a[6] });
+
+function onSnap(m) {
+  if (state.screen !== 'game') return;
+  const now = performance.now(), off = now - m.ts;
+  if (clock === null || Math.abs(off - clock) > 400) { clock = off; snaps = []; } else clock += (off - clock) * (off < clock ? 0.2 : 0.02); // follow the quickest packets
+  snaps.push({ ts: m.ts, p: new Map(m.p.map((a) => [a[0], P(a)])), z: new Map((m.z || []).map((a) => [a[0], Z(a)])) });
+  while (snaps.length > 30) snaps.shift();
+  state.snap = m;
+  state.me = m.me;
+  fx.setNades(m.g);
+  if (m.me) syncSelf(m.me);
+  for (const e of m.ev || []) onEvent(e);
+}
+
+function syncSelf(s) {
+  if (me.alive && !s.al) { me.ads = 0; me.adsOn = false; }
+  me.alive = s.al && !s.dn;
+  me.down = s.dn;
+  const quiet = performance.now() - me.lastShot > 350;
+  me.guns = s.gu.map(([key, ammo, reserve], i) => ({ key, reserve, ammo: quiet || me.guns[i]?.key !== key ? ammo : me.guns[i].ammo }));
+  if (me.swapT <= 0 || s.gu[me.cur] === undefined) me.cur = s.cur;
+  if (quiet) me.reloadT = s.rl;
+}
+
+function onEvent(e) {
+  const mine = e.s === state.you;
+  switch (e.k) {
+    case 'spawn':
+      me.body = makeBody(e.x, e.y, e.z, e.yaw);
+      Object.assign(me, { corr: e.corr, alive: true, down: false, ads: 0, adsOn: false, lean: 0, cur: 0, swapT: 0.2, reloadT: 0, camY: e.y, recoil: 0, fireAt: 0, lastShot: -1e9 });
+      hud.killedBy = '';
+      break;
+    case 'corr':
+      Object.assign(me.body, { x: e.x, y: e.y, z: e.z, vx: 0, vz: 0 });
+      me.corr = e.corr;
+      break;
+    case 'shot': {
+      if (mine) {
+        for (const p of e.e) if (p[3] === 2) fx.impact(p, 2, null, state.options.mode === 'night');
+        break;
+      }
+      const w = WEAPONS[WEAPON_KEYS[e.w]];
+      const from = new THREE.Vector3(...e.o);
+      if (!people.muzzle(e.s, from)) from.y -= 0.12;
+      fx.flash(from);
+      const r = people.soldiers.get(e.s);
+      if (r) r.kick = 1;
+      for (const p of e.e) {
+        fx.tracer(from, p);
+        let n = null;
+        if (p[3] === 1) { const dx = p[0] - e.o[0], dy = p[1] - e.o[1], dz = p[2] - e.o[2], d = Math.hypot(dx, dy, dz) || 1; rayWorld(e.o[0], e.o[1], e.o[2], dx / d, dy / d, dz / d, d + 0.3); n = { x: rayHit.nx, y: rayHit.ny, z: rayHit.nz }; }
+        fx.impact(p, p[3], n, state.options.mode === 'night');
+      }
+      sfx('shot', { x: e.o[0], z: e.o[2] }, w.sound, 95);
+      if (!isMate(e.s)) hud.pings.set(e.s, performance.now());
+      break;
+    }
+    case 'hit': hud.hit(e.head, e.kill); sfx(e.kill ? 'kill' : e.head ? 'head' : 'hit'); break;
+    case 'hurt': {
+      sfx('hurt');
+      me.shake = Math.min(1, me.shake + e.d / 60);
+      if (e.x || e.z) hud.damage(-angDiff(Math.atan2(-(e.x - me.body.x), -(e.z - me.body.z)), me.body.yaw));
+      break;
+    }
+    case 'kill':
+      hud.kill(e);
+      if (mine && e.v !== state.you) hud.say('', `You got ${nameOf(e.v)}${e.head ? ' with a headshot' : ''}`);
+      break;
+    case 'boom': {
+      fx.boom(e.x, e.y, e.z);
+      sfx('boom', { x: e.x, z: e.z }, undefined, 110);
+      me.shake = Math.min(1.5, me.shake + Math.max(0, 1.2 - Math.hypot(e.x - me.body.x, e.z - me.body.z) / 16));
+      break;
+    }
+    case 'melee': case 'throw': case 'reload': {
+      if (mine) break;
+      const r = people.soldiers.get(e.s);
+      if (!r) break;
+      if (e.k !== 'reload') r.swing = 1;
+      sfx(e.k, r.root.position, undefined, e.k === 'reload' ? 14 : 20);
+      break;
+    }
+    case 'swipe': { const r = people.drowned.get(e.id); if (r) { r.swing = 1; sfx('groan', r.root.position, undefined, 26); } break; }
+    case 'zdie': fx.puff(e.x, e.y + 1, e.z, 16, 0x5f8f6c, 3, 0.08, 0.7); sfx('splat', { x: e.x, z: e.z }, undefined, 40); break;
+    case 'wave': hud.say(`Night ${e.n}`, `${e.count} Drowned are climbing out of the canal`); sfx('wave'); break;
+    case 'clear': hud.say('The tide goes out', `Night ${e.n} survived. +${NIGHT.wavePay} scrap`); sfx('clear'); break;
+    case 'bell': { const b = STATIONS.find((s) => s.key === 'bell'); fx.ring(b.x, 0.6, b.z); fx.ring(b.x, 1.6, b.z); sfx('bell'); hud.note(h('div', {}, `${nameOf(e.s)} rang the bell`)); break; }
+    case 'down': hud.note(h('div', {}, h('b', {}, nameOf(e.s)), ' is down')); if (mine) sfx('hurt'); break;
+    case 'up': hud.note(h('div', {}, h('b', {}, nameOf(e.s)), ' is back up')); if (mine) { sfx('clear'); setStance(me.body, CROUCH); } break;
+    case 'bought': sfx('buy'); toast(SHOP[e.key].name); break;
+    default: break;
+  }
+}
+
+/** Everyone else, INTERP_MS in the past. */
+function interpolate(t) {
+  if (!snaps.length) return { p: [], z: [] };
+  let i = snaps.length - 1;
+  while (i > 0 && snaps[i].ts > t) i--;
+  const a = snaps[i], b = snaps[Math.min(i + 1, snaps.length - 1)];
+  const k = b.ts > a.ts ? Math.max(0, Math.min(1, (t - a.ts) / (b.ts - a.ts))) : 1;
+  const mix = (u, v) => {
+    if (!u || (v.alive !== undefined && u.alive !== v.alive) || Math.hypot(u.x - v.x, u.z - v.z) > 4) return v; // respawned: no gliding across town
+    return { ...v, x: u.x + (v.x - u.x) * k, y: u.y + (v.y - u.y) * k, z: u.z + (v.z - u.z) * k, yaw: u.yaw + angDiff(v.yaw, u.yaw) * k, pitch: u.pitch === undefined ? 0 : u.pitch + (v.pitch - u.pitch) * k, lean: u.lean === undefined ? 0 : u.lean + (v.lean - u.lean) * k };
+  };
+  return { p: [...b.p.values()].map((v) => mix(a.p.get(v.slot), v)), z: [...b.z.values()].map((v) => mix(a.z.get(v.id), v)) };
+}
+
+// ---------------------------------------------------------------- input
+function grab() {
+  if (state.screen !== 'game') return;
+  menus.hide();
+  if (state.paused) send({ t: 'pause', on: false });
+  // refused (no click yet, or too soon after Esc): the next click on the game grabs the mouse
+  try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* same */ }
+}
+canvas.addEventListener('mousedown', (e) => {
+  unlock();
+  if (!locked()) { grab(); return; }
+  if (e.button === 0) { mouse.fire = true; me.trigger = true; }
+  if (e.button === 2) { if (settings.toggleAds) me.adsOn = !me.adsOn; else mouse.aim = true; }
+});
+window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
+window.addEventListener('contextmenu', (e) => { if (state.screen === 'game') e.preventDefault(); });
+window.addEventListener('mousemove', (e) => { if (locked() && Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) { mouse.dx += e.movementX; mouse.dy += e.movementY; } });
+window.addEventListener('wheel', (e) => { if (playing() && locked() && e.deltaY) select(1 - me.cur); }, { passive: true });
+document.addEventListener('pointerlockchange', () => {
+  if (locked()) return;
+  releaseAll();
+  if (state.screen === 'game' && !menus.open) { menus.pause(); if (canPause()) send({ t: 'pause', on: true }); }
+});
+window.addEventListener('blur', releaseAll);
+function releaseAll() { keys.clear(); mouse.fire = mouse.aim = false; if (me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); } }
+
+window.addEventListener('keydown', (e) => {
+  if (state.screen !== 'game' || e.target instanceof HTMLInputElement) return;
+  if (menus.open === 'pause') { if (e.code === 'Escape' && !e.repeat) grab(); return; }
+  if (['Tab', 'Space', 'KeyF', 'Quote', 'Slash', 'AltLeft'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Escape' && !locked()) { menus.pause(); if (canPause()) send({ t: 'pause', on: true }); return; }
+  if (e.repeat || e.ctrlKey || e.metaKey) return;
+  keys.add(e.code);
+  if (e.code === 'Tab') hud.scoreboard(true);
+  const n = Number(e.code.replace('Digit', ''));
+  if (!me.alive) { if (n >= 1 && n <= CLASSES.length && !me.down) { sfx('click'); menus.pickClass(n - 1); } return; }
+  const b = me.body;
+  switch (e.code) {
+    case 'KeyC': setStance(b, b.stance === CROUCH ? STAND : CROUCH); break;
+    case 'KeyZ': case 'KeyX': setStance(b, b.stance === PRONE ? STAND : PRONE) || setStance(b, CROUCH); break;
+    case 'Space': if (b.stance !== STAND) { setStance(b, STAND) || setStance(b, CROUCH); keys.delete('Space'); } break;
+    case 'KeyQ': if (settings.toggleLean) me.lean = me.lean < 0 ? 0 : -1; break;
+    case 'KeyE': if (settings.toggleLean) me.lean = me.lean > 0 ? 0 : 1; break;
+    case 'KeyR': reload(); break;
+    case 'KeyV': if (me.meleeT <= 0) { me.meleeT = MELEE.cooldown; me.reloadT = 0; vm.melee = 1; sfx('melee'); send({ t: 'melee' }); } break;
+    case 'KeyG': if (me.nadeT <= 0 && state.me?.nd > 0) { me.nadeT = GRENADE.cooldown; vm.toss = 1; sfx('throw'); sendMove(); send({ t: 'nade', yaw: b.yaw, pitch: b.pitch }); } break;
+    case 'KeyF': use(); break;
+    case 'Digit1': select(0); break;
+    case 'Digit2': select(1); break;
+    default: break;
+  }
+});
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'Tab') hud.scoreboard(false);
+  if (e.code === 'KeyF' && me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); }
+});
+
+const gun = () => me.guns[me.cur];
+function select(i) {
+  if (!me.alive || i === me.cur || !me.guns[i]) return;
+  me.cur = i; me.swapT = SWAP_TIME; me.reloadT = 0; me.adsOn = false;
+  send({ t: 'gun', i });
+}
+function reload() {
+  const g = gun(), w = g && WEAPONS[g.key];
+  if (!me.alive || !g || me.reloadT > 0 || g.ammo >= w.mag || g.reserve <= 0) return;
+  me.reloadT = w.reload;
+  me.lastShot = -1e9;
+  sfx('reload');
+  send({ t: 'reload' });
+}
+
+/** What F would do right now: a fallen teammate first, then a shop stall. */
+let near = null;
+function findUse(players) {
+  near = null;
+  if (state.options.mode !== 'night' || !me.alive) return;
+  const b = me.body;
+  for (const p of players) if (p.down && p.slot !== state.you && Math.hypot(p.x - b.x, p.z - b.z) < NIGHT.reviveRange && Math.abs(p.y - b.y) < 1.5) { near = { revive: p.slot }; return; }
+  let bd = NIGHT.useRange;
+  STATIONS.forEach((s, i) => { const d = Math.hypot(s.x - b.x, s.z - b.z); if (d < bd && Math.abs(s.y - b.y) < 1.5) { bd = d; near = { buy: i }; } });
+}
+function use() {
+  if (near?.revive !== undefined) { me.reviving = true; send({ t: 'revive', on: true }); } else if (near) send({ t: 'buy', i: near.buy });
+}
+
+// ---------------------------------------------------------------- simulation of my own body
+function control(dt) {
+  const b = me.body;
+  const w = WEAPONS[gun()?.key || 'pip'];
+  // look
+  const zoom = 1 + (w.zoom - 1) * me.ads;
+  const k = 0.0021 * settings.sens * (1 + (settings.adsSens - 1) * me.ads) / (w.scope ? zoom : 1 + (zoom - 1) * 0.5);
+  b.yaw = (b.yaw - mouse.dx * k) % (Math.PI * 2);
+  b.pitch = Math.max(-1.5, Math.min(1.5, b.pitch - mouse.dy * k * (settings.invert ? -1 : 1)));
+
+  const held = (...c) => c.some((q) => keys.has(q));
+  let f = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0), s = (held('KeyD', 'ArrowRight') ? 1 : 0) - (held('KeyA', 'ArrowLeft') ? 1 : 0);
+  if (me.reviving) f = s = 0;
+  const shift = held('ShiftLeft', 'ShiftRight');
+  const firing = mouse.fire && performance.now() - me.lastShot < 250;
+  if (shift && f > 0 && b.stance !== STAND) setStance(b, STAND);
+  me.sprint = shift && f > 0 && b.stance === STAND && !firing;
+  const aim = (settings.toggleAds ? me.adsOn : mouse.aim) && !me.sprint && me.reloadT <= 0 && me.swapT <= 0;
+  me.ads = Math.max(0, Math.min(1, me.ads + (aim ? dt : -dt * 1.3) / w.adsTime));
+  if (!settings.toggleLean) me.lean = (held('KeyE') ? 1 : 0) - (held('KeyQ') ? 1 : 0);
+  const lean = me.sprint ? 0 : me.lean;
+  if (me.sprint) me.lean = 0;
+
+  const l = Math.hypot(f, s) || 1;
+  const wish = { x: (-Math.sin(b.yaw) * f + Math.cos(b.yaw) * s) / l, z: (-Math.cos(b.yaw) * f - Math.sin(b.yaw) * s) / l };
+  const c = CLASSES[myInfo()?.cls ?? 0];
+  const speed = (me.sprint ? PLAYER.sprint : STANCES[b.stance].speed) * (c.speed || 1) * w.move * (1 - 0.35 * me.ads);
+  const jump = keys.has('Space') && b.stance === STAND;
+  const y0 = b.y, air = b.air;
+  for (let left = dt; left > 1e-5; left -= 1 / 60) stepBody(b, wish, speed, jump, lean, Math.min(left, 1 / 60));
+  me.camY += (b.y - me.camY) * Math.min(1, dt * (Math.abs(b.y - y0) > 0.6 ? 60 : 18)); // glide up stairs
+  if (air && b.ground) { sfx('step', null, inWater(b)); vm.low = Math.max(vm.low, 0.12); }
+
+  if (b.moving && b.ground) {
+    me.step += Math.hypot(b.vx, b.vz) * dt;
+    if (me.step > (me.sprint ? 2.5 : 1.8)) { me.step = 0; if (b.stance !== PRONE) sfx('step', null, inWater(b)); }
+  }
+
+  // hands
+  me.swapT = Math.max(0, me.swapT - dt);
+  me.meleeT = Math.max(0, me.meleeT - dt);
+  me.nadeT = Math.max(0, me.nadeT - dt);
+  if (me.reloadT > 0 && (me.reloadT -= dt) <= 0) {
+    const g = gun(), n = Math.min(w.mag - g.ammo, g.reserve);
+    g.ammo += n; g.reserve -= n;
+    me.reloadT = 0;
+  }
+  // recoil settles back most of the way
+  const back = me.recoil * Math.min(1, dt * 7);
+  me.recoil -= back;
+  b.pitch -= back * 0.75;
+
+  if (mouse.fire || me.trigger) shoot(w);
+  me.trigger = false;
+  if (performance.now() - me.sentAt > 32) sendMove();
+}
+
+function sendMove() {
+  const b = me.body, r = (v) => Math.round(v * 1000) / 1000;
+  me.sentAt = performance.now();
+  send({ t: 'mv', corr: me.corr, x: r(b.x), y: r(b.y), z: r(b.z), yaw: r(b.yaw), pitch: r(b.pitch), st: b.stance, lean: r(me.sprint ? 0 : me.lean), sp: me.sprint, ads: me.ads > 0.6, air: b.air });
+}
+
+const muzzle = new THREE.Vector3();
+function shoot(w) {
+  const now = performance.now(), g = gun();
+  if (!g || me.swapT > 0 || me.reloadT > 0 || me.reviving || now < me.fireAt) return;
+  if (!w.auto && !me.trigger) return;
+  if (g.ammo <= 0) { if (me.trigger) { sfx('empty'); reload(); } return; }
+  if (me.sprint) return;
+  me.fireAt = Math.max(me.fireAt + 1000 / w.rate, now + 1000 / w.rate - 20);
+  me.lastShot = now;
+  g.ammo--;
+  const b = me.body, e = eyeOf(b), seq = me.seq++;
+  const spread = spreadOf(w, b, me.ads);
+  sendMove();
+  send({ t: 'fire', seq, yaw: b.yaw, pitch: b.pitch, sp: spread, rt: Math.round(serverNow() - INTERP_MS), o: [e.x, e.y, e.z] });
+  // show it at once; the server decides what it hit
+  muzzle.set(0.12 * (1 - me.ads), -0.1 * (1 - me.ads) - 0.03, -0.7).applyQuaternion(camera.quaternion).add(camera.position);
+  for (const d of shotDirs(w, b.yaw, b.pitch, spread, state.you, seq)) {
+    const t = rayWorld(e.x, e.y, e.z, d.x, d.y, d.z, 90);
+    const n = { x: rayHit.nx, y: rayHit.ny, z: rayHit.nz }, wall = t < 90;
+    let bt = t;
+    for (const p of drawn.p) if (p.slot !== state.you && p.alive && !isMate(p.slot)) { const q = rayBody(e, d, { ...p, eyeH: STANCES[p.stance].eye }, t); if (q) bt = Math.min(bt, q.t); }
+    const at = [e.x + d.x * bt, e.y + d.y * bt, e.z + d.z * bt];
+    fx.tracer(muzzle, at);
+    if (wall && bt === t) fx.impact(at, 1, n);
+  }
+  vm.fire(w.kick * 42);
+  fx.glow(muzzle, 9);
+  sfx('shot', null, w.sound);
+  const kick = w.kick * (1 - 0.3 * me.ads) * STANCES[b.stance].spread;
+  b.pitch = Math.min(1.5, b.pitch + kick);
+  me.recoil += kick;
+  b.yaw += (Math.random() - 0.5) * kick * 0.7;
+  if (g.ammo === 0) setTimeout(() => { if (gun() === g || gun()?.ammo === 0) reload(); }, 250);
+}
+
+// ---------------------------------------------------------------- frame
+let drawn = { p: [], z: [] };
+let last = performance.now();
+const eye = {}, proj = new THREE.Vector3();
+let groanT = 3;
+
+function placeCamera(dt, t) {
+  if (state.screen !== 'game' || !state.me) {
+    // menus: drift round the market square
+    camera.position.set(Math.sin(t * 0.05) * 5 - 13.5, 5.4, 24 + Math.cos(t * 0.05) * 3);
+    camera.rotation.set(-0.1, -0.35 + Math.sin(t * 0.07) * 0.25, 0);
+    return 62;
+  }
+  const b = me.body;
+  if (!me.alive && !me.down) {
+    // dead: watch a teammate at night, or the spot where you fell
+    const mate = state.options.mode === 'night' && drawn.p.find((p) => p.alive && p.slot !== state.you);
+    const at = mate || b, yaw = mate ? mate.yaw : b.yaw, back = 3.4;
+    const y = at.y + 2.1, d = Math.max(0.4, rayWorld(at.x, y, at.z, Math.sin(yaw), 0, Math.cos(yaw), back) - 0.25);
+    camera.position.set(at.x + Math.sin(yaw) * d, y, at.z + Math.cos(yaw) * d);
+    camera.rotation.set(-0.28, yaw, 0);
+    return settings.fov;
+  }
+  if (me.down) {
+    const s = drawn.p.find((p) => p.slot === state.you);
+    if (s) { b.y = s.y; me.camY = s.y; }
+    b.eyeH += (STANCES[PRONE].eye - b.eyeH) * Math.min(1, dt * 6);
+    b.lean = 0;
+  }
+  eyeOf(b, eye);
+  me.shake *= Math.exp(-dt * 6);
+  const j = me.shake * 0.02;
+  camera.position.set(eye.x, eye.y + (me.camY - b.y), eye.z);
+  me.roll += (-(eye.side / PLAYER.lean) * PLAYER.leanRoll + (me.down ? 0.5 : 0) - me.roll) * Math.min(1, dt * 14);
+  camera.rotation.set(b.pitch + (Math.random() - 0.5) * j, b.yaw + (Math.random() - 0.5) * j, me.roll);
+  const w = WEAPONS[gun()?.key || 'pip'], e = me.ads * me.ads * (3 - 2 * me.ads);
+  const zoom = w.scope ? (me.ads > 0.85 ? w.zoom : 1 + 0.3 * e) : 1 + (w.zoom - 1) * e;
+  return (2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) / zoom) * 180) / Math.PI + (me.sprint ? 4 : 0);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), t = now / 1000;
+  last = now;
+  resize();
+  const inGame = state.screen === 'game' && !!state.me;
+  const live = inGame && !state.paused;
+  const { dx, dy } = mouse;
+  if (inGame) {
+    if (live) drawn = interpolate(serverNow() - INTERP_MS);
+    if (me.alive && live && !menus.open) control(dt);
+    else if (me.alive && live) { stepBody(me.body, { x: 0, z: 0 }, 0, false, 0, dt); me.camY = me.body.y; if (now - me.sentAt > 100) sendMove(); }
+  } else drawn = { p: [], z: [] };
+  mouse.dx = mouse.dy = 0;
+
+  const fov = placeCamera(dt, t);
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 22); camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+  listen(camera.position.x, camera.position.z, camera.rotation.y);
+
+  if (live || !inGame) {
+    people.update(dt, drawn.p, drawn.z, me.alive || me.down ? state.you : -1, (s) => (state.options.mode === 'tdm' ? state.players.get(s)?.team ?? 0 : state.options.mode === 'night' ? 0 : -1));
+    fx.update(dt);
+  }
+  if (live) footsteps(dt);
+  world.update(dt, t, camera.position);
+  if (world.sun.castShadow !== settings.shadows) world.sun.castShadow = settings.shadows;
+
+  renderer.clear();
+  renderer.render(scene, camera);
+  const g = gun();
+  if (inGame && me.alive && g) {
+    const w = WEAPONS[g.key];
+    vm.select(g.key);
+    vm.update(dt, { ads: me.ads, sprint: me.sprint && me.body.moving, moving: me.body.moving && me.body.ground, dx, dy, reload: me.reloadT > 0 ? me.reloadT / w.reload : 0, lean: me.body.lean, hidden: !!me.reviving });
+    vm.render(renderer, camera.aspect);
+  }
+  if (inGame) overlay(g);
+}
+
+function overlay(g) {
+  const H = canvas.clientHeight, W = canvas.clientWidth, w = g && WEAPONS[g.key];
+  const spread = w ? spreadOf(w, me.body, me.ads) : 0.03;
+  hud.frame({ alive: me.alive, ads: me.ads, sprint: me.sprint, stance: me.body.stance, key: g?.key, ammo: g?.ammo ?? 0, reserve: g?.reserve ?? 0, reloading: me.reloadT > 0, spreadPx: (Math.tan(spread) / Math.tan((camera.fov * Math.PI) / 360)) * (H / 2) });
+  hud.minimap({ x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y }, drawn.p, drawn.z);
+  findUse(drawn.p);
+  if (near?.revive !== undefined) hud.prompts(`Hold F to revive ${nameOf(near.revive)}`, state.me.rv);
+  else if (near) {
+    const s = STATIONS[near.buy].key, cost = s === 'forge' ? SHOP.forge.cost * (state.me.fg + 1) : SHOP[s].cost, bell = state.snap.n[4];
+    hud.prompts(s === 'forge' && state.me.fg >= NIGHT.forgeMax ? 'Your weapons are as good as they get' : s === 'bell' && bell > 0 ? `The bell is still swinging (${bell}s)` : `F  ${SHOP[s].icon} ${SHOP[s].name}  ·  ⚙ ${cost}`);
+  } else hud.prompts(!locked() && !menus.open ? 'Click to take control' : '');
+
+  const tags = [];
+  for (const p of drawn.p) {
+    if (p.slot === state.you || !p.alive) continue;
+    const head = { x: p.x, y: p.y + (p.down ? 0.8 : STANCES[p.stance].h + 0.25), z: p.z };
+    proj.set(head.x, head.y, head.z).project(camera);
+    if (proj.z > 1 || Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1) continue;
+    const mate = isMate(p.slot);
+    if (!mate && (Math.hypot(proj.x, proj.y) > 0.06 || !canSee(camera.position, { x: p.x, y: p.y + STANCES[p.stance].eye, z: p.z }))) continue;
+    tags.push({ slot: p.slot, text: p.down ? `✚ ${nameOf(p.slot)}` : nameOf(p.slot), color: p.down ? '#ff8a6b' : null, x: (proj.x * 0.5 + 0.5) * W, y: (-proj.y * 0.5 + 0.5) * H });
+  }
+  hud.labels(tags);
+}
+
+const gait = new Map();
+function footsteps(dt) {
+  for (const p of drawn.p) {
+    if (p.slot === state.you || !p.alive || p.stance !== STAND || p.down) continue;
+    const g = gait.get(p.slot) || { x: p.x, z: p.z, d: 0 };
+    g.d += Math.min(1, Math.hypot(p.x - g.x, p.z - g.z)); g.x = p.x; g.z = p.z;
+    if (g.d > 2) { g.d = 0; sfx('step', p, p.y < -1, p.sprint ? 24 : 14); }
+    gait.set(p.slot, g);
+  }
+  if (drawn.z.length && (groanT -= dt) <= 0) { groanT = 0.7 + Math.random() * 2; sfx('groan', drawn.z[Math.floor(Math.random() * drawn.z.length)], undefined, 34); }
+}
+
+let size = '';
+function resize() {
+  const w = canvas.clientWidth, hh = canvas.clientHeight, k = `${w}x${hh}`;
+  if (k === size || !w || !hh) return;
+  size = k;
+  renderer.setSize(w, hh, false);
+  camera.aspect = w / hh;
+  camera.updateProjectionMatrix();
+}
+
+// a reload mid-match goes straight back to its seat
+const session = prefs.get('session', null), wanted = new URLSearchParams(location.search).get('room');
+menus.join();
+if (session && wanted && session.room === wanted.toUpperCase()) connect({ t: 'join', name: prefs.get('name', ''), room: session.room, token: session.token });
+requestAnimationFrame(frame);
+if (new URLSearchParams(location.search).has('debug')) window.__game = { renderer, settings, me, state, keys, mouse, camera, world, people, vm, fx, net, send, get drawn() { return drawn; }, setStance };
