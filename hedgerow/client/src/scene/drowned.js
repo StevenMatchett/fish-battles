@@ -74,7 +74,7 @@ function makeMaterial(k, name) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (uv.x > 0.8955) { float hang = uv.y * uv.y; transformed += sway * hang * (0.75 + 0.5 * fract(uv.x * 311.0 + position.x * 7.0)); }');
     // a film of water catches the sky at grazing angles, so the outline holds against the dark
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float rim = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += vec3(0.42, 0.58, 0.68) * rim * rim * rim * RIM; }')
-      .replace('#include <common>', '#include <common>\n#define RIM 0.022');
+      .replace('#include <common>', '#include <common>\n#define RIM 0.006');
   };
   m.customProgramCacheKey = () => 'drowned';
   return m;
@@ -102,7 +102,7 @@ function makeHalo(eyes, head) {
         p.xyz += normalize(-p.xyz) * min(0.07, d * 0.3); p.xy += corner * max(0.034, d * 0.0052); q = corner; gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: `varying vec2 q; varying float k;
-      void main() { float r = length(q); float g = exp(-r * r * 26.0) * 1.1 + exp(-r * 4.2) * 0.3 * (1.0 - smoothstep(0.7, 1.0, r)); gl_FragColor = vec4(vec3(0.5, 1.0, 0.52) * g * k * 5.0, 1.0);
+      void main() { float r = length(q); float g = exp(-r * r * 26.0) * 1.1 + exp(-r * 4.2) * 0.14 * (1.0 - smoothstep(0.7, 1.0, r)); gl_FragColor = vec4(vec3(0.5, 1.0, 0.52) * g * k * 5.0, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,

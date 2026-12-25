@@ -1,14 +1,19 @@
 # The Drowned: status
-Original designs for Night Tide: villagers the canal kept. **wader** (shirt, one brace slipped, one boot, limp), **eel** (bare, long arms, needle teeth, lope), **barge** (stove-in barrel, hoops, mooring chain, sacking, rolling walk).
+Original designs for Night Tide: villagers the canal kept. **wader** (work shirt, slipped brace, one boot, limp), **eel** (bare, long arms, needle teeth, lope), **barge** (stove-in barrel, hoops, mooring chain, sacking, rolling walk).
 
 ## Done
-- `mh.py` base mesh/skeleton, `build.py` geometry + cloth sim, `bake.py` normal/AO, `tex.py` paint, `pack.py` GLB (LOD0 12-13.5k tris, LOD1 3k, one material), `run.sh <kind> <workdir> [tex]` runs it all (`tex` = repaint and repack only), `view.py` previews.
-- `client/src/scene/drowned.js`: `makeDrownedRig(kind)`; planted-foot gaits, IK, swipe, flinch, wading, collapse, weed sway, eye halos, LOD, `drips`, `wet`. Works in game.
+- Pipeline: `mh.py` base mesh/skeleton, `build.py` geometry + cloth sim, `bake.py` normal/AO, `tex.py` paint, `pack.py` GLB, `run.sh <kind> <workdir> [tex]` (`tex` = repaint and repack only; needs a full run in that workdir first). `view.py` previews a GLB.
+- LOD0 12-14k tris, LOD1 3k beyond 12 m, one material. Maps: albedo 2048x1024, normal and ORM 1024, emissive 512 = about 24 MB decoded per kind.
+- `client/src/scene/drowned.js`: gaits, IK, swipe, flinch, wading, collapse, weed sway, eye halos, `drips`, `wet`. people.js already uses it.
+- `look.cjs` photographs any kind/pose in the running game; `measure.cjs` reports head offset from the hit capsule and foot slip. Both need the dev server and playwright.
 
-## To wire up (people.js, agent 4)
-`import { makeDrownedRig } from './drowned.js'`, then in `update()` build tide rigs with `r = makeDrownedRig(z.kind)` and keep the existing `scale.setScalar` line.
+## Known problems, weakest first
+1. Collapse and swipe have not been re-judged in the final lighting; the barge's raised arms hide its head in the wind-up.
+2. The wader's dragging foot slips about 11% of distance while planted; the barge 23% while wading.
+3. Hips trail 25-40 cm behind the head, outside the body capsule: shots at the pelvis from the side can miss.
+4. Head height drifts up to 16 cm from the capsule for moments when the wader wades.
+5. All waders share one face and outfit (tint, gait and size vary). A second wader body would help most.
+6. Weed and hair cards have hard cut-out edges at 1-2 m.
 
-## Next
-1. Judge the lifted albedo in game (first look read as oily metal); check at 3, 10, 30 m by lamp and by moon.
-2. Check swipe, wade, death poses and the head offset from the hit capsule.
-3. Trousers are plain; boot/cuff overlap on the wader; faces want a second pass.
+## Watch for
+`build.py` asserts that the head has enough texels: the UV solver sometimes crushes the head island.
