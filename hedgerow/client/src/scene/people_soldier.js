@@ -122,6 +122,13 @@ export class Soldier extends Rig {
     this.reloadT = 0;
   }
 
+  /** Cheek down to the stock: the head rolls about the eyes, which stay where the server has them. */
+  trunk(s) {
+    const e = this.gun && this.gunKey !== 'pip' ? (0.35 + 0.65 * this.hold.ads) * (1 - this.hold.run) * (1 - this.hold.reload) : 0;
+    this.b.head.d.multiply(turn(0.05 * e, 0.06 * e, 0.16 * e, q));
+    this.b.neck.d.multiply(turn(0.08 * e, 0, 0.1 * e, q));
+  }
+
   /** Turn a hand so its fingers, thumb side and palm face the given ways, then bring what it holds to `at`. */
   grab(n, at, fingers, thumb, elbow) {
     const h = HOLD[n];
@@ -143,7 +150,7 @@ export class Soldier extends Rig {
     turn(-pitch, 0, roll, qa);
     const sight = u.sight ?? 0.1;
     // sights on the eye when aiming; a hand lower and out over the pocket of the shoulder when not
-    const x = pistol ? mix(0.06, 0.02, h.ads) : mix(0.105, 0.045, h.ads), y = -sight - mix(pistol ? 0.13 : 0.115, 0.012, h.ads), z = pistol ? -0.4 : mix(-0.28, -0.25, lie);
+    const x = pistol ? mix(0.06, 0.02, h.ads) : mix(0.105, 0.045, h.ads), y = -sight - mix(pistol ? 0.13 : 0.115, 0.012, h.ads), z = pistol ? -0.4 : mix(-0.25, -0.24, lie);
     const bob = g.amp * (1 - h.ads * 0.6);
     p.set(x + Math.sin(g.ph) * 0.008 * bob, y + Math.sin(g.ph * 2) * 0.008 * bob - lie * 0.0, z + this.kick * 0.045 - thrust * 0.24).applyQuaternion(qa).add(eye);
     qg.copy(qa).multiply(turn(thrust * 0.12 - this.kick * 0.055, 0, mix(0.06, 0, h.ads), q));
@@ -162,11 +169,16 @@ export class Soldier extends Rig {
     // ---- right hand round the grip, finger along the trigger
     const G = this.g, dir = (o, a, b, d) => o.set(a, b, d).applyQuaternion(G.q);
     const at = (o, v) => o.copy(v).applyQuaternion(G.q).add(G.p);
-    pole.set(0.75, -1, 0.35 - lie * 0.3).lerp(c.set(0.9, -0.5, 0.6), h.run);
+    pole.set(0.95, -1, 0.3 - lie * 0.25).lerp(c.set(0.9, -0.5, 0.6), h.run);
     this.grab('R', at(this.r0 ||= V(), RG), dir(this.r1 ||= V(), -0.12, -0.34, -1), dir(this.r2 ||= V(), 0.0, 1, -0.3), this.r3 = (this.r3 || V()).copy(pole));
     // ---- left hand under the fore-end; off to the pouch and back for a reload
     const f = u.fore || [0, 0, -0.35], cyc = this.reloadT > 0 ? (this.reloadT % 1.25) / 1.25 : 0, away = h.reload * (cyc < 0.5 ? ease(0.05, 0.3, cyc) : 1 - ease(0.62, 0.92, cyc));
     at(this.l0 ||= V(), this.lv = (this.lv || V()).set(f[0], f[1] - (pistol ? 0.03 : 0.022), f[2]));
+    // slide the hand back along the fore-end until the elbow can bend
+    if (!pistol) {
+      const sh = this.follow('clavicle.L') && this.follow('upperarm.L').p, room = (this.len.upper + this.len.fore) * 0.84;
+      for (let i = 0; i < 9 && this.l0.distanceTo(sh) > room; i++) at(this.l0, this.lv.multiplyScalar(0.95));
+    }
     if (h.reload > 0.01) { at(c, K.set(0, -0.09, -0.11)); this.l0.lerp(c, h.reload); } // to the magazine
     if (away > 0) { c.set(-0.15, 0.10, -0.17).applyQuaternion(this.b.hips.d).add(this.b.hips.p); this.l0.lerp(c, away); }
     if (pistol) { dir(this.l1 ||= V(), 0.55, -0.25, -0.75); dir(this.l2 ||= V(), -0.1, 1, -0.2); } else { dir(this.l1 ||= V(), 0.82, 0.12, -0.55); dir(this.l2 ||= V(), -0.5, 0.25, -0.82); }
@@ -183,4 +195,4 @@ export class Soldier extends Rig {
     }
   }
 }
-const RG = V(0, -0.012, 0.012);
+const RG = V(0, -0.028, 0.02);

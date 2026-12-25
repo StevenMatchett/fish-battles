@@ -54,8 +54,9 @@ export class People {
       let r = this.drowned.get(z.id);
       if (!r) {
         r = makeDrownedRig(z.kind);
-        r.root.scale.setScalar(DROWNED[DROWNED_KEYS[z.kind]].scale);
-        r.opts.scale = DROWNED[DROWNED_KEYS[z.kind]].scale;
+        const size = DROWNED[DROWNED_KEYS[z.kind]].scale;
+        r.root.scale.setScalar(size);
+        if (r.opts) r.opts.scale = size;
         this.drowned.set(z.id, r);
         this.scene.add(r.root);
       }

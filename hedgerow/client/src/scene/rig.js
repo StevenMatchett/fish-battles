@@ -110,10 +110,10 @@ export class Rig {
     if (s.stance === PRONE) return { hips: 1.47, spine: 1.32, chest: 1.1, yaw: 0, eye: STANCES[2].eye, ez: -0.05, w: 0.24, lf: 0, rf: 0, lie: 1, kneel: 0 };
     if (s.stance === CROUCH) {
       const still = 1 - ease(0.25, 0.9, this.speed);
-      return { hips: mix(0.5, 0.12, still), spine: mix(0.62, 0.3, still), chest: mix(0.62, 0.42, still), yaw: mix(-0.1, -0.35, still), eye: STANCES[1].eye, ez: -0.1, w: mix(0.13, 0.16, still), lf: 0.3 * still, rf: -0.36 * still, lie: 0, kneel: still };
+      return { hips: mix(0.5, 0.12, still), spine: mix(0.62, 0.3, still), chest: mix(0.62, 0.42, still), yaw: mix(-0.35, -0.5, still), eye: STANCES[1].eye, ez: -0.1, w: mix(0.13, 0.16, still), lf: 0.3 * still, rf: -0.36 * still, lie: 0, kneel: still };
     }
-    const lean = s.sprint ? 0.2 : fwd ? 0.09 * run : -0.03 * run;
-    return { hips: 0.07 + lean, spine: 0.12 + lean * 1.4, chest: 0.16 + lean * 1.7, yaw: s.sprint ? 0 : -0.32 * (1 - run * 0.6), eye: this.opts.eye[1] - 0.012 - 0.02 * run, ez: -0.1 - (s.sprint ? 0.04 : 0), w: mix(0.15, 0.075, run), lf: 0.13 * (1 - run), rf: -0.13 * (1 - run), lie: 0, kneel: 0 };
+    const lean = s.sprint ? 0.1 : fwd ? 0.09 * run : -0.03 * run;
+    return { hips: 0.07 + lean, spine: 0.12 + lean * 1.4, chest: 0.16 + lean * 1.7, yaw: s.sprint ? 0 : -0.62 * (1 - run * 0.45), eye: this.opts.eye[1] - 0.012 - 0.02 * run, ez: -0.1 - (s.sprint ? 0.02 : 0), w: mix(0.15, 0.075, run), lf: 0.13 * (1 - run), rf: -0.13 * (1 - run), lie: 0, kneel: 0 };
   }
 
   /** s: { x, y, z, yaw, pitch, stance, lean, air, sprint, ads, down, reload } in the world. */
@@ -217,7 +217,7 @@ export class Rig {
         f.tx = home.x + this.wv.x * sc * lead; f.tz = home.z + this.wv.z * sc * lead;
         const gy = floorUnder(f.tx, s.y + 0.36, f.tz, 0.05);
         f.ty = Number.isFinite(gy) && Math.abs(gy - s.y) < 0.4 && !s.stance ? gy : s.y;
-        f.tyaw = s.yaw + (f.k < 0 ? 0.16 : -0.2) * (1 - g.run);
+        f.tyaw = s.yaw + (f.k < 0 ? 0.1 : -0.55) * (1 - g.run);
       };
       f.lift = 0; f.roll = 0;
       if (s.air || C.lie > 0.6) {
@@ -238,7 +238,7 @@ export class Rig {
           const t = (p - g.duty) / (1 - g.duty);
           if (!f.up || f.mode !== 1) { f.up = true; f.mode = 1; f.fx = f.cx ?? f.x; f.fz = f.cz ?? f.z; f.fy = f.cy ?? f.y; f.fyaw = f.cyaw ?? f.yaw; f.t0 = t; }
           aimAt((1 - t) * (1 - g.duty) / g.rate + (g.duty * 0.5) / g.rate * 0.94);
-          this.swingFoot(f, clamp((t - f.t0) / Math.max(0.2, 1 - f.t0), 0, 1), mix(0.07, 0.3, g.run), g.run);
+          this.swingFoot(f, clamp((t - f.t0) / Math.max(0.2, 1 - f.t0), 0, 1), mix(0.07, 0.34, g.run), g.run);
           continue;
         }
         if (f.up) land();

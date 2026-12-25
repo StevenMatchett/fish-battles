@@ -37,7 +37,7 @@ def kit():
     is_ = lambda *n: np.isin(pid, [i for i, k in enumerate(names) if k.startswith(n)])
     rng = np.random.default_rng(5); fine = nd.gaussian_filter(rng.standard_normal((S, S)), .8); fine /= fine.std()
     n_big, n_mid, n_sm = N1.fbm(P, 5), N2.fbm(P, 22), N1.fbm(P, 90, 3)
-    ao = np.where(np.isfinite(b['ao']), b['ao'], 1); ao = nd.gaussian_filter(dilate(ao, mask), .8)
+    ao = np.where(np.isfinite(b['ao']), b['ao'], 1); ao = nd.gaussian_filter(dilate(ao, mask), .8); g = is_('tunic', 'trousers'); ao[g] = np.maximum(ao[g], .5) # where layers touch at rest they part in motion
     bn = b['nm'] * 2 - 1; cloth = is_('tunic', 'trousers'); bad = (np.linalg.norm(b['nm'], axis=2) < .1) | ~cloth; bn[bad] = [0, 0, 1]; bn = np.where(cloth[..., None], dilate(bn, ~(cloth & (bn[..., 2] < .5))), bn); bn = nd.gaussian_filter(bn, (.7, .7, 0))
     h = np.zeros((S, S)); alb = np.zeros((S, S, 3)); rough = np.full((S, S), .85); metal = np.zeros((S, S)); tint = np.zeros((S, S)); wear = np.zeros((S, S)); seam = np.zeros((S, S)); thread = np.zeros((S, S))
     front = zz < .045
