@@ -78,6 +78,7 @@ export class Water {
           reflectedLight.directSpecular *= uGlint;`)
         .replace('#include <lights_fragment_maps>', /* glsl */`#include <lights_fragment_maps>
           #if defined(HL_REFLECT) && defined(USE_FOG)
+          radiance *= hlSkyGain;
           if (uMirrorOn < 1.0) {
             vec3 rw = reflect(-view, normalize(vec3(tilt.x * 0.45, 1.0, tilt.y * 0.45))); rw.y = max(rw.y, 0.02);
             vec4 got = hlReflect(vP, normalize(rw)); radiance = mix(radiance, got.rgb, got.a * (1.0 - uMirrorOn) * (1.0 - cover * 0.8));

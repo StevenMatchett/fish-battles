@@ -40,6 +40,8 @@ export class World {
     this.renderer = renderer;
     this.town = buildTown();
     this.hidden = [];
+    // hidden faces are left out of the town, so light would slip in behind chimney breasts and frames if only back faces cast
+    this.town.traverse((o) => { if (o.material) o.material.shadowSide = THREE.DoubleSide; });
     this.fixed = new THREE.Group(); // everything that never moves: its shadows are cached
     this.fixed.add(this.town);
     scene.add(this.fixed);
@@ -54,7 +56,7 @@ export class World {
     this.near = new THREE.DirectionalLight(0xffffff, 0.0001);
     this.far = new THREE.DirectionalLight(0xffffff, 0.0001);
     for (const l of [this.sun, this.near, this.far]) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.camera.near = 1; l.shadow.camera.far = 170; scene.add(l, l.target); }
-    this.castOnly(this.sun, 'moving'); this.castOnly(this.near, 'still', 'near'); this.castOnly(this.far, 'still', 'far');
+    this.castOnly(this.sun, 'moving'); this.castOnly(this.near, 'still'); this.castOnly(this.far, 'still');
     const draw = renderer.shadowMap.render;
     renderer.shadowMap.render = (...a) => { draw.apply(renderer.shadowMap, a); this.unhide(); };
 
@@ -79,39 +81,21 @@ export class World {
     this.dir = new THREE.Vector3();
     this.exposure = 1; this.light = { sky: 1, sun: 1, lamp: 0 }; this.probe = {}; this.frame = 0; this.lookT = 0; this.sunSeen = 1;
     this.shadows = true;
-    this.pickCasters();
     this.setQuality(PRESETS.high);
     this.setNight(false);
     grid.then(() => { this.redraw = true; });
   }
 
-  /**
-   * The town switches between full and plain versions of its pieces as the viewer moves (town_kit.js). Cached shadow
-   * maps must not depend on that, so ask it once how it looks from far off: always the plain boxes, plus, in the map
-   * near the viewer, small props that exist only up close.
-   */
-  pickCasters() {
-    const kids = this.town.children, lead = kids.find((m) => Object.hasOwn(m, 'onBeforeRender')), eye = { matrixWorld: new THREE.Matrix4() };
-    if (!lead) return;
-    const from = (x, y) => { eye.matrixWorld.makeTranslation(x, y, 0); lead.onBeforeRender(this.renderer, this.scene, eye); return kids.map((m) => m.visible); };
-    const away = from(0, 5000), here = from(0, 1.6), proto = (m) => m.name.split(':')[0], plain = new Set();
-    kids.forEach((m, i) => { if (away[i] && m.isInstancedMesh) plain.add(proto(m)); });
-    this.casters = { far: away.map((v, i) => v && kids[i].castShadow), near: away.map((v, i) => (v || (kids[i].isInstancedMesh && !plain.has(proto(kids[i])))) && kids[i].castShadow) };
-    kids.forEach((m, i) => { m.visible = here[i]; });
-  }
-
   /** Let a light's shadow map see only the fixed world, or only what moves. */
-  castOnly(light, what, set0) {
+  castOnly(light, what) {
     const set = light.shadow.updateMatrices;
     light.shadow.updateMatrices = (...a) => {
       set.apply(light.shadow, a);
       this.unhide();
       for (const o of this.scene.children) if (o.visible && !o.isLight && (o === this.fixed) === (what === 'moving')) { o.visible = false; this.hidden.push(o); }
-      const pick = this.casters?.[set0];
-      if (pick) { this.shown = this.town.children.map((m, i) => { const v = m.visible; m.visible = pick[i]; return v; }); }
     };
   }
-  unhide() { for (const o of this.hidden) o.visible = true; this.hidden.length = 0; if (this.shown) { this.town.children.forEach((m, i) => { m.visible = this.shown[i]; }); this.shown = null; } }
+  unhide() { for (const o of this.hidden) o.visible = true; this.hidden.length = 0; }
 
   setQuality(p) {
     this.q = p;
@@ -123,7 +107,7 @@ export class World {
     const box = (l, r, soft, k) => {
       const c = l.shadow.camera, texel = (2 * r) / l.shadow.mapSize.x; // metres per texel
       Object.assign(c, { left: -r, right: r, top: r, bottom: -r }); c.updateProjectionMatrix();
-      l.shadow.radius = Math.max(1.3, soft / texel); l.shadow.normalBias = texel * 1.6; l.shadow.bias = k;
+      l.shadow.radius = Math.max(1.3, soft / texel); l.shadow.normalBias = texel * 2.2; l.shadow.bias = k;
     };
     box(this.sun, p.nearR, 0.055, -0.0003); box(this.near, p.nearR + STEP, 0.055, -0.00025); box(this.far, TOWN_R, 0.09, -0.0005);
     while (this.spots.length < p.spots) {
@@ -154,6 +138,7 @@ export class World {
     L.hlMean.value.copy(this.sky.zenith).lerp(this.sky.horizon, 0.5).multiplyScalar(Math.PI * k.fill * 0.62);
     L.hlBounce.value.copy(this.sky.sunColor).multiplyScalar(k.sun * (on ? 1.1 : 1.9));
     L.hlLamp.value.copy(LAMP).multiplyScalar(on ? 1 : 0);
+    L.hlSkyGain.value = 1 / k.fill;
     L.hlWet.value = on ? 0.8 : 0.35;
     this.nature.setNight(on);
     this.bulbMat.color.set(0xffc27a).multiplyScalar(on ? 16 : 0.35);
