@@ -50,7 +50,7 @@ function table(sun) {
 /** Everything that differs between day and night. `fill` lifts sky light in the shade the way a camera's shadows are lifted. Radiances are relative: a sunlit white wall is about 1. */
 export const LOOK = {
   day: { sun: 4.9, sky: 12, tint: [1.08, 1.01, 0.9], disc: 260, fill: 2.7, dir: SUN_DIR, clouds: 'sky_day.webp' },
-  night: { sun: 0.95, sky: 0.95, tint: [0.62, 0.8, 1.15], disc: 1.3, fill: 1.9, dir: MOON_DIR, clouds: 'sky_night.webp' },
+  night: { sun: 2.4, sky: 1.15, tint: [0.62, 0.8, 1.15], disc: 1.3, fill: 3.4, dir: MOON_DIR, clouds: 'sky_night.webp' },
 };
 
 const FRAG = /* glsl */`
