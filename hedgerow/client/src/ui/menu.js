@@ -145,11 +145,15 @@ export class Menus {
       return h('label.set', {}, h('span', {}, label), h('input', { type: 'range', min, max, step, value: String(settings[key]), oninput: (e) => { settings[key] = Number(e.target.value); val.textContent = fmt(settings[key]); saveSettings(); setVolume(); } }), val);
     };
     const check = (label, key) => h('label.set', {}, h('span', {}, label), h('input', { type: 'checkbox', checked: settings[key], onchange: (e) => { settings[key] = e.target.checked; saveSettings(); } }));
+    const choice = (label, key, list) => {
+      const seg = h('div.seg', { style: { gridColumn: 'span 2' } }, list.map(([v, name]) => h(`button${settings[key] === v ? '.sel' : ''}`, { onclick: (e) => { sfx('click'); settings[key] = v; saveSettings(); for (const b of seg.children) b.classList.toggle('sel', b === e.currentTarget); } }, name)));
+      return h('div.set', {}, h('span', {}, label), seg);
+    };
     const night = state.options.mode === 'night';
     this.show(h('div.screen.pause', {}, h('div.cols', {},
       h('section.panel', {}, h('h2', {}, canPause() ? 'Paused' : 'Menu'), btn('.primary.big', 'Back to the fight', () => this.net.resume()),
         slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
-        check('Invert mouse', 'invert'), check('Toggle aim (instead of hold)', 'toggleAds'), check('Toggle lean (instead of hold)', 'toggleLean'), check('Shadows', 'shadows'),
+        check('Invert mouse', 'invert'), check('Toggle aim (instead of hold)', 'toggleAds'), check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'),
         btn('.ghost', 'Leave match', () => this.net.leave())),
       h('section.panel', {}, h('h2', {}, 'Class', h('small', {}, night ? 'when you next return' : 'from your next spawn')),
         h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === myInfo()?.cls, (c) => { this.pickClass(c); setTimeout(() => this.open === 'pause' && this.pause(), 120); }))),
