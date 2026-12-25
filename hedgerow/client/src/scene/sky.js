@@ -49,8 +49,8 @@ function table(sun) {
 
 /** Everything that differs between day and night. `fill` lifts sky light in the shade the way a camera's shadows are lifted. Radiances are relative: a sunlit white wall is about 1. */
 export const LOOK = {
-  day: { sun: 4.9, sky: 12, tint: [1.08, 1.01, 0.9], disc: 260, fill: 2.3, dir: SUN_DIR, clouds: 'sky_day.webp' },
-  night: { sun: 0.95, sky: 0.95, tint: [0.62, 0.8, 1.15], disc: 1.3, fill: 1.9, dir: MOON_DIR, clouds: 'sky_night.webp' },
+  day: { sun: 4.9, sky: 12, tint: [1.08, 1.01, 0.9], disc: 260, fill: 2.7, dir: SUN_DIR, clouds: 'sky_day.webp' },
+  night: { sun: 2.4, sky: 1.15, tint: [0.62, 0.8, 1.15], disc: 1.3, fill: 3.4, dir: MOON_DIR, clouds: 'sky_night.webp' },
 };
 
 const FRAG = /* glsl */`
@@ -77,7 +77,7 @@ const FRAG = /* glsl */`
         float dd = acos(clamp(mu, -1.0, 1.0)) / 0.0125;
         vec3 q = (v - sun) / 0.0125; float mare = n2(q * 1.4 + 4.0) * 0.6 + n2(q * 3.4) * 0.3;
         behind += disc * vec3(1.0, 0.97, 0.9) * smoothstep(1.0, 0.93, dd) * (1.05 - 0.75 * smoothstep(0.3, 0.75, mare)) * (0.7 + 0.3 * sqrt(max(0.0, 1.0 - dd * dd)));
-      } else behind += sunCol * disc * smoothstep(0.99992, 0.99996, mu);
+      } else behind += sunCol * disc * smoothstep(0.99993, 0.99998, mu);
     }
     vec2 q = vec2(fract(atan(v.z, v.x) / (2.0 * PI) + 0.5), pow(asin(max(up.y, 0.0)) / (PI * 0.5), 1.0 / 1.7));
     float S = tile(q, 0.0), A = tile(q, 1.0), O = tile(q, 2.0);
@@ -87,6 +87,8 @@ const FRAG = /* glsl */`
     vec3 lit = sunCol * S * sunK * far + (ambCol * (0.35 + 0.65 * A) ) * A * far;
     float rim = night * pow(max(mu, 0.0), 24.0) * (1.0 - cl * 0.8) * 0.6;
     c = (c + behind) * (1.0 - cl) + lit * smoothstep(0.0, 0.04, O + S) + rim * sunCol * sunK * 0.12;
+    // the sun burns through thin cloud as a soft glare, never as a grey disc
+    if (envMode < 0.5) c += (1.0 - night) * sunCol * (pow(max(mu, 0.0), 2600.0) * 26.0 + pow(max(mu, 0.0), 260.0) * 1.6) * (1.0 - 0.6 * cl);
     c = mix(c, ground, smoothstep(0.0, -0.05, y));
     gl_FragColor = vec4(c * gain, 1.0);
   }`;
@@ -134,7 +136,7 @@ export class Sky {
     }
     // the visible sky ends in haze, not in ground
     u.ground.value.copy(this.horizon).multiplyScalar(0.8);
-    L.uSunDir.value.fromArray(k.dir);
+    L.hlSunDir.value.fromArray(k.dir);
     return this.env[name];
   }
 }

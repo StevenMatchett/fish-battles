@@ -6,13 +6,13 @@ monsters); keep it that way. `claude/festive-carson-l5g88t` is the integration b
 | Branch | Work | State at last update |
 |---|---|---|
 | (merged) | effects and sound; HUD and menus | finished |
-| `claude/hedgerow-lighting` | sky, light, shadows, post, graphics quality | first version merged; fixes under way |
-| `claude/hedgerow-town` | buildings, props, stalls | first version merged; fixes under way |
-| `claude/hedgerow-surfaces` | `materials.js`, `tex/surf_*` | first version merged; fixes under way |
-| `claude/hedgerow-nature` | trees, hedges, grass, canal | first version merged; fixes under way |
-| `claude/hedgerow-guns` | guns, first-person arms | not merged |
-| `claude/hedgerow-soldiers` | rigged soldiers, shared rig | not merged |
-| `claude/hedgerow-drowned` | the three Drowned (use the soldiers' shared rig) | not merged |
+| `claude/hedgerow-lighting` | sky, light, shadows, post, graphics quality | merged; last fixes under way |
+| `claude/hedgerow-town` | buildings, props, stalls | finished and merged |
+| `claude/hedgerow-surfaces` | `materials.js`, `tex/surf_*` | finished and merged |
+| `claude/hedgerow-nature` | trees, hedges, grass, canal | finished and merged |
+| `claude/hedgerow-guns` | guns, first-person arms | merged; aiming view, pistol model and textures under way |
+| `claude/hedgerow-soldiers` | rigged soldiers, shared rig | finished and merged |
+| `claude/hedgerow-drowned` | the three Drowned (use the soldiers' shared rig) | merged; three-type check and smaller textures under way |
 
 Each branch keeps `hedgerow/art/<area>/STATUS.md` with what is done, what is next and how to rebuild its assets.
 
@@ -24,10 +24,12 @@ Each branch keeps `hedgerow/art/<area>/STATUS.md` with what is done, what is nex
 4. Send the weakest things back for another round.
 
 ## Known problems in the merged game
-- 3.3-3.5M triangles and up to 900 draw calls a frame, shadows included. Budget: 1.5M and 900.
-- Canal too bright by day; grass and earth nearly black; puddles drawn twice (lighting now owns wetness).
-- Ivy looks like flat discs; timber and indoor ceilings too dark; bullet marks on stone look stuck on.
-- Smoke, sound and frame rate have not been judged by a person or on a real graphics card.
+- Memory: textures packed in models are halved on low and medium quality, but at high the full set is large. Shrink the sources.
+- Thin bright dashes along wall edges indoors (light leaking at the seams).
+- Feet slide a little when walking and sprinting; hard hairlines; ivy bulges at the foot of walls; hedges dark within 1 m.
+- The pistol is a copy of the rifle model. The arms cover too much of the view when aiming.
+- Frame rate, sound and smoke have not been judged by a person or on a real graphics card.
+- `shot.cjs` used to count two frames as one; older figures in the STATUS files may be double.
 
 ## Before calling it done
 - `node hedgerow/server/sim-test.js`, bot matches in all modes (`hedgerow/server/bots.js`), full build and tests.

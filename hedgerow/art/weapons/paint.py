@@ -54,7 +54,7 @@ def mats(c):
     m, p = c.mat, c.p
     if m == 'wood': return wood(c)
     if m == 'blued': return steel(c, lin(90, 92, 97), 0.33, 0.7)
-    if m == 'phos': return steel(c, lin(112, 112, 106), 0.5, 0.62, 0.92, 2.4, edge=(140, 138, 132))
+    if m == 'phos': return steel(c, lin(74, 75, 73), 0.5, 0.62, 0.92, 2.4, edge=(128, 126, 120))
     if m == 'bright':
         col, H, r, me = steel(c, lin(168, 165, 158), 0.30, 0.3, 1, 0.8, edge=(205, 202, 196)); brush = fbm(p, (60, 1400, 1400), 2, 151)
         return col * (0.85 + 0.3 * brush[:, None]), H + (brush - 0.5) * 1.6e-5, r + (brush - 0.5) * 0.14, me

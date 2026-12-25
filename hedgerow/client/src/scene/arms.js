@@ -25,7 +25,7 @@ export class Arms {
   constructor() {
     this.group = new THREE.Group();
     const src = model('arms').scene;
-    this.sides = {};
+    this.sides = {}; this.tuck = 0;
     for (const s of ['R', 'L']) {
       const bones = {}, sg = s === 'R' ? 1 : -1;
       src.getObjectByName(`arm_${s}`).traverse((o) => { if (o.isBone) bones[o.name.slice(0, -2)] = o; });
@@ -33,7 +33,7 @@ export class Arms {
       this.sides[s] = {
         bones, fingers: FINGERS.map((n) => bones[n]), rest, sg, L1: rest.u.distanceTo(rest.e), L2: rest.e.length(),
         fore: rest.e.clone().negate().normalize(), upper: rest.e.clone().sub(rest.u).normalize(), tw: rest.t.length() / rest.e.length(),
-        shoulder: s === 'R' ? V(0.25, -0.24, 0.3) : V(-0.22, -0.3, 0.1), pole: V(0.6 * sg, -1, 0.15).normalize(),
+        shoulder: s === 'R' ? V(0.24, -0.44, 0.14) : V(-0.22, -0.3, 0.1), tucked: V(0.13 * sg, -0.56, s === 'R' ? 0.1 : 0.0), pole: V(0.6 * sg, -1, 0.15).normalize(),
         neutral: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0, -1.1 * sg)),
       };
     }
@@ -56,7 +56,7 @@ export class Arms {
     B.hand.position.copy(wrist.p); B.hand.quaternion.copy(wrist.q);
     s.fingers.forEach((o, i) => o.quaternion.copy(wrist.f[i]));
     // elbow by two-bone IK; if the reach is too long the shoulder comes along
-    const S = b.copy(s.shoulder), max = (s.L1 + s.L2) * 0.985;
+    const S = b.copy(s.shoulder).lerp(s.tucked, this.tuck), max = (s.L1 + s.L2) * 0.985;
     d.copy(wrist.p).sub(S);
     let D = d.length();
     if (D > max) { S.addScaledVector(d, (D - max) / D); D = max; }

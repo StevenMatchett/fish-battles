@@ -26,6 +26,11 @@ const VIEWS = {
     await p.waitForTimeout(ads ? 2500 : 1300);
     await p.screenshot({ path: `${out}/${when}_${v}.png` });
   }
-  console.log(JSON.stringify(await p.evaluate(() => { const r = __game.renderer; r.info.autoReset = false; r.info.reset(); return new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(() => q({ calls: r.info.render.calls, tris: r.info.render.triangles, textures: r.info.memory.textures })))); })));
+  // exactly one frame: from one animation frame to the next. "was" is the old reading, which waited two.
+  console.log(JSON.stringify(await p.evaluate(() => new Promise((done) => {
+    const r = __game.renderer, read = () => ({ calls: r.info.render.calls, tris: r.info.render.triangles });
+    r.info.autoReset = false;
+    requestAnimationFrame(() => { r.info.reset(); requestAnimationFrame(() => { const one = read(); requestAnimationFrame(() => done({ ...one, textures: r.info.memory.textures, was: read() })); }); });
+  }))));
   await b.close();
 })().catch((e) => { console.log('FAIL', e.message); process.exit(1); });

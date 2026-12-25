@@ -4,21 +4,22 @@
 import * as THREE from 'three';
 import { material, scaleOf, MATERIAL_KEYS } from './materials.js';
 import { boxes } from '@shared/map.js';
+import { Chunks, batchable } from './town_batch.js';
 
 // ---------------------------------------------------------------- materials (with stand-ins)
-const STAND_IN = { burlap: 'canvas', timber: 'planks', trim: 'plaster', metalDark: 'iron', slate: 'roof', concrete: 'stone', limestone: 'plaster', canvas: 'plaster', rope: 'hay', glass: 'iron' };
+const STAND_IN = { sandbag: 'canvas', timber: 'planks', trim: 'plaster', metalDark: 'iron', slate: 'roof', concrete: 'stone', limestone: 'plaster', canvas: 'plaster', rope: 'hay', glass: 'iron' };
 const own = {
   // still water in basins and troughs, soot-black voids
   pool: () => new THREE.MeshStandardMaterial({ color: 0x1d2a26, roughness: 0.08, metalness: 0, vertexColors: true }),
   void: () => new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, vertexColors: true }),
   flame: () => new THREE.MeshStandardMaterial({ color: 0x3a2410, emissive: 0xffa348, emissiveIntensity: 2.6, roughness: 0.6, vertexColors: true }),
   ember: () => new THREE.MeshStandardMaterial({ color: 0x40100a, emissive: 0xff5a18, emissiveIntensity: 2.2, roughness: 0.9, vertexColors: true }),
-  // overhead wire: never thinner than about a pixel, and it fades by as much as it was thickened
+  // overhead wire: never thinner than about two pixels, and it fades by as much as it was thickened
   wire: () => {
     const m = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.7, transparent: true, depthWrite: false });
     m.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
-        .replace('#include <begin_vertex>', `vec3 transformed = position; { float d = distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), r = 0.012, w = max(r, d * 0.0012); transformed += objectNormal * (w - r); vThin = r / w; }`);
+        .replace('#include <begin_vertex>', `vec3 transformed = position; { float d = distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz), r = 0.012, w = max(r, d * 0.0021); transformed += objectNormal * (w - r); vThin = r / w; }`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= clamp(vThin * 1.25, 0.22, 1.0);');
     };
     m.customProgramCacheKey = () => 'town-wire';
@@ -62,8 +63,10 @@ export function noise3(x, y, z) {
 }
 
 // ---------------------------------------------------------------- what is solid where
-const CX = 22, CZ = 22; // size of the cells detail is switched in
+const PROP = 13; // metres at which props turn plain
+const CX = 12, CZ = 12, CR = 8.5; // size of the cells detail is switched in, and their radius
 const SMALL = new Set(['trim', 'metalDark', 'ware', 'brass', 'rope']); // too slight to be worth a shadow
+const PLAIN = { void: [0.002, 0.002, 0.002], brass: [0.33, 0.175, 0.035] }; // drawn with the plain coloured material: one draw call fewer each
 const NEAR_ONLY = new Set(['ware', 'brass', 'rope', 'void', 'glass', 'pool']); // no distant twin
 const CELL = 2, grid = new Map(), solids = boxes.filter((b) => b.m !== 'none');
 for (const b of solids) {
@@ -146,13 +149,14 @@ export class Kit {
   buf(key, x = 0, z = 0) {
     const e = this.m.elements, wx = e[0] * x + e[8] * z + e[12], wz = e[2] * x + e[10] * z + e[14];
     // fine detail is cut into smaller cells that finish() can switch off at a distance
-    const n = this.near || (this.far ? (this.plain ? -this.far : this.far) : 0), k = this.single ? key : n ? `${key}|${Math.floor(wx / CX)},${Math.floor(wz / CZ)}|${n}` : `${key}|${wx > 0 ? 1 : 0}${wz > 0 ? 1 : 0}`;
+    const n = this.near || (this.far ? (this.plain ? -this.far : this.far) : 0), k = this.single ? key : n ? `${key}|${Math.floor(wx / CX)},${Math.floor(wz / CZ)}|${n}` : `${key}|${Math.floor(wx / 24)},${Math.floor(wz / 24)}`;
     let b = this.bufs.get(k);
-    if (!b) { this.bufs.set(k, (b = new Buf())); b.key = key; b.near = n; b.lod = !this.near && !!this.far; b.cell = [(Math.floor(wx / CX) + 0.5) * CX, 1.5, (Math.floor(wz / CZ) + 0.5) * CZ]; }
+    if (!b) { this.bufs.set(k, (b = new Buf())); b.key = key; b.near = n; b.lod = !this.near && !!this.far; b.cell = [(Math.floor(wx / CX) + 0.5) * CX, (Math.floor(wz / CZ) + 0.5) * CZ, CR]; }
     return b;
   }
   /** Positions (flat array), indices; normals computed unless given; uv: function(x,y,z,nx,ny,nz,i) or box projection. */
   raw(key, pos, idx, opt = {}) {
+    if (PLAIN[key]) { opt = { ...opt, tint: mul(PLAIN[key], typeof opt.tint === 'number' ? opt.tint : 1), tints: null }; key = 'ware'; }
     if (this.far && !this.near && !this.plain && !this.single && !NEAR_ONLY.has(key)) { this.plain = true; this.raw(key, pos, idx, { ...opt, off: opt.off ?? 0 }); this.plain = false; }
     let { tint = 1, uv, nrm, flat = false, off, tints } = opt;
     if (flat) {
@@ -189,6 +193,7 @@ export class Kit {
    * The longest side runs along the texture's v, so grain follows the piece.
    */
   box(key, w, h, d, x, y, z, o = {}) {
+    if (PLAIN[key]) { o = { ...o, tint: mul(PLAIN[key], typeof o.tint === 'number' ? o.tint : 1) }; key = 'ware'; }
     const { tint = 1, jag = 0, hide } = o, c = (o.c ?? 0.012) < 0.0075 ? 0 : o.c ?? 0.012; // a bevel nobody can see isn't worth 32 triangles
     if (this.far && !this.near && !this.plain && !this.single && !NEAR_ONLY.has(key)) {
       // the distant twin
@@ -303,9 +308,8 @@ export class Kit {
   }
   // ------------------------------------------------------------ output
   finish(occ) {
-    const g = new THREE.Group();
-    let tris = 0, calls = 0;
-    const detail = [], pairs = [];
+    const g = new THREE.Group(), by = new Map();
+    let tris = 0;
     for (const b of this.bufs.values()) {
       // cloth colours are painted as seen; lift them, since the weave underneath is already mid-toned
       if (b.key === 'canvas') for (let i = 0; i < b.n * 3; i++) b.c[i] = Math.sqrt(b.c[i]);
@@ -313,42 +317,57 @@ export class Kit {
         const j = i * 3, k = occ(b.p[j], b.p[j + 1], b.p[j + 2], b.nn[j], b.nn[j + 1], b.nn[j + 2]);
         b.c[j] *= k; b.c[j + 1] *= k; b.c[j + 2] *= k;
       }
-      const m = new THREE.Mesh(b.geometry(), mat(b.key));
-      m.name = b.key; m.receiveShadow = true; m.castShadow = !this.shadowless.has(b.key);
-      if (['grass', 'cobble', 'mud', 'sign'].includes(b.key)) m.castShadow = false;
-      m.matrixAutoUpdate = false;
-      if (b.near) { m.geometry.computeBoundingSphere(); m.castShadow &&= !!b.lod && !SMALL.has(b.key); const s = m.geometry.boundingSphere; if (b.lod) { m.userData.cell = b.cell; m.userData.near = b.near; pairs.push(m); } else detail.push([m, s, b.near]); }
-      g.add(m); calls++; tris += b.i.length / 3;
     }
-    for (const [name, p] of this.protos) {
-      if (!p.list.length) continue;
-      // big sets are split by map quarter so the ones behind you are culled
-      const split = p.list.length > 120, groups = new Map();
-      p.list.forEach((m, i) => { const q = p.far ? Math.floor(m.elements[12] / CX) * 100 + Math.floor(m.elements[14] / CZ) : p.near && p.list.length > 60 ? Math.floor(m.elements[12] / 22) * 10 + Math.floor(m.elements[14] / 32) : split ? (m.elements[12] > 0 ? 1 : 0) + (m.elements[14] > 0 ? 2 : 0) : 0; if (!groups.has(q)) groups.set(q, []); groups.get(q).push(i); });
-      for (const ids of groups.values()) for (const [key, geo, away] of p.far ? [...p.parts, ...p.far.map((q) => [...q, true])] : p.parts) {
-        const im = new THREE.InstancedMesh(geo, mat(key), ids.length);
-        ids.forEach((id, i) => {
-          const m = p.list[id];
-          im.setMatrixAt(i, m);
-          const t = p.tints[id], e = m.elements, k = occ ? occ(e[12], e[13] + 0.12, e[14], 0, t[3] < 0 ? 0 : 1, 0) * 0.6 + 0.4 * occ(e[12], e[13] + 0.12, e[14], 1, 0, 0) : 1;
-          im.setColorAt(i, C.setRGB(t[0] * k, t[1] * k, t[2] * k));
-        });
-        im.name = `${name}:${key}`; im.castShadow = p.cast && !this.shadowless.has(key) && !(key === 'trim' || key === 'rope'); im.receiveShadow = true;
-        im.computeBoundingSphere();
-        im.matrixAutoUpdate = false;
-        if (p.far) detail.push([im, im.boundingSphere, away ? -20 : 20]); else if (p.near) detail.push([im, im.boundingSphere, p.near]);
-        g.add(im); calls++; tris += (geo.index.count / 3) * ids.length;
+    if (this.single) { // a stall: a handful of plain meshes
+      for (const b of this.bufs.values()) { const m = new THREE.Mesh(b.geometry(), mat(b.key)); m.name = b.key; m.receiveShadow = true; m.castShadow = !this.shadowless.has(b.key); m.matrixAutoUpdate = false; g.add(m); }
+      return g;
+    }
+    const casts = (key) => !this.shadowless.has(key) && !['grass', 'cobble', 'mud', 'sign'].includes(key), chunk = (key, c) => { if (!by.has(key)) by.set(key, []); by.get(key).push(c); };
+    // repeats: near ones stay instances, distant plain ones are baked into their cell
+    for (const p of this.protos.values()) {
+      const groups = new Map(), sized = p.far || p.near;
+      p.list.forEach((m, i) => {
+        const e = m.elements, cx = Math.floor(e[12] / CX), cz = Math.floor(e[14] / CZ), q = `${cx},${cz}`;
+        if (!groups.has(q)) groups.set(q, { cell: [(cx + 0.5) * CX, (cz + 0.5) * CZ, CR], ids: [] });
+        groups.get(q).ids.push(i);
+        const t = p.tints[i], k = occ ? occ(e[12], e[13] + 0.12, e[14], 0, t[3] < 0 ? 0 : 1, 0) * 0.6 + 0.4 * occ(e[12], e[13] + 0.12, e[14], 1, 0, 0) : 1;
+        t[0] *= k; t[1] *= k; t[2] *= k;
+      });
+      for (const { cell, ids } of groups.values()) {
+        for (const [key, geo] of p.parts) {
+          if (!geo.boundingSphere) geo.computeBoundingSphere();
+          const sphere = new THREE.Sphere(); sphere.makeEmpty();
+          for (const i of ids) sphere.union(geo.boundingSphere.clone().applyMatrix4(p.list[i]));
+          chunk(key, { geos: [geo], items: ids.map((i) => [0, p.list[i], p.tints[i].slice(0, 3)]), sphere, cell, near: p.far ? PROP : p.near, far: 0, shadow: !sized && p.cast && casts(key) });
+        }
+        for (const [key, geo] of p.far || []) {
+          const k = `${key}|${Math.floor(cell[0] / CX)},${Math.floor(cell[1] / CZ)}|far`;
+          let b = this.bufs.get(k);
+          if (!b) { this.bufs.set(k, (b = new Buf())); b.key = key; b.near = -PROP; b.cell = cell; }
+          for (const i of ids) bake(b, geo, p.list[i], p.tints[i]);
+        }
       }
     }
-    // both versions of a cell switch at the same distance from the cell's middle
-    for (const m of pairs) detail.push([m, { center: new THREE.Vector3(...m.userData.cell), radius: 13 }, m.userData.near]);
-    // one always-drawn mesh carries the switch: it runs before each view is drawn and settles the next one
-    const lead = g.children.find((m) => m.name === 'grass') || g.children[0], at = new THREE.Vector3();
-    lead.frustumCulled = false;
-    lead.onBeforeRender = (r, s, cam) => { at.setFromMatrixPosition(cam.matrixWorld); for (const [m, b, d] of detail) m.visible = d < 0 ? at.distanceTo(b.center) - b.radius >= -d : at.distanceTo(b.center) - b.radius < d; };
-    g.userData = { calls, tris, detail: detail.length };
+    for (const b of this.bufs.values()) {
+      if (!b.i.length) continue;
+      const geo = b.geometry(); geo.computeBoundingSphere();
+      chunk(b.key, { geos: [geo], items: [[0]], sphere: geo.boundingSphere, cell: b.cell, near: Math.max(0, b.near || 0), far: Math.max(0, -(b.near || 0)), shadow: !(b.near > 0) && casts(b.key) && !(b.near < 0 && SMALL.has(b.key)) });
+    }
+    for (const [key, list] of by) { const m = new Chunks(key, batchable(mat(key)), list); g.add(m); tris += list.reduce((a, c) => a + c.tris, 0); }
+    g.userData = { calls: g.children.length, tris };
     return g;
   }
+}
+const _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
+/** Write a prototype into a merged buffer, placed and tinted. */
+function bake(b, geo, m, t) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv, c = geo.attributes.color, base = b.n;
+  _nm.getNormalMatrix(m);
+  for (let i = 0; i < p.count; i++) {
+    _v.fromBufferAttribute(p, i).applyMatrix4(m); _n.fromBufferAttribute(n, i).applyMatrix3(_nm).normalize();
+    b.v(_v.x, _v.y, _v.z, _n.x, _n.y, _n.z, uv.getX(i), uv.getY(i), c.getX(i) * t[0], c.getY(i) * t[1], c.getZ(i) * t[2]);
+  }
+  for (const i of geo.index.array) b.i.push(base + i);
 }
 function joined(list) {
   if (list.length === 1) return list[0].geometry();

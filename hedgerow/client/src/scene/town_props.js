@@ -19,10 +19,10 @@ export function propProtos(k) {
   for (let i = 0; i < STONES; i++) k.proto(`stone${i}`, (q) => blob(q, 'limestone', 8, 5, 5, 0.2, i * 7.3), { far: (q) => q.box('limestone', 0.96, 0.94, 0.96, 0, 0, 0, { c: 0, jag: 0.05, hide: '-y' }) });
   // a filled bag: flattened, bulging, creased, pinched and tied at one end
   for (let i = 0; i < BAGS; i++) k.proto(`bag${i}`, (q) => {
-    blob(q, 'burlap', 14, 8, 3.2, 0.13, i * 3.1, { us: 0.34, shape: (x, y, z) => { const p = x > 0.34 ? 1 - (x - 0.34) * 2.9 : 1, sag = 0.05 * Math.sin(x * 7 + i * 2) + 0.04 * Math.sin(z * 11 + x * 5 + i); return [x, y * p * (1 - 0.16 * Math.cos(x * 9 + i)) + (y > 0 ? sag : sag * 0.3), z * (0.58 + 0.42 * p) + 0.02 * Math.sin(y * 14 + x * 9)]; }, tintOf: (u, v, p) => 0.62 + 0.38 * Math.min(1, Math.max(0, p[1] * 1.5 + 0.62)) });
-    q.box('burlap', 0.09, 0.28, 0.4, 0.52, 0.02, 0, { c: 0, jag: 0.04, tint: 0.8 });
+    blob(q, 'sandbag', 11, 6, 3.2, 0.13, i * 3.1, { us: 0.34, shape: (x, y, z) => { const p = x > 0.34 ? 1 - (x - 0.34) * 2.9 : 1, sag = 0.05 * Math.sin(x * 7 + i * 2) + 0.04 * Math.sin(z * 11 + x * 5 + i); return [x, y * p * (1 - 0.16 * Math.cos(x * 9 + i)) + (y > 0 ? sag : sag * 0.3), z * (0.58 + 0.42 * p) + 0.02 * Math.sin(y * 14 + x * 9)]; }, tintOf: (u, v, p) => 0.62 + 0.38 * Math.min(1, Math.max(0, p[1] * 1.5 + 0.62)) });
+    q.box('sandbag', 0.09, 0.28, 0.4, 0.52, 0.02, 0, { c: 0, jag: 0.04, tint: 0.8 });
     q.box('rope', 0.03, 0.4, 0.48, 0.465, 0, 0, { c: 0, hide: '+x-x', tint: 0.7 });
-  }, { far: (q) => blob(q, 'burlap', 6, 4, 3.4, 0.1, i * 3.1, { us: 0.34, tintOf: (u, v, p) => 0.7 + 0.3 * (p[1] + 0.5) }) });
+  }, { far: (q) => blob(q, 'sandbag', 6, 4, 3.4, 0.1, i * 3.1, { us: 0.34, tintOf: (u, v, p) => 0.7 + 0.3 * (p[1] + 0.5) }) });
   k.proto('barrel', (q) => {
     const n = 14, prof = [[0.4, 0], [0.45, 0.16], [0.485, 0.38], [0.492, 0.5], [0.485, 0.62], [0.45, 0.84], [0.4, 1]];
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, w = 6.2832 / n * 0.965; q.grid('timber', 2, 6, (u, v) => { const [r, y] = prof[Math.round(v * 6)], t = a - u * w; return [Math.cos(t) * r, y, Math.sin(t) * r]; }, { uv: (u, v) => [u * 0.2 + i, v], tint: vary(0.95, 0.16) }); }
@@ -31,7 +31,7 @@ export function propProtos(k) {
     for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.155, w = Math.sqrt(0.385 ** 2 - x * x) * 2 - 0.02; q.box('timber', 0.15, 0.02, w, x, 0.955, 0, { c: 0.004, tint: vary(0.75, 0.15) }); }
   }, { far: (q) => q.lathe('timber', [[0.4, 0], [0.485, 0.35], [0.485, 0.65], [0.4, 1], [0, 0.97]], 10, 0, 0, 0) });
   // one metre packing case; scaled to its box
-  for (let i = 0; i < 2; i++) k.proto(`crate${i}`, (q) => {
+  for (const i of [0]) k.proto(`crate${i}`, (q) => {
     const t = i ? 0.8 : 1;
     q.box('planks', 0.94, 0.94, 0.94, 0, 0.5, 0, { c: 0, tint: 0.28, hide: '-y' });
     for (let f = 0; f < 5; f++) q.at(0, 0.5, 0, f < 4 ? (f * Math.PI) / 2 : 0, () => {
@@ -52,8 +52,7 @@ export function propProtos(k) {
     for (let i = 0; i < 4; i++) q.at(0, 3.38, 0, (i * Math.PI) / 2 + Math.PI / 4, () => q.tube(m, [[0.15, 0, 0], [0.235, 0.42, 0]], 0.011, 4));
     for (const [y, r] of [[3.38, 0.15], [3.8, 0.235]]) for (let i = 0; i < 4; i++) q.at(0, y, 0, (i * Math.PI) / 2, () => q.box(m, r * 1.414, 0.022, 0.022, 0, 0, -r * 0.707, { c: 0.005 }));
     q.lathe(m, [[0.27, 3.8], [0.255, 3.84], [0.11, 4.0], [0.075, 4.02], [0.085, 4.08], [0.03, 4.12], [0.035, 4.16], [0, 4.2]], 4, 0, 0, 0, { ry: Math.PI / 4 });
-    q.lathe('glass', [[0.145, 3.39], [0.23, 3.79]], 4, 0, 0, 0, { ry: Math.PI / 4 });
-  }, { far: (q) => { q.lathe('metalDark', [[0.17, 0], [0.13, 0.2], [0.12, 0.6], [0.08, 0.75], [0.06, 2.85], [0.07, 3.3]], 7, 0, 0, 0); q.lathe('metalDark', [[0.27, 3.8], [0.08, 4.02], [0, 4.2]], 4, 0, 0, 0, { ry: Math.PI / 4 }); for (let i = 0; i < 4; i++) q.at(0, 3.38, 0, (i * Math.PI) / 2 + Math.PI / 4, () => q.tube('metalDark', [[0.15, 0, 0], [0.235, 0.42, 0]], 0.014, 3)); q.lathe('glass', [[0.145, 3.39], [0.23, 3.79]], 4, 0, 0, 0, { ry: Math.PI / 4 }); } });
+    }, { far: (q) => { q.lathe('metalDark', [[0.17, 0], [0.13, 0.2], [0.12, 0.6], [0.08, 0.75], [0.06, 2.85], [0.07, 3.3]], 7, 0, 0, 0); q.lathe('metalDark', [[0.27, 3.8], [0.08, 4.02], [0, 4.2]], 4, 0, 0, 0, { ry: Math.PI / 4 }); for (let i = 0; i < 4; i++) q.at(0, 3.38, 0, (i * Math.PI) / 2 + Math.PI / 4, () => q.tube('metalDark', [[0.15, 0, 0], [0.235, 0.42, 0]], 0.014, 3)); q.lathe('glass', [[0.145, 3.39], [0.23, 3.79]], 4, 0, 0, 0, { ry: Math.PI / 4 }); } });
   k.proto('bale', (q) => {
     blob(q, 'hay', 10, 6, 9, 0.05, 2, { us: 0.5, tintOf: (u, v, p) => 0.8 + 0.3 * noise3(p[0] * 9, p[1] * 22, p[2] * 9) });
     for (const x of [-0.24, 0.24]) for (const [w, h, y, z] of [[0.012, 1.02, 0, 0.505], [0.012, 1.02, 0, -0.505]]) { q.box('rope', w, h, 0.012, x, y, z, { c: 0, tint: 0.7 }); q.box('rope', w, 0.012, 1.02, x, 0.507, 0, { c: 0, tint: 0.7 }); }
@@ -95,7 +94,7 @@ export function parapet(k, b) {
 export function bagWall(k, b) {
   const alongX = b.x1 - b.x0 > b.z1 - b.z0, L = alongX ? b.x1 - b.x0 : b.z1 - b.z0, D = alongX ? b.z1 - b.z0 : b.x1 - b.x0, rows = 7, h = b.y1 / rows;
   k.at((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2, alongX ? 0 : Math.PI / 2, () => {
-    k.box('burlap', L - 0.3, b.y1 - 0.15, D - 0.3, 0, (b.y1 - 0.15) / 2, 0, { tint: 0.35, hide: '-y' });
+    k.box('sandbag', L - 0.3, b.y1 - 0.15, D - 0.3, 0, (b.y1 - 0.15) / 2, 0, { tint: 0.35, hide: '-y' });
     const bag = (x, y, z, w, d, ry) => k.put(`bag${Math.floor(R() * BAGS)}`, x + R.r(-0.02, 0.02), y + R.r(-0.012, 0.012), z, { sx: w, sy: h * R.r(1.28, 1.5), sz: d, ry: ry + R.r(-0.09, 0.09), rz: R.r(-0.05, 0.05), rx: R.r(-0.05, 0.05), tint: mul(R.pick([[1.25, 1.2, 1.1], [1.15, 1.12, 1.05], [1.05, 1.05, 1.0], [1.32, 1.24, 1.1]]), R.r(0.95, 1.35)) });
     for (let r = 0; r < rows; r++) {
       const y = (r + 0.48) * h, ends = r % 3 === 2, inset = r * 0.008;
@@ -109,7 +108,7 @@ export function bagWall(k, b) {
 export function crate(k, b) {
   const s = b.x1 - b.x0, h = b.y1 - b.y0, x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2;
   if (Math.abs(s - 1) < 0.01 && b.y0 === 0) { k.put('barrel', x, 0, z, { sx: 1, sy: 1, sz: 1, ry: R() * 6, tint: vary(1, 0.2) }); return; }
-  k.put(`crate${R() < 0.5 ? 0 : 1}`, x, b.y0, z, { sx: s, sy: h, sz: b.z1 - b.z0, ry: Math.floor(R() * 4) * Math.PI / 2, tint: vary(1, 0.24) });
+  k.put('crate0', x, b.y0, z, { sx: s, sy: h, sz: b.z1 - b.z0, ry: Math.floor(R() * 4) * Math.PI / 2, tint: vary(1, 0.24) });
 }
 export function hay(k, b) {
   const W = b.x1 - b.x0, D = b.z1 - b.z0, H = b.y1 - b.y0, nx = Math.max(1, Math.round(W / 1.05)), nz = Math.max(1, Math.round(D / 0.6)), ny = Math.max(1, Math.round(H / 0.42));

@@ -30,7 +30,7 @@ function track(keys, t, out) {
   return out;
 }
 
-const tmp = V(), tmp2 = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), e0 = new THREE.Euler(), gA = new Grip(), gB = new Grip(), handL = new Grip(), handR = new Grip(), n6 = [0, 0, 0, 0, 0, 0], n7 = [0, 0, 0, 0, 0, 0, 0];
+const tmp = V(), tmp2 = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), e0 = new THREE.Euler(), gA = new Grip(), gB = new Grip(), gAim = new Grip(), handL = new Grip(), handR = new Grip(), n6 = [0, 0, 0, 0, 0, 0], n7 = [0, 0, 0, 0, 0, 0, 0];
 
 export class ViewModel {
   constructor() {
@@ -69,8 +69,8 @@ export class ViewModel {
   setSun(color, intensity, dir) { this.sun.color.set(color); this.sun.intensity = intensity; if (dir) this.sunDir = dir.clone().normalize(); }
   setNight(on) {
     this.night = on;
-    this.sun.color.set(on ? 0x9db6e8 : 0xfff0dc); this.sun.intensity = on ? 1.5 : 3;
-    this.fill.color.set(on ? 0x8fa6d8 : 0xdfe8f2); this.fill.groundColor.set(on ? 0x3a332c : 0x6e6250); this.fill.intensity = on ? 0.5 : 0.35;
+    this.sun.color.set(on ? 0x9db6e8 : 0xfff0dc); this.sun.intensity = on ? 1 : 3;
+    this.fill.color.set(on ? 0x8fa6d8 : 0xdfe8f2); this.fill.groundColor.set(on ? 0x3a332c : 0x6e6250); this.fill.intensity = on ? 0.18 : 0.3;
   }
   setSleeve(c) { if (c === this.sleeve) return; this.sleeve = c; this.arms.setSleeve(c); }
 
@@ -223,8 +223,11 @@ export class ViewModel {
     g.updateMatrixWorld(true);
 
     // hands
+    this.arms.tuck = e; this.aim = e;
     this.hand('L', live ? R.L : cyc >= 0 && C.L ? C.L : null, live ? rt : cyc, g, handL);
     this.hand('R', live ? R.R : cyc >= 0 && C.R ? C.R : null, live ? rt : cyc, g, handR);
+    // aiming: the firing hand sinks below the frame so it never covers the target
+    if (u.scope === undefined || !u.scope) { const sink = this.key === 'pip' ? 0 : 0.055 * e * (live ? 0 : 1); handR.p.y -= sink; handR.p.x += sink * 0.3; }
     if (away > 0 || this.toss > 0) this.throwing(tk, handL);
     this.nade.visible = this.toss > 0 && tk > 0.2 && tk < 0.47;
     this.arms.pose('L', handL); this.arms.pose('R', handR);
@@ -237,8 +240,8 @@ export class ViewModel {
 
   /** Follow a list of keys [time, grip, part?, dx, dy, dz]: the hand travels between grips, riding on the part it holds. */
   hand(side, keys, t, g, out) {
-    const G = g.userData.grips, base = G[side], rides = side === 'L' && g.userData.parts.pump ? 'pump' : null, at = (k, o) => {
-      o.copy(G[k?.[1]] || base);
+    const G = g.userData.grips, low = G[side + 'ads'], base = low && this.aim > 0 ? gAim.copy(G[side]).mix(low, this.aim) : G[side], rides = side === 'L' && g.userData.parts.pump ? 'pump' : null, at = (k, o) => {
+      o.copy(k && k[1] !== side && G[k[1]] || base);
       const ride = k?.[2] || (!k || k[1] === side ? rides : null), n = ride && g.userData.parts[ride];
       if (n) { tmp.copy(n.userData.home).negate().add(o.p).applyQuaternion(n.quaternion).add(n.position); o.p.copy(tmp); o.q.premultiply(n.quaternion); }
       if (k && k.length > 3) o.p.add(tmp.set(k[3], k[4], k[5]));
@@ -271,7 +274,7 @@ export class ViewModel {
   render(renderer, aspect) {
     if (this.camera.aspect !== aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
     const s = this.scene;
-    if (this.given) { s.environment = this.given.texture; s.environmentIntensity = this.given.intensity; } else {
+    if (this.given) { s.environment = this.given.texture; s.environmentIntensity = this.given.intensity * (this.night ? 0.5 : 0.8); } else {
       const k = this.night ? 'night' : 'day';
       s.environment = this.env[k] ||= skyMap(renderer, this.night); s.environmentIntensity = 1;
     }
