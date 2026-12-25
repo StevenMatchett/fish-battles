@@ -133,6 +133,6 @@ if __name__ == '__main__':
             if left:
                 for k in ('fingers', 'palm', 'at', 'trigger'):
                     if k in s: s[k] = (np.array(s[k], float) * mir).tolist()
-            print(key, name); sol = solve(Gun(key, s.get('groups'), left, s.get('skip', ('guard', 'trigger') if name == 'R' else ()), posed if s.get('plus') else None), s); res[key][name] = out(*sol, left)
+            print(key, name); sol = solve(Gun(key, s.get('groups'), left, s.get('skip', ('guard', 'trigger') if name in ('R', 'Rads') else ()), posed if s.get('plus') else None), s); res[key][name] = out(*sol, left)
             if name == 'R': posed = sol[0].apply(skin(fk(sol[2]), np.arange(len(V)))) + sol[1]
         json.dump(res, open(DST, 'w'), separators=(',', ':'))
