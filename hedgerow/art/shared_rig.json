@@ -1,0 +1,476 @@
+{
+ "space": "metres, y up, facing -z (left = -x). Blender: (x, -z, y), facing +y.",
+ "roll": 0,
+ "eyeHeight": 1.64,
+ "eye.L": [
+  -0.02875,
+  1.64,
+  -0.06436
+ ],
+ "soleHeight": 0.032,
+ "notes": "Rest pose is MakeHuman's A-pose. Rest/bone rolls are irrelevant to the game: rig.js animates world-space deltas from whatever rest pose the GLB holds. Keep names (GLTFLoader drops the dot) and joint positions.",
+ "mhToBone": {
+  "breast.L": "chest",
+  "breast.R": "chest",
+  "clavicle.L": "clavicle.L",
+  "clavicle.R": "clavicle.R",
+  "eye.L": "head",
+  "eye.R": "head",
+  "finger1-1.L": "hand.L",
+  "finger1-1.R": "hand.R",
+  "finger1-2.L": "hand.L",
+  "finger1-2.R": "hand.R",
+  "finger1-3.L": "hand.L",
+  "finger1-3.R": "hand.R",
+  "finger2-1.L": "hand.L",
+  "finger2-1.R": "hand.R",
+  "finger2-2.L": "hand.L",
+  "finger2-2.R": "hand.R",
+  "finger2-3.L": "hand.L",
+  "finger2-3.R": "hand.R",
+  "finger3-1.L": "hand.L",
+  "finger3-1.R": "hand.R",
+  "finger3-2.L": "hand.L",
+  "finger3-2.R": "hand.R",
+  "finger3-3.L": "hand.L",
+  "finger3-3.R": "hand.R",
+  "finger4-1.L": "hand.L",
+  "finger4-1.R": "hand.R",
+  "finger4-2.L": "hand.L",
+  "finger4-2.R": "hand.R",
+  "finger4-3.L": "hand.L",
+  "finger4-3.R": "hand.R",
+  "finger5-1.L": "hand.L",
+  "finger5-1.R": "hand.R",
+  "finger5-2.L": "hand.L",
+  "finger5-2.R": "hand.R",
+  "finger5-3.L": "hand.L",
+  "finger5-3.R": "hand.R",
+  "foot.L": "foot.L",
+  "foot.R": "foot.R",
+  "head": "head",
+  "jaw": "head",
+  "levator05.L": "head",
+  "levator05.R": "head",
+  "levator06.L": "head",
+  "levator06.R": "head",
+  "lowerarm01.L": "forearm.L",
+  "lowerarm01.R": "forearm.R",
+  "lowerarm02.L": "forearm.L",
+  "lowerarm02.R": "forearm.R",
+  "lowerleg01.L": "shin.L",
+  "lowerleg01.R": "shin.R",
+  "lowerleg02.L": "shin.L",
+  "lowerleg02.R": "shin.R",
+  "metacarpal1.L": "hand.L",
+  "metacarpal1.R": "hand.R",
+  "metacarpal2.L": "hand.L",
+  "metacarpal2.R": "hand.R",
+  "metacarpal3.L": "hand.L",
+  "metacarpal3.R": "hand.R",
+  "metacarpal4.L": "hand.L",
+  "metacarpal4.R": "hand.R",
+  "neck01": "neck",
+  "neck02": "neck",
+  "neck03": "neck",
+  "oculi01.L": "head",
+  "oculi01.R": "head",
+  "orbicularis03.L": "head",
+  "orbicularis03.R": "head",
+  "orbicularis04.L": "head",
+  "orbicularis04.R": "head",
+  "oris01": "head",
+  "oris03.L": "head",
+  "oris03.R": "head",
+  "oris05": "head",
+  "oris07.L": "head",
+  "oris07.R": "head",
+  "pelvis.L": "hips",
+  "pelvis.R": "hips",
+  "risorius03.L": "head",
+  "risorius03.R": "head",
+  "root": "hips",
+  "shoulder01.L": "clavicle.L",
+  "shoulder01.R": "clavicle.R",
+  "special04": "head",
+  "special05.L": "head",
+  "special05.R": "head",
+  "spine01": "chest",
+  "spine02": "chest",
+  "spine03": "spine",
+  "spine04": "spine",
+  "spine05": "hips",
+  "toe1-1.L": "toe.L",
+  "toe1-1.R": "toe.R",
+  "toe1-2.L": "toe.L",
+  "toe1-2.R": "toe.R",
+  "toe2-1.L": "toe.L",
+  "toe2-1.R": "toe.R",
+  "toe2-2.L": "toe.L",
+  "toe2-2.R": "toe.R",
+  "toe2-3.L": "toe.L",
+  "toe2-3.R": "toe.R",
+  "toe3-1.L": "toe.L",
+  "toe3-1.R": "toe.R",
+  "toe3-2.L": "toe.L",
+  "toe3-2.R": "toe.R",
+  "toe3-3.L": "toe.L",
+  "toe3-3.R": "toe.R",
+  "toe4-1.L": "toe.L",
+  "toe4-1.R": "toe.R",
+  "toe4-2.L": "toe.L",
+  "toe4-2.R": "toe.R",
+  "toe4-3.L": "toe.L",
+  "toe4-3.R": "toe.R",
+  "toe5-1.L": "toe.L",
+  "toe5-1.R": "toe.R",
+  "toe5-2.L": "toe.L",
+  "toe5-2.R": "toe.R",
+  "toe5-3.L": "toe.L",
+  "toe5-3.R": "toe.R",
+  "tongue00": "head",
+  "tongue01": "head",
+  "tongue02": "head",
+  "tongue03": "head",
+  "tongue04": "head",
+  "tongue05.L": "head",
+  "tongue05.R": "head",
+  "tongue06.L": "head",
+  "tongue06.R": "head",
+  "tongue07.L": "head",
+  "tongue07.R": "head",
+  "upperarm01.L": "upperarm.L",
+  "upperarm01.R": "upperarm.R",
+  "upperarm02.L": "upperarm.L",
+  "upperarm02.R": "upperarm.R",
+  "upperleg01.L": "thigh.L",
+  "upperleg01.R": "thigh.R",
+  "upperleg02.L": "thigh.L",
+  "upperleg02.R": "thigh.R",
+  "wrist.L": "hand.L",
+  "wrist.R": "hand.R"
+ },
+ "mhMacro": {
+  "macrodetails/caucasian-male-young": 1,
+  "macrodetails/universal-male-young-averagemuscle-averageweight": 0.6,
+  "macrodetails/universal-male-young-maxmuscle-averageweight": 0.25,
+  "macrodetails/universal-male-young-averagemuscle-minweight": 0.15
+ },
+ "bones": [
+  {
+   "name": "hips",
+   "parent": null,
+   "head": [
+    0.0,
+    0.94078,
+    0.12365
+   ],
+   "tail": [
+    0.0,
+    1.03874,
+    0.08838
+   ],
+   "roll": 0
+  },
+  {
+   "name": "spine",
+   "parent": "hips",
+   "head": [
+    0.0,
+    1.03874,
+    0.08838
+   ],
+   "tail": [
+    0.0,
+    1.16809,
+    0.08726
+   ],
+   "roll": 0
+  },
+  {
+   "name": "chest",
+   "parent": "spine",
+   "head": [
+    0.0,
+    1.16809,
+    0.08726
+   ],
+   "tail": [
+    0.0,
+    1.50733,
+    0.04881
+   ],
+   "roll": 0
+  },
+  {
+   "name": "neck",
+   "parent": "chest",
+   "head": [
+    0.0,
+    1.50733,
+    0.04881
+   ],
+   "tail": [
+    0.0,
+    1.60188,
+    0.01746
+   ],
+   "roll": 0
+  },
+  {
+   "name": "head",
+   "parent": "neck",
+   "head": [
+    0.0,
+    1.60188,
+    0.01746
+   ],
+   "tail": [
+    0.0,
+    1.75277,
+    0.01795
+   ],
+   "roll": 0
+  },
+  {
+   "name": "clavicle.L",
+   "parent": "chest",
+   "head": [
+    -0.02265,
+    1.43358,
+    0.03732
+   ],
+   "tail": [
+    -0.18453,
+    1.40451,
+    0.04255
+   ],
+   "roll": 0
+  },
+  {
+   "name": "upperarm.L",
+   "parent": "clavicle.L",
+   "head": [
+    -0.18453,
+    1.40451,
+    0.04255
+   ],
+   "tail": [
+    -0.34841,
+    1.21661,
+    0.04469
+   ],
+   "roll": 0
+  },
+  {
+   "name": "forearm.L",
+   "parent": "upperarm.L",
+   "head": [
+    -0.34841,
+    1.21661,
+    0.04469
+   ],
+   "tail": [
+    -0.4788,
+    1.09261,
+    -0.13928
+   ],
+   "roll": 0
+  },
+  {
+   "name": "hand.L",
+   "parent": "forearm.L",
+   "head": [
+    -0.4788,
+    1.09261,
+    -0.13928
+   ],
+   "tail": [
+    -0.52714,
+    1.04066,
+    -0.22486
+   ],
+   "roll": 0
+  },
+  {
+   "name": "thigh.L",
+   "parent": "hips",
+   "head": [
+    -0.10764,
+    0.94725,
+    0.0673
+   ],
+   "tail": [
+    -0.14958,
+    0.5294,
+    0.03339
+   ],
+   "roll": 0
+  },
+  {
+   "name": "shin.L",
+   "parent": "thigh.L",
+   "head": [
+    -0.14958,
+    0.5294,
+    0.03339
+   ],
+   "tail": [
+    -0.19256,
+    0.10293,
+    0.045
+   ],
+   "roll": 0
+  },
+  {
+   "name": "foot.L",
+   "parent": "shin.L",
+   "head": [
+    -0.19256,
+    0.10293,
+    0.045
+   ],
+   "tail": [
+    -0.20581,
+    0.05853,
+    -0.09489
+   ],
+   "roll": 0
+  },
+  {
+   "name": "toe.L",
+   "parent": "foot.L",
+   "head": [
+    -0.20581,
+    0.05853,
+    -0.09489
+   ],
+   "tail": [
+    -0.20588,
+    0.04724,
+    -0.14147
+   ],
+   "roll": 0
+  },
+  {
+   "name": "clavicle.R",
+   "parent": "chest",
+   "head": [
+    0.02265,
+    1.43358,
+    0.03732
+   ],
+   "tail": [
+    0.18453,
+    1.40451,
+    0.04255
+   ],
+   "roll": 0
+  },
+  {
+   "name": "upperarm.R",
+   "parent": "clavicle.R",
+   "head": [
+    0.18453,
+    1.40451,
+    0.04255
+   ],
+   "tail": [
+    0.34841,
+    1.21661,
+    0.04469
+   ],
+   "roll": 0
+  },
+  {
+   "name": "forearm.R",
+   "parent": "upperarm.R",
+   "head": [
+    0.34841,
+    1.21661,
+    0.04469
+   ],
+   "tail": [
+    0.4788,
+    1.09261,
+    -0.13928
+   ],
+   "roll": 0
+  },
+  {
+   "name": "hand.R",
+   "parent": "forearm.R",
+   "head": [
+    0.4788,
+    1.09261,
+    -0.13928
+   ],
+   "tail": [
+    0.52714,
+    1.04066,
+    -0.22486
+   ],
+   "roll": 0
+  },
+  {
+   "name": "thigh.R",
+   "parent": "hips",
+   "head": [
+    0.10764,
+    0.94725,
+    0.0673
+   ],
+   "tail": [
+    0.14958,
+    0.5294,
+    0.03339
+   ],
+   "roll": 0
+  },
+  {
+   "name": "shin.R",
+   "parent": "thigh.R",
+   "head": [
+    0.14958,
+    0.5294,
+    0.03339
+   ],
+   "tail": [
+    0.19256,
+    0.10293,
+    0.045
+   ],
+   "roll": 0
+  },
+  {
+   "name": "foot.R",
+   "parent": "shin.R",
+   "head": [
+    0.19256,
+    0.10293,
+    0.045
+   ],
+   "tail": [
+    0.20581,
+    0.05853,
+    -0.09489
+   ],
+   "roll": 0
+  },
+  {
+   "name": "toe.R",
+   "parent": "foot.R",
+   "head": [
+    0.20581,
+    0.05853,
+    -0.09489
+   ],
+   "tail": [
+    0.20588,
+    0.04724,
+    -0.14147
+   ],
+   "roll": 0
+  }
+ ]
+}
