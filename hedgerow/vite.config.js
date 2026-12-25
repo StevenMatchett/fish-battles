@@ -12,10 +12,10 @@ export default defineConfig({
     alias: { '@shared': fileURLToPath(new URL('./shared', import.meta.url)) },
   },
   server: {
-    port: 5177,
+    port: Number(process.env.VITE_PORT) || 5177,
     host: true,
     fs: { allow: ['..'] },
-    proxy: { [base + 'ws']: { target: 'ws://localhost:3000', ws: true } },
+    proxy: { [base + 'ws']: { target: `ws://localhost:${process.env.PORT || 3000}`, ws: true } },
   },
-  build: { outDir: fileURLToPath(new URL('./dist', import.meta.url)), emptyOutDir: true, chunkSizeWarningLimit: 1000 },
+  build: { outDir: fileURLToPath(new URL('./dist', import.meta.url)), emptyOutDir: true, chunkSizeWarningLimit: 1200, target: 'es2022' },
 });
