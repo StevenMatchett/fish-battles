@@ -190,7 +190,7 @@ C.aomap_fragment += /* glsl */`
       vec4 g = gridAt( cameraPosition + vFogW + wn * 0.32, 0.0 ); vec2 gd = g.ba * 2.0 - 1.0;
       float sky = g.r * g.r * ( 3.0 - 2.0 * g.r ) * 0.35 + g.r * 0.65;
       sky *= clamp( 1.0 + 1.15 * dot( sn.xz, gd ), 0.3, 1.8 );
-      reflectedLight.indirectDiffuse *= sky + 0.022;
+      reflectedLight.indirectDiffuse *= sky + 0.045;
       reflectedLight.indirectSpecular *= clamp( sky * 1.15, 0.015, 1.0 );
       reflectedLight.indirectDiffuse += ( uBounce * g.g * g.g * clamp( 1.0 + 0.7 * dot( sn.xz, gd ), 0.4, 1.6 ) + hLampAmb ) * RECIPROCAL_PI * material.diffuseColor;
     }

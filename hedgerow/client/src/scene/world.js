@@ -15,7 +15,7 @@ const clouds = { day: texture('sky_day.webp'), night: texture('sky_night.webp') 
 for (const t of Object.values(clouds)) { t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
 const grid = loadGrid(`${import.meta.env.BASE_URL}tex/sky_volume.bin`);
 
-const LAMP = new THREE.Color(1, 0.68, 0.38).multiplyScalar(13); // irradiance a metre away
+const LAMP = new THREE.Color(1, 0.68, 0.38).multiplyScalar(24); // irradiance a metre away
 const TOWN_R = 56; // half-size of the whole-town shadow map
 const BASIS = new THREE.Matrix4(), RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
 
@@ -60,7 +60,7 @@ export class World {
     lamps.forEach((l, i) => {
       bulbs.setMatrixAt(i, BASIS.makeTranslation(l.x, l.y + LAMP_LIFT, l.z));
       const s = new THREE.Sprite(this.haloMat);
-      s.position.set(l.x, l.y + LAMP_LIFT, l.z); s.scale.setScalar(2.2);
+      s.position.set(l.x, l.y + LAMP_LIFT, l.z); s.scale.setScalar(2.8);
       this.glow.add(s);
     });
     bulbs.frustumCulled = false;
@@ -155,7 +155,7 @@ export class World {
     this.adapt(dt, cam, fwd);
     this.sunLit ||= new THREE.Color(); this.lampLit ||= new THREE.Color(); this.ambLit ||= new THREE.Color();
     this.sunLit.copy(this.sun.color).multiplyScalar(this.sun.intensity * (this.night ? 0.16 : 0.3));
-    this.lampLit.copy(L.uLamp.value).multiplyScalar(0.16);
+    this.lampLit.copy(L.uLamp.value).multiplyScalar(0.34);
     this.ambLit.copy(this.sky.horizon).multiplyScalar(this.night ? 0.5 : 0);
     if (!this.night) return;
     for (const s of this.stalls.children) s.children.at(-1).position.y = 2 + Math.sin(t * 2 + s.position.x) * 0.06;
@@ -188,8 +188,8 @@ export class World {
       const lit = this.shadows && rayWorld(cam.x, cam.y - 0.15, cam.z, this.dir.x, this.dir.y, this.dir.z, 60) < 60 ? 0 : 1;
       const g = this.light;
       g.sky = sky0 + b0 * 0.35; g.sunT = lit; g.lamp = l0;
-      const seen = this.night ? 0.62 + 0.38 * Math.min(1, sky / w) + Math.min(0.5, (lamp / w) * 2.2) : Math.min(1, sky / w + (bn / w) * 0.5);
-      this.expT = this.night ? 1.12 / (0.55 + 0.45 * seen) : 1.06 / (0.3 + 0.7 * seen ** 0.75);
+      const seen = this.night ? 0.3 + 0.7 * Math.min(1, sky / w) + Math.min(0.5, (lamp / w) * 2.2) : Math.min(1, sky / w + (bn / w) * 0.5);
+      this.expT = this.night ? 1.2 / (0.42 + 0.58 * seen) : 1.06 / (0.3 + 0.7 * seen ** 0.75);
     }
     const g = this.light, k = this.snap ? 1 : 1 - Math.exp(-dt * (this.expT < this.exposure ? 2.4 : 1.3)), q = this.snap ? 1 : 1 - Math.exp(-dt * 7);
     this.snap = false;
