@@ -29,11 +29,12 @@ def atlas(out, names, cols, size):
         if not name: continue
         y, x = (k // cols) * size, (k % cols) * size; A[y:y + size, x:x + size], N[y:y + size, x:x + size] = cell(name, size)
     Image.fromarray(mute(A)).save(f'{OUT}nat_{out}.webp', quality=86, alpha_quality=90, method=6, exact=True)
-    Image.fromarray(N).resize((cols * size // 2, rows * size // 2), Image.LANCZOS).save(f'{OUT}nat_{out}_n.webp', quality=88, method=6)
+    Image.fromarray(N if out == 'leaves' else np.array(Image.fromarray(N).resize((cols * size // 2, rows * size // 2), Image.LANCZOS))).save(f'{OUT}nat_{out}_n.webp', quality=88, method=6)
 atlas('leaves', ['elm', 'beech', 'thorn', 'ivy'], 2, 1024)
 atlas('plants', ['grass1', 'grass2', 'grass3', 'dry1', 'nettle', 'daisy', 'butter', 'poppy', 'dock', 'clover', 'fern', '', 'litter', 'litter2', '', ''], 4, 512)
-Image.fromarray(mute(np.array(Image.open(f'{CELLS}/thicket_a.png').convert('RGB')), .74)).save(f'{OUT}nat_thicket.webp', quality=85, method=6)
-Image.open(f'{CELLS}/thicket_n.png').convert('RGB').resize((512, 512), Image.LANCZOS).save(f'{OUT}nat_thicket_n.webp', quality=88, method=6)
+for name, k in (('thicket', .74), ('turf', .85)):
+    Image.fromarray(mute(np.array(Image.open(f'{CELLS}/{name}_a.png').convert('RGB')), k)).save(f'{OUT}nat_{name}.webp', quality=88, method=6)
+    Image.open(f'{CELLS}/{name}_n.png').convert('RGB').save(f'{OUT}nat_{name}_n.webp', quality=86, method=6)
 
 # ---- tileable noise by shaping white noise in the frequency domain
 def spectral(n, f):

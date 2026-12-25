@@ -30,6 +30,23 @@ const toSolid = new Float32Array(W * H);
   for (let j = 1; j < H; j++) for (let i = 1; i < W - 1; i++) { const k = j * W + i; toSolid[k] = Math.min(toSolid[k], toSolid[k - 1] + D, toSolid[k - W] + D, toSolid[k - W - 1] + E, toSolid[k - W + 1] + E); }
   for (let j = H - 2; j >= 0; j--) for (let i = W - 2; i > 0; i--) { const k = j * W + i; toSolid[k] = Math.min(toSolid[k], toSolid[k + 1] + D, toSolid[k + W] + D, toSolid[k + W + 1] + E, toSolid[k + W - 1] + E); }
 }
+// where feet have worn the grass away: [half width, points...], and the same turned half a circle
+const PATHS = [
+  [0.75, -42, -1, -37, 1, -32, 2.4, -30, 2.6], [0.55, -39, -7, -34, -10.2, -29.5, -11.5, -27.5, -14, -24, -13.2, -23.6, -12], [0.6, -24, -13, -21.5, -16.5, -18.8, -18.4, -15.6, -18.9], [0.45, -19.2, -21, -19, -18.4],
+  [0.55, -39, 8, -36, 13, -33.5, 18, -30, 20.2, -25, 20, -22, 21], [0.5, -24, 17, -23.6, 19.4], [0.4, -19, -1.6, -18.8, 0.4], [0.4, -21, 7, -20.6, 4.8], [0.5, -34, -10, -36, -17, -38, -24], [0.45, -34, 18, -37, 22], [0.5, -16, 25.5, -13, 25.2], [0.4, -23, -9.6, -30, -3, -32, 1.6],
+];
+/** 0 on open grass, towards 1 in the middle of a trodden path. */
+export function wornAt(x, z) {
+  let best = 0;
+  const wx = x + (noise2(x * 0.7, z * 0.7) - 0.5) * 1.1, wz = z + (noise2(x * 0.7 + 50, z * 0.7) - 0.5) * 1.1;
+  for (const [w, ...p] of PATHS) for (const s of [1, -1]) for (let i = 0; i < p.length - 2; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, qx = wx * s - ax, qz = wz * s - az;
+    if (Math.abs(qx - dx / 2) > Math.abs(dx) / 2 + 2 || Math.abs(qz - dz / 2) > Math.abs(dz) / 2 + 2) continue;
+    const t = Math.min(1, Math.max(0, (qx * dx + qz * dz) / (dx * dx + dz * dz))), d = Math.hypot(qx - dx * t, qz - dz * t);
+    best = Math.max(best, 1 - Math.min(1, Math.max(0, (d - w * 0.5) / (w * 1.1))));
+  }
+  return best;
+}
 export function groundAt(x, z) {
   const i = Math.floor((x + BOUNDS.x) / CELL), j = Math.floor((z + BOUNDS.z) / CELL);
   if (i < 0 || j < 0 || i >= W || j >= H) return null;
@@ -42,7 +59,9 @@ export function groundAt(x, z) {
 const openings = decor.filter((d) => d.type === 'window' || d.type === 'door');
 
 export function buildHedges(group) {
-  const R = random(77), core = { p: [], n: [], uv: [], c: [], i: [] }, sets = [new Cards(), new Cards(), new Cards(), new Cards(), new Cards()];
+  const R = random(77), core = { p: [], n: [], uv: [], c: [], i: [] }, sets = new Map(), creepers = new Map();
+  // cards go into chunks of about 15 m, each thinned out by its own distance
+  const chunk = (map, p) => { const k = `${Math.floor(p.x / 15)},${Math.floor(p.z / 16)}`; if (!map.has(k)) map.set(k, new Cards()); return map.get(k); };
   const face = (o, u, v, n, lu, lv, tint) => {
     // a gently lumpy sheet, never pushed inwards, so it blocks sight exactly where the box does
     const nu = Math.max(1, Math.min(60, Math.round(lu / 0.8))), nv = Math.max(1, Math.round(lv / 0.6)), b = core.p.length / 3;
@@ -51,7 +70,7 @@ export function buildHedges(group) {
       const lump = i && j && i < nu && j < nv ? 0.05 * noise2(p.x * 1.7 + p.y, p.z * 1.7 + p.y * 1.3) : 0;
       p.addScaledVector(n, lump); core.p.push(p.x, p.y, p.z);
       const nn = n.clone().addScaledVector(u, (noise2(p.x * 2 + 9, p.y * 2 + p.z * 2) - 0.5) * 0.9).addScaledVector(v, (noise2(p.z * 2 + p.x, p.y * 2 + 5) - 0.4) * 0.9).normalize(); core.n.push(nn.x, nn.y, nn.z);
-      core.uv.push((p.x * Math.abs(u.x) + p.z * Math.abs(u.z)) / 1.5, (v.y ? p.y : p.x * Math.abs(v.x) + p.z * Math.abs(v.z)) / 1.5);
+      core.uv.push((p.x * Math.abs(u.x) + p.z * Math.abs(u.z)) / 1.15, (v.y ? p.y : p.x * Math.abs(v.x) + p.z * Math.abs(v.z)) / 1.15);
       const k = tint * (0.45 + 0.55 * Math.min(1, p.y / 1.1)); core.c.push(k, k, k);
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const q = b + j * (nu + 1) + i; core.i.push(q, q + 1, q + nu + 2, q, q + nu + 2, q + nu + 1); }
@@ -59,7 +78,6 @@ export function buildHedges(group) {
   for (const b of boxes) {
     if (b.m !== 'hedge') continue;
     const rim = Math.abs(b.x0 + b.x1) / 2 > 43 || Math.abs(b.z0 + b.z1) / 2 > 31.5, h = b.y1 - b.y0;
-    const set = sets[rim ? (Math.abs(b.x0 + b.x1) / 2 > 43 ? (b.x0 > 0 ? 0 : 1) : b.z0 > 0 ? 2 : 3) : 4];
     const X = V(1, 0, 0), Z = V(0, 0, 1), dx = b.x1 - b.x0, dz = b.z1 - b.z0;
     // [origin, along, up, outward, length, height]
     const faces = [
@@ -83,11 +101,11 @@ export function buildHedges(group) {
         const tip = p.clone().addScaledVector(up, size); if (tip.y < 0.02) up.y = Math.abs(up.y);
         const lit = (0.62 + 0.5 * Math.min(1, p.y / 1.3)) * (0.86 + 0.24 * noise2(p.x * 0.8 + p.y, p.z * 0.8)) * (top ? 1.05 : 1), v2 = R(0.82, 1.1), warm = R(-0.06, 0.1);
         const lean = n.clone().multiplyScalar(0.75).add(V(R(-0.45, 0.45), R(0, 0.55), R(-0.45, 0.45))).normalize();
-        set.add({ base: p.clone().addScaledVector(n, -0.09).addScaledVector(up, -size * 0.18), up, right: right.negate(), w: size, h: size, cell: LEAF[R() < 0.95 ? 'thorn' : 'elm'], normal: (q, nn) => nn.copy(lean), tint: [0.92 * v2 * (1 + warm), 0.93 * v2, 0.86 * v2], shade0: lit * 0.5, shade1: lit, bend: R(-0.05, 0.22), nu: 1, nv: 2, wind0: 0, wind1: top ? 0.35 : 0.2, flip: R() < 0.5 });
+        chunk(sets, p).add({ base: p.clone().addScaledVector(n, -0.09).addScaledVector(up, -size * 0.18), up, right: right.negate(), w: size, h: size, cell: LEAF[R() < 0.95 ? 'thorn' : 'elm'], normal: (q, nn) => nn.copy(lean), tint: [0.92 * v2 * (1 + warm), 0.93 * v2, 0.86 * v2], shade0: lit * 0.5, shade1: lit, bend: R(-0.05, 0.22), nu: 1, nv: 2, wind0: 0, wind1: top ? 0.35 : 0.2, flip: R() < 0.5 });
       }
     }
   }
-  buildIvy(sets[4], R);
+  buildIvy((p) => chunk(creepers, p), R);
   const g = new THREE.BufferGeometry();
   for (const [k, arr, s] of [['position', core.p, 3], ['normal', core.n, 3], ['uv', core.uv, 2], ['color', core.c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(arr, s));
   g.setIndex(core.i);
@@ -95,36 +113,52 @@ export function buildHedges(group) {
   inner.castShadow = inner.receiveShadow = true;
   group.add(inner);
   const mat = leafMaterial({ map: TEX.leaves, normalMap: TEX.leavesN, thru: 0.4 });
-  return sets.map((s) => { const m = new THREE.Mesh(s.geometry(), mat); m.receiveShadow = true; group.add(m); return m; });
+  const list = [];
+  for (const [map, tris] of [[sets, 4], [creepers, 4]]) for (const c of map.values()) {
+    const g = c.shuffle(R, tris).geometry(), m = new THREE.Mesh(g, mat);
+    g.computeBoundingSphere(); m.receiveShadow = true; m.userData.all = g.index.count; m.userData.step = tris * 3; m.userData.keep = map === creepers ? 0.4 : 0.22;
+    group.add(m); list.push(m);
+  }
+  return { meshes: list, follow: (v) => thin(list, v, 9, 34) };
 }
 
+/** Draw every card up close and only a share of them further off; the core behind carries the rest. */
+function thin(list, v, near, far) {
+  for (const m of list) {
+    const b = m.geometry.boundingSphere, d = Math.max(0, Math.hypot(b.center.x - v.x, b.center.z - v.z) - b.radius * 0.8), t = Math.min(1, Math.max(0, (d - near) / (far - near)));
+    m.geometry.setDrawRange(0, Math.round((m.userData.all * (1 - (1 - m.userData.keep) * Math.sqrt(t))) / m.userData.step) * m.userData.step);
+  }
+}
 /** Ivy climbing outside walls: [x or z axis of the wall, its outer plane, from, to, height, outward sign]. */
 const IVY = [
   ['z', -27, -11.9, -8.4, 5.3, -1], ['x', -1.5, -22.6, -20.4, 3.4, 1], ['z', -16, -1.9, -3.6, 4.2, 1],
   ['z', -27, 7.4, 11, 4.8, -1], ['x', 17, -18, -16.1, 5.6, 1], ['x', -21, -13.9, -12.2, 5.7, 1], ['z', -22, -29, -26, 5.2, -1],
   ['x', 21, -27.8, -24, 3.1, -1], ['z', -28, 21.2, 23, 3.2, -1],
 ];
-function buildIvy(cards, R) {
+function buildIvy(chunk, R) {
   for (const turn of [1, -1]) for (const [axis, plane, a, b, top, out] of IVY) {
     const n = axis === 'x' ? V(0, 0, out * turn) : V(out * turn, 0, 0), side = V().crossVectors(UP, n), lo = Math.min(a, b), hi = Math.max(a, b);
     const seed = R(0, 50), blocked = (p) => openings.some((d) => Math.abs((axis === 'x' ? p.z : p.x) - (axis === 'x' ? d.z : d.x)) < 0.6 && Math.abs((axis === 'x' ? p.x : p.z) - (axis === 'x' ? d.x : d.z)) < d.w / 2 + (d.type === 'window' ? 0.62 * d.w : 0.2) + 0.12 && p.y > d.y - 0.35 && p.y < d.y + d.h + 0.25);
-    for (let c = 0, N = Math.round((hi - lo) * top * 13); c < N; c++) {
+    for (let c = 0, N = Math.round((hi - lo) * top * 17); c < N; c++) {
       const s = R(), y = Math.pow(R(), 1.25) * top, reach = top * (0.35 + 0.9 * noise2(seed + s * (hi - lo) * 0.9, seed)) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, Math.max(0, s * 0.94 + 0.03))) ** 0.5);
       if (y > reach) continue;
       const u = turn * (lo + s * (hi - lo)), p = axis === 'x' ? V(u, y, turn * plane) : V(turn * plane, y, u);
       if (blocked(p)) continue;
-      const thick = 1 - y / reach, size = R(0.42, 0.62) + 0.4 * thick, spin = R(-2.6, 2.6), up = UP.clone().multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin)).addScaledVector(n, R(0.04, 0.2)).normalize();
+      const thick = 1 - y / reach, size = R(0.5, 0.72) + 0.22 * thick, spin = R(-2.6, 2.6), up = UP.clone().multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin)).addScaledVector(n, R(0.04, 0.2)).normalize();
       if (blocked(p.clone().addScaledVector(up, size * 0.35)) || blocked(p.clone().addScaledVector(up, -size * 0.35)) || p.y < 0.1) continue;
       const lit = (0.55 + 0.45 * Math.min(1, y / 1)) * R(0.8, 1.08);
-      cards.add({ base: p.addScaledVector(n, 0.02 + 0.1 * thick * R()).addScaledVector(up, -size * 0.5), up, right: V().crossVectors(up, n).normalize().applyAxisAngle(up, R(-0.3, 0.3)).negate(), w: size, h: size, cell: LEAF.ivy, normal: (q, o) => o.copy(n).addScaledVector(UP, 0.35).addScaledVector(side, Math.sin(c) * 0.4), tint: [1.4, 1.22, 0.95], shade0: lit * 0.6, shade1: lit, bend: R(-0.12, 0.05), nu: 1, nv: 2, wind0: 0.03, wind1: 0.09, flip: R() < 0.5 });
+      chunk(p).add({ base: p.addScaledVector(n, 0.02 + 0.1 * thick * R()).addScaledVector(up, -size * 0.5), up, right: V().crossVectors(up, n).normalize().applyAxisAngle(up, R(-0.3, 0.3)).negate(), w: size, h: size, cell: LEAF.ivy, normal: (q, o) => o.copy(n).addScaledVector(UP, 0.35).addScaledVector(side, Math.sin(c) * 0.4), tint: [1.12, 1.06, 0.95], shade0: lit * 0.6, shade1: lit, bend: R(-0.12, 0.05), nu: 1, nv: 2, wind0: 0.03, wind1: 0.09, flip: R() < 0.5 });
     }
   }
 }
 
 // ---------------------------------------------------------------- flowers, weeds, fallen leaves
 export function buildPlants(group) {
-  const R = random(123), cards = new Cards(), trees = decor.filter((d) => d.type === 'tree');
-  const plant = (cell, x, y, z, w, h, tint = 1, quads = 3) => {
+  const R = random(123), all = new Map(), trees = decor.filter((d) => d.type === 'tree');
+  let cards;
+  const at = (x, z) => { const k = `${Math.floor(x / 15)},${Math.floor(z / 16)}`; if (!all.has(k)) all.set(k, new Cards()); cards = all.get(k); };
+  const plant = (cell, x, y, z, w, h, tint = 1, quads = 2) => {
+    at(x, z);
     const a = R(0, 3.14);
     for (let q = 0; q < quads; q++) {
       const b = a + (q * Math.PI) / quads, right = V(Math.cos(b), 0, Math.sin(b)), lean = V(-Math.sin(b), 0, Math.cos(b)).multiplyScalar(R(-0.3, 0.3)), k = tint * R(0.85, 1.08);
@@ -132,8 +166,9 @@ export function buildPlants(group) {
     }
   };
   const flat = (cell, x, y, z, s, k) => {
+    at(x, z);
     const a = R(0, 6.28), t = V(Math.cos(a), R(-0.03, 0.03), Math.sin(a)), r = V(-Math.sin(a), 0, Math.cos(a));
-    cards.add({ base: V(x, y + R(0.008, 0.02), z).addScaledVector(t, -s / 2), up: t.normalize(), right: r, w: s, h: s, cell: PLANT[cell], normal: (p, n) => n.set(0, 1, 0), tint: [k, k, k], shade0: 1, shade1: 1, bend: 0, nu: 1, nv: 1, wind0: 0, wind1: 0 });
+    cards.add({ base: V(x, y + R(0.008, 0.02), z).addScaledVector(t, -s / 2), up: t.normalize(), right: r, w: s, h: s, cell: PLANT[cell], normal: (p, n) => n.set(0, 1, 0), tint: [k, k, k], shade0: 1, shade1: 1, bend: 0, nu: 1, nv: 2, wind0: 0, wind1: 0 });
   };
   for (let i = 0; i < 26000; i++) {
     const x = R(-BOUNDS.x, BOUNDS.x), z = R(-BOUNDS.z, BOUNDS.z), g = groundAt(x, z);
@@ -141,7 +176,7 @@ export function buildPlants(group) {
     const near = g.edge, patch = noise2(x * 0.22 + 40, z * 0.22), p2 = noise2(x * 0.5, z * 0.5 + 70), r = R();
     if (g.m === 'grass') {
       if (near < 0.45 && near > 0.05) { if (r < 0.5) plant(R.pick(['nettle', 'nettle', 'fern', 'dock', 'grass3']), x, g.y, z, R(0.26, 0.4), R(0.18, 0.29)); }
-      else if (patch > 0.6 && r < 0.17) plant(p2 > 0.62 ? 'butter' : p2 > 0.3 ? 'daisy' : 'poppy', x, g.y, z, R(0.18, 0.26), R(0.13, 0.18));
+      else if (patch > 0.66 && r < 0.10) plant(p2 > 0.62 ? 'butter' : p2 > 0.3 ? 'daisy' : 'poppy', x, g.y, z, R(0.18, 0.26), R(0.13, 0.18));
       else if (r < 0.1) plant(R.pick(['dock', 'clover', 'clover', 'grass3']), x, g.y, z, R(0.2, 0.32), R(0.08, 0.15));
     } else if (g.m === 'cobble' && near < 0.4 && near > 0.04 && r < 0.42) plant(R.pick(['dock', 'grass1', 'grass2', 'clover', 'dry1', 'nettle']), x, g.y, z, R(0.12, 0.26), R(0.06, 0.17), 0.85);
     // leaves gather under trees and against walls
@@ -151,9 +186,47 @@ export function buildPlants(group) {
       if (R() < want) flat(R() < 0.35 ? 'litter' : 'litter2', x, g.y, z, R(0.22, 0.42), R(0.55, 0.95));
     }
   }
-  const m = new THREE.Mesh(cards.geometry(), leafMaterial({ map: TEX.plants, normalMap: TEX.plantsN, thru: 0.45, normalScale: 0.6 }));
-  m.receiveShadow = true;
-  group.add(m);
+  const mat = leafMaterial({ map: TEX.plants, normalMap: TEX.plantsN, thru: 0.3, normalScale: 0.6 }), list = [];
+  for (const c of all.values()) {
+    const g = c.shuffle(R, 4).geometry(), m = new THREE.Mesh(g, mat);
+    g.computeBoundingSphere(); m.receiveShadow = true; m.userData.all = g.index.count; m.userData.step = 12; m.userData.keep = 0;
+    group.add(m); list.push(m);
+  }
+  return { meshes: list, material: mat, follow: (v) => thin(list, v, 7, 32) };
+}
+
+/** The sward itself: turf over the 'grass' boxes, worn through to the earth on paths and against walls. */
+export function buildTurf(group) {
+  const n = W * H, d = new Uint8Array(n);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const k = j * W + i; if (kind[k] !== 'grass' || solid[k]) continue;
+    const x = (i + 0.5) * CELL - BOUNDS.x, z = (j + 0.5) * CELL - BOUNDS.z, worn = wornAt(x, z);
+    d[k] = 255 * Math.min(1, Math.max(0, 1.06 - worn * 1.02 - 0.45 * Math.max(0, 0.62 - noise2(x * 0.45 + 3, z * 0.45) * 1.6)));
+  }
+  const mask = new THREE.DataTexture(d, W, H, THREE.RedFormat); mask.minFilter = mask.magFilter = THREE.LinearFilter; mask.unpackAlignment = 1; mask.needsUpdate = true;
+  const p = [], idx = [], nn = [], uv = [], S = 4;
+  for (let z = -BOUNDS.z; z < BOUNDS.z; z += S) for (let x = -BOUNDS.x; x < BOUNDS.x; x += S) {
+    let any = false; for (let a = 0.1; a < S && !any; a += 0.4) for (let b = 0.1; b < S && !any; b += 0.4) any = groundAt(x + a, z + b)?.m === 'grass';
+    if (!any) continue;
+    const q = p.length / 3; for (const [a, b] of [[0, S], [S, S], [S, 0], [0, 0]]) { p.push(x + a, 0.004, z + b); nn.push(0, 1, 0); uv.push((x + a) / 1.9, -(z + b) / 1.9); }
+    idx.push(q, q + 1, q + 2, q, q + 2, q + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const mat = new THREE.MeshStandardMaterial({ map: TEX.turf, normalMap: TEX.turfN, roughness: 0.92, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  mat.normalScale.setScalar(0.8);
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uMask = { value: mask }; s.uniforms.uScum = { value: TEX.scum };
+    s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vP;\nvoid main() { vP = position;');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec3 vP; uniform sampler2D uMask, uScum;\nvoid main() {').replace('#include <map_fragment>', `
+      // two turned copies, swapped by slow noise, so the tile never shows
+      vec3 slow = vec3(texture2D(uScum, vP.xz * 0.043).b, texture2D(uScum, vP.xz * 0.137 + 0.4).b, texture2D(uScum, vP.zx * 0.61).b) - 0.5;
+      vec2 u2 = mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.87 + 0.31; float pick = smoothstep(-0.05, 0.05, slow.y + slow.z * 0.4);
+      vec3 turf = mix(texture2D(map, vMapUv).rgb, texture2D(map, u2).rgb, pick); float tall = dot(turf, vec3(3.0, 5.0, 1.0));
+      turf *= 1.0 + 0.9 * slow.x + 0.7 * slow.y; turf *= mix(vec3(1.0), vec3(1.28, 1.08, 0.88), clamp(slow.x * 2.6 + slow.z, 0.0, 1.0));
+      float cover = texture2D(uMask, vP.xz / vec2(${(BOUNDS.x * 2).toFixed(1)}, ${(BOUNDS.z * 2).toFixed(1)}) + 0.5).r + slow.z * 0.45 * step(0.02, texture2D(uMask, vP.xz / vec2(${(BOUNDS.x * 2).toFixed(1)}, ${(BOUNDS.z * 2).toFixed(1)}) + 0.5).r);
+      diffuseColor = vec4(turf, smoothstep(0.34, 0.62, cover + (tall - 0.7) * 0.22));`);
+  };
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -0.5; group.add(m);
   return m;
 }
 
@@ -172,8 +245,8 @@ export class Grass {
         const patch = noise2(px * 0.35, pz * 0.35) * 0.65 + noise2(px * 1.1 + 30, pz * 1.1) * 0.35, foot = Math.exp(-g.edge * 2.4);
         let h, d = R();
         if (g.m === 'grass') {
-          if (d > 0.42 + patch * 0.75 + foot) continue; // worn, thinner patches
-          h = (0.09 + 0.075 * patch) * R(0.72, 1.2) + 0.05 * foot;
+          const worn = wornAt(px, pz); if (d > (0.42 + patch * 0.75 + foot) * (1 - worn * 1.05)) continue; // worn, thinner patches
+          h = (0.075 + 0.075 * patch) * (1 - 0.5 * worn) * R(0.72, 1.2) + 0.05 * foot;
         } else if (g.m === 'cobble' && g.edge < 0.5 && d < 0.3) h = R(0.03, 0.09);
         else continue;
         const dry = Math.min(1, Math.max(0, noise2(px * 0.16 + 9, pz * 0.16 + 3) * 1.3 - 0.6 + R(-0.15, 0.2)));
@@ -181,15 +254,11 @@ export class Grass {
         near.push(...row);
         if (i % 3 === 0) far.push(...row);
       }
-      if (near.length) this.cells.push({ x: x + TILE / 2, z: z + TILE / 2, near: new Float32Array(near), far: new Float32Array(far), sphere: new THREE.Sphere(V(x + TILE / 2, 0, z + TILE / 2), TILE * 0.75) });
+      if (near.length) this.cells.push({ x: x + TILE / 2, z: z + TILE / 2, near: new Float32Array(near), far: new Float32Array(far) });
     }
     this.near = this.mesh(blades(R), 3600, true);
     this.far = this.mesh(crossed(), 16000, false);
     group.add(this.near, this.far);
-    this.key = '';
-    this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.pos = V();
-    // the camera is only known at draw time; an empty first draw is replaced on the next frame
-    this.far.onBeforeRender = (r, s, cam) => { if (!cam.isReflection) this.follow(cam); };
   }
   mesh(geo, max, real) {
     const g = new THREE.InstancedBufferGeometry();
@@ -217,29 +286,22 @@ export class Grass {
     m.frustumCulled = false; m.receiveShadow = true;
     return m;
   }
-  follow(cam) {
-    cam.getWorldPosition(this.pos);
-    const d = cam.matrixWorld.elements, key = `${Math.round(this.pos.x * 1.5)},${Math.round(this.pos.z * 1.5)},${Math.round(Math.atan2(d[8], d[10]) * 7)},${Math.round(d[9] * 5)},${Math.round(cam.fov / 8)}`;
-    if (key === this.key) return;
-    this.key = key;
-    this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    const pad = 2.2, A = this.near.geometry, B = this.far.geometry;
-    const l = Math.hypot(d[8], d[10]) || 1, fx = -d[8] / l, fz = -d[10] / l, half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect);
-    const wide = Math.abs(d[9]) > 0.75 ? -1 : Math.cos(Math.min(3.1, half * (1 + Math.abs(d[9]) * 0.8) + 0.3));
+  follow(v) {
+    const A = this.near.geometry, B = this.far.geometry;
     let a = 0, b = 0;
     for (const c of this.cells) {
-      const q = Math.hypot(c.x - this.pos.x, c.z - this.pos.z);
-      if (q > FAR + TILE) continue;
-      c.sphere.radius = TILE * 0.75 + pad + q * 0.16; // room to turn before the next refill
-      if (!this.frustum.intersectsSphere(c.sphere)) continue;
+      const q = Math.hypot(c.x - v.x, c.z - v.z);
+      if (q > FAR + TILE || !v.sees(c.x, c.z, TILE * 0.75)) continue;
       if (q < NEAR + TILE * 0.75) for (let i = 0, s = c.near, o = A.buf.array; i < s.length && a < o.length; i += 8) {
         // tuft by tuft up close, where each one costs 72 triangles
-        const x = s[i] - this.pos.x, z = s[i + 2] - this.pos.z, r = x * x + z * z, pick = (s[i + 3] * 7.31) % 1, end = NEAR + 0.8 - pick * 4;
-        if (r > end * end || (r > 6 && x * fx + z * fz < Math.sqrt(r) * wide)) continue;
+        const x = s[i] - v.x, z = s[i + 2] - v.z, r = x * x + z * z, pick = (s[i + 3] * 7.31) % 1, end = NEAR + 0.8 - pick * 4;
+        if (r > end * end || !v.sees(s[i], s[i + 2], 0.8)) continue;
         for (let k = 0; k < 8; k++) o[a + k] = s[i + k];
         a += 8;
       }
-      if (q > 1 && b + c.far.length <= B.buf.array.length) { B.buf.array.set(c.far, b); b += c.far.length; }
+      // rows are in random order, so a shorter copy is a thinner lawn
+      const share = Math.floor((c.far.length / 8) * (q < 16 ? 1 : q < 28 ? 0.6 : 0.35)) * 8;
+      if (b + share <= B.buf.array.length) { B.buf.array.set(share < c.far.length ? c.far.subarray(0, share) : c.far, b); b += share; }
     }
     for (const [g, n] of [[A, a], [B, b]]) { g.instanceCount = n / 8; g.buf.clearUpdateRanges(); g.buf.addUpdateRange(0, n); g.buf.needsUpdate = true; }
   }

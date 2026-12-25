@@ -98,15 +98,14 @@ function grow(kind) {
   return { bark: bark.geometry(), leaves: leaves.geometry(), lodBark: lodBark.geometry(), lodLeaves: lod.geometry() };
 }
 
-/** Returns the meshes only the canal's mirror draws, and the ones it leaves out. */
+const DETAIL = 24; // metres out to which a tree gets all its leaves
 export function buildTrees(group) {
-  const only = [], skip = [];
   const kinds = KINDS.map(grow), R = random(5);
   const barkMat = new THREE.MeshStandardMaterial({ map: TEX.bark, normalMap: TEX.barkN, roughness: 0.93, vertexColors: true });
   barkMat.normalScale.setScalar(1.4);
   const leafMat = leafMaterial({ map: TEX.leaves, normalMap: TEX.leavesN, thru: 0.62 }), depthMat = leafDepth(TEX.leaves);
   const near = [[], [], []], far = [[], [], []];
-  const put = (list, x, y, z, s, sy = s) => list.push(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, R(0, 6.28)), V(s, sy, s)));
+  const put = (list, x, y, z, s, sy = s) => list.push({ x, z, m: new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, R(0, 6.28)), V(s, sy, s)) });
   decor.filter((d) => d.type === 'tree').forEach((d) => {
     const ax = Math.abs(d.x), kind = ax < 20 || Math.abs(ax - 30) < 1 ? 2 : (Math.round(ax) + (d.x > 0 ? 1 : 0)) % 2;
     put(near[kind], d.x, 0, d.z, 1, R(0.93, 1.06));
@@ -122,21 +121,25 @@ export function buildTrees(group) {
   ring(5, 9, 1.4, 0.75, 1.1); ring(17, 7.5, 3.5, 0.95, 1.4); ring(38, 10, 6, 1.1, 1.6);
   // poplars down both banks of the canal, where the view runs furthest
   for (const [side, x0, x1] of [[-1, -13.6, -2.4], [1, 2.4, 13.6]]) for (let i = 0; i < 9; i++) for (const x of [x0, x1]) put(far[2], x + R(-0.4, 0.4), 0, side * (39 + i * 9 + R(-1, 1)), R(1.05, 1.25), R(1.15, 1.45));
-  const add = (geo, mat, list, shadow, depth) => {
-    if (!list.length) return null;
-    const m = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((q, i) => m.setMatrixAt(i, q));
-    m.castShadow = shadow; m.receiveShadow = shadow;
+  const add = (geo, mat, n, shadow, depth) => {
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    m.castShadow = shadow; m.receiveShadow = shadow; m.frustumCulled = false; m.count = 0;
     if (depth) m.customDepthMaterial = depth;
-    m.computeBoundingSphere();
     group.add(m);
     return m;
   };
-  kinds.forEach((k, i) => {
-    skip.push(add(k.bark, barkMat, near[i], true), add(k.leaves, leafMat, near[i], true, depthMat));
-    only.push(add(k.lodBark, barkMat, near[i], false), add(k.lodLeaves, leafMat, near[i], false));
-    add(k.lodBark, barkMat, far[i], false); add(k.lodLeaves, leafMat, far[i], false);
-  });
-  for (const m of only) m.visible = false;
-  return { only, skip };
+  const sets = kinds.map((k, i) => ({
+    near: near[i], far: far[i],
+    full: [add(k.bark, barkMat, near[i].length, true), add(k.leaves, leafMat, near[i].length, true, depthMat)],
+    light: [add(k.lodBark, barkMat, near[i].length, true), add(k.lodLeaves, leafMat, near[i].length, true, depthMat)],
+    back: [add(k.lodBark, barkMat, far[i].length, false), add(k.lodLeaves, leafMat, far[i].length, false)],
+  }));
+  const fill = (meshes, list) => { for (const m of meshes) { list.forEach((t, i) => m.setMatrixAt(i, t.m)); m.count = list.length; m.instanceMatrix.needsUpdate = true; } };
+  return (v) => {
+    for (const s of sets) {
+      // trees of the town stay in even behind the viewer: they still throw shadows
+      const close = (t) => Math.hypot(t.x - v.x, t.z - v.z) < DETAIL;
+      fill(s.full, s.near.filter(close)); fill(s.light, s.near.filter((t) => !close(t))); fill(s.back, s.far.filter((t) => v.sees(t.x, t.z, 6)));
+    }
+  };
 }
