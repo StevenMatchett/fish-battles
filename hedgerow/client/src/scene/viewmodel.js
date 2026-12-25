@@ -197,7 +197,7 @@ export class ViewModel {
     // raise, swing, throw
     const low = ease(this.low); p.y -= low * 0.27; p.z += low * 0.05; rx -= low * 0.55; rz += low * 0.35; ry += low * 0.25;
     const m = this.melee > 0 ? 1 - this.melee : 0, jab = this.melee > 0 ? (m < 0.22 ? -ease(m / 0.22) * 0.35 : m < 0.42 ? -0.35 + ease((m - 0.22) / 0.2) * 1.35 : 1 - ease((m - 0.42) / 0.58)) : 0;
-    p.z -= jab * 0.1; p.x -= jab * 0.05; p.y -= jab * 0.015; ry += jab * 0.24; rz -= jab * 0.6; rx += jab * 0.12;
+    p.z -= jab * 0.1; p.x -= jab * 0.05; p.y -= jab * 0.05; p.x += jab * 0.02; ry += jab * 0.2; rz -= jab * 0.6; rx += jab * 0.12;
     const tk = this.toss > 0 ? 1 - this.toss : 0, away = this.toss > 0 ? ease(clamp(tk / 0.18, 0, 1)) * (1 - ease(clamp((tk - 0.68) / 0.32, 0, 1))) : 0;
     p.x += away * 0.07; p.y -= away * 0.07; rz -= away * 0.3; ry -= away * 0.12; rx -= away * 0.1;
     // reload: script time runs 0 -> 1
