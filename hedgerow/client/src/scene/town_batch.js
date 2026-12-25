@@ -2,6 +2,9 @@
 // repeats standing in that cell); chunks are culled and switched between near and far versions for each camera, and
 // shadow maps get only the far (plain) versions.
 import * as THREE from 'three';
+import { GRID } from './light_const.js';
+
+const TOP = GRID.y + GRID.ny * GRID.s;
 
 const frustum = new THREE.Frustum(), mat4 = new THREE.Matrix4(), eye = new THREE.Vector3();
 let last = null; // set while a shadow map is being drawn: where the viewer stands does not matter there
@@ -59,6 +62,9 @@ export function batchable(m) {
       #ifdef USE_BATCHING
         vSo = vec3(fract(w[3].xz * 7.31 + w[3].y * 3.7), 1.0) * step(0.001, abs(w[3].x) + abs(w[3].z));
       #endif`);
+    // The light grid ends below the ridges, and up there it would answer with its top layer: the dark inside of the
+    // lofts. Above it there is only sky.
+    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', () => THREE.ShaderChunk.aomap_fragment.replace('vec2 gd = g.ba', `g = mix( g, vec4( 1.0, 0.0, 0.5, 0.5 ), smoothstep( ${(TOP - 0.7).toFixed(2)}, ${(TOP - 0.1).toFixed(2)}, ( cameraPosition + vFogW + wn * 0.32 ).y ) ); vec2 gd = g.ba`));
   };
   m.customProgramCacheKey = function () { return `${key.call(this)} batch`; };
   return m;
