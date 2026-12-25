@@ -21,10 +21,13 @@ COPY reef-guardians/server ./reef-guardians/server
 COPY reef-guardians/shared ./reef-guardians/shared
 COPY reef-siege/server ./reef-siege/server
 COPY reef-siege/shared ./reef-siege/shared
+COPY hedgerow/server ./hedgerow/server
+COPY hedgerow/shared ./hedgerow/shared
 COPY --from=build /app/fish-battles/dist ./fish-battles/dist
 COPY --from=build /app/thirty-one/dist ./thirty-one/dist
 COPY --from=build /app/reef-guardians/dist ./reef-guardians/dist
 COPY --from=build /app/reef-siege/dist ./reef-siege/dist
+COPY --from=build /app/hedgerow/dist ./hedgerow/dist
 RUN mkdir -p /app/data && chown node:node /app/data
 EXPOSE 3000
 USER node

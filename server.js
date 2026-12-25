@@ -14,6 +14,7 @@ import { createGameServer as fishBattles } from './fish-battles/server/app.js';
 import { createGameServer as thirtyOne } from './thirty-one/server/app.js';
 import { createGameServer as reefGuardians } from './reef-guardians/server/app.js';
 import { createGameServer as reefSiege } from './reef-siege/server/app.js';
+import { createGameServer as hedgerow } from './hedgerow/server/app.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -24,6 +25,7 @@ const GAMES = {
   'thirty-one': { dist: path.join(ROOT, 'thirty-one', 'dist'), server: thirtyOne({ name: 'thirty-one' }) },
   'reef-guardians': { dist: path.join(ROOT, 'reef-guardians', 'dist'), server: reefGuardians({ name: 'reef-guardians' }) },
   'reef-siege': { dist: path.join(ROOT, 'reef-siege', 'dist'), server: reefSiege({ name: 'reef-siege' }) },
+  'hedgerow': { dist: path.join(ROOT, 'hedgerow', 'dist'), server: hedgerow({ name: 'hedgerow' }) },
 };
 
 const MIME = {
