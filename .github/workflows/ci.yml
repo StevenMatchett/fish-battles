@@ -41,11 +41,14 @@ jobs:
       - name: "Reef Siege: balance sim (headless, every map)"
         run: node reef-siege/server/sim-test.js --seeds 1 --quiet
 
+      - name: "Hedgerow: map, combat rules and bot matches (headless)"
+        run: node hedgerow/server/sim-test.js --seeds 1 --quiet
+
       - name: Start the combined server
         run: |
           PORT=3210 TIME_SCALE=10 DATA_DIR="$RUNNER_TEMP/data" node server.js > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3210/health && break; sleep 0.5; done
-          for p in / /fish-battles/ /thirty-one/ /reef-guardians/ /reef-siege/ /fish-battles/models/manifest.json /thirty-one/models/manifest.json; do
+          for p in / /fish-battles/ /thirty-one/ /reef-guardians/ /reef-siege/ /hedgerow/ /fish-battles/models/manifest.json /thirty-one/models/manifest.json; do
             curl -sf -o /dev/null "http://localhost:3210$p" || { echo "GET $p failed"; exit 1; }
           done
 
@@ -66,6 +69,13 @@ jobs:
         run: |
           MAX_RUNTIME_MS=300000 node reef-siege/server/bots.js ws://localhost:3210/reef-siege/ws 2
           MAX_RUNTIME_MS=420000 node reef-siege/server/bots.js ws://localhost:3210/reef-siege/ws 8 - 0
+
+      - name: "Hedgerow: full matches over WebSockets (every mode)"
+        run: |
+          export TIME_SCALE=10 MAX_RUNTIME_MS=240000
+          node hedgerow/server/bots.js ws://localhost:3210/hedgerow/ws tdm 3 5
+          node hedgerow/server/bots.js ws://localhost:3210/hedgerow/ws dm 2 4
+          node hedgerow/server/bots.js ws://localhost:3210/hedgerow/ws night 2
 
       - name: Check the server log
         run: |
