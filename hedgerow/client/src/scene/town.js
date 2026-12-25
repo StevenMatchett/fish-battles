@@ -60,8 +60,10 @@ function solidBox(k, b) {
 export function buildTown() {
   const k = new Kit();
   openingProtos(k); roofProtos(k); P.propProtos(k);
-  for (const b of boxes) solidBox(k, b);
-  for (const b of buildings) masonry(k, b);
+  k.lod(13, () => {
+    for (const b of boxes) solidBox(k, b);
+    for (const b of buildings) masonry(k, b);
+  });
   openings(k);
   roofs(k, decor);
   for (const d of decor) if (d.type === 'waterwheel') P.millWheel(k, d);

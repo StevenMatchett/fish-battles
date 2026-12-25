@@ -12,8 +12,8 @@ export const eaveBoxes = () => buildings.flatMap((b) => { // for the sky volume
 });
 
 export function roofProtos(k) {
-  k.proto('tile', (q) => { q.box('roof', 0.21, 0.018, 0.34, 0, 0, 0, { c: 0, jag: 0.003, hide: '-y' }); });
-  k.proto('slateTile', (q) => { q.box('slate', 0.23, 0.012, 0.36, 0, 0, 0, { c: 0, jag: 0.003, hide: '-y' }); });
+  k.proto('tile', (q) => { q.box('roof', 0.21, 0.018, 0.34, 0, 0, 0, { c: 0, jag: 0.003 }); }, { near: 26, cast: false });
+  k.proto('slateTile', (q) => { q.box('slate', 0.23, 0.012, 0.36, 0, 0, 0, { c: 0, jag: 0.003 }); }, { near: 26, cast: false });
   k.proto('ridge', (q) => { q.tube('roof', [[-0.2, 0, 0], [-0.17, 0.008, 0], [0.2, 0.002, 0]], (v) => 0.125 + (v < 0.4 ? 0.012 : 0), 8, { a0: -1.75, a1: 1.75 }); q.tube('roof', [[-0.2, -0.018, 0], [0.2, -0.018, 0]], 0.12, 6, { a0: -1.75, a1: 1.75, flipped: true, tint: 0.5 }); });
 }
 
@@ -25,7 +25,7 @@ export function roof(k, b) {
   const yTop = (x, a) => H - slope * a + lift + sag(x, a);
   // shell holes
   const holes = [];
-  if ((b.kind === 'south' && b.east) || (b.kind === 'mill' && !b.east) || (b.kind === 'barn') || (b.kind === 'row' && b.east)) for (let i = 0; i < (b.kind === 'south' ? 2 : 1); i++) holes.push([R.r(-half * 0.6, half * 0.6), R.pick([-1, 1]), R.r(across * 0.3, across * 0.7), R.r(0.55, 1.05)]);
+  if ((b.kind === 'south' && b.east) || (b.kind === 'mill' && !b.east) || (b.kind === 'barn' && !b.east)) holes.push([R.r(-half * 0.45, half * 0.45), R.pick([-1, 1]), across * R.r(0.5, 0.62), R.r(0.5, 0.72)]);
   const gone = (x, s, a) => holes.some((h) => h[1] === s && Math.hypot(x - h[0], a - h[2]) < h[3] * (0.72 + 0.56 * noise3(x * 2.4, a * 2.4, seed)));
   k.at(b.cx, b.top, b.cz, b.ridge === 'x' ? 0 : Math.PI / 2, () => {
     for (const s of [1, -1]) {
@@ -36,18 +36,19 @@ export function roof(k, b) {
       k.grid(key, nx, nz, (u, v) => { const [x, a] = P(u, v); return [x, yTop(x, a), s * a]; }, { off: 0, flipped: s > 0, keep, uv: (u, v) => [2 * half * u, (-v * across) / cs], tintOf: (u, v) => { const [x, a] = P(u, v), t = tone(x, a), m = moss(x, a); return [t * (1 - 0.35 * m), t * (1 - 0.12 * m), t * (1 - 0.45 * m)]; } });
       const lx = Math.round(nx / 3), lz = 5; // boarding underneath
       k.grid('planks', lx, lz, (u, v) => { const [x, a] = P(u, v); return [x, yTop(x, a) - lift, s * a]; }, { flipped: s < 0, tint: 0.45, keep: (i, j) => !gone(-half + (2 * half * (i + 0.5)) / lx, s, ((j + 0.5) / lz) * across), uv: (u, v) => [2 * half * u, v * across] });
+      k.grid('timber', nx, 1, (u, v) => { const x = -half + 2 * half * u; return [x, yTop(x, across) - (lift + 0.02) * v, s * (across - 0.004)]; }, { flipped: s > 0, tint: 0.6 }); // closes the edge
       // rafters: tails show under the eaves, whole lengths in the holes
       for (let x = -half + 0.1; x <= half - 0.05; x += 0.6) {
         const inHole = holes.some((h) => h[1] === s && Math.abs(x - h[0]) < h[3] * 1.3), a0 = inHole ? 0.15 : W - 0.25, a1 = across - 0.05, m = (a0 + a1) / 2;
         if (Math.abs(x) > L / 2 - 0.3 && Math.abs(x) < L / 2) continue;
-        k.box('timber', 0.08, 0.11, (a1 - a0) / cs, x, yTop(x, m) - lift - 0.05, s * m, { rx: s * ang, c: 0, hide: '+y', tint: vary(0.8, 0.15) });
+        k.box('timber', hall ? 0.1 : 0.08, hall ? 0.14 : 0.11, (a1 - a0) / cs, x, yTop(x, m) - lift - 0.05, s * m, { rx: s * ang, c: 0, hide: '+y', tint: vary(0.8, 0.15) });
       }
       for (const h of holes) if (h[1] === s) { // loose battens and slipped tiles round the hole
         for (let a = h[2] - h[3]; a < h[2] + h[3]; a += 0.3) if (R() < 0.75) k.box('timber', R.r(0.7, 1.7), 0.03, 0.045, h[0] + R.r(-0.2, 0.2), yTop(h[0], a) - lift * 0.6, s * a, { rx: s * ang, ry: R.r(-0.05, 0.05), c: 0.004, tint: vary(0.9) });
         for (let i = 0; i < 34; i++) { const t = R() * 6.28, r = h[3] * R.r(0.85, 1.25), x = h[0] + Math.cos(t) * r, a = h[2] + Math.sin(t) * r; if (a > 0.3 && a < across) k.put(tileName, x, yTop(x, a) + R.r(0, 0.03), s * a, { rx: s * ang + R.r(-0.15, 0.15), ry: R.r(-0.5, 0.5), tint: vary(0.9, 0.2) }); }
       }
       // tiles you can count: eaves, verges, and slipped or lifted ones across the slope
-      for (let x = -half + 0.1; x < half; x += 0.215) for (const lay of [0, 1]) { if (R() < 0.03) continue; const a = across - 0.12 - lay * 0.03 + R.r(-0.015, 0.03), X = x + lay * 0.1; k.put(tileName, X, yTop(x, a) - 0.012 + lay * 0.02, s * a, { rx: s * ang - s * 0.04, ry: R.r(-0.04, 0.04), rz: R.r(-0.02, 0.02), tint: vary(0.95, 0.18) }); }
+      for (let x = -half + 0.1; x < half; x += 0.215) for (const lay of [0, 1]) { const a = across - 0.125 - lay * 0.05 + R.r(-0.006, 0.01), X = Math.min(half - 0.1, x + lay * 0.107); k.put(tileName, X, yTop(X, a) + 0.004 + lay * 0.019, s * a, { rx: s * ang - s * 0.02, ry: R.r(-0.018, 0.018), rz: R.r(-0.008, 0.008), tint: vary(0.86, 0.14) }); }
       for (const e of [-1, 1]) for (let a = 0.15; a < across; a += 0.27) k.put(tileName, e * (half - 0.05), yTop(e * half, a) + 0.008, s * a, { rx: s * ang - s * 0.05, ry: R.r(-0.04, 0.04), tint: vary(0.95, 0.18) });
       for (let i = 0; i < L * across * 0.4; i++) { const x = R.r(-half + 0.2, half - 0.2), a = R.r(0.3, across - 0.3); if (!gone(x, s, a)) k.put(tileName, x, yTop(x, a) + R.r(0.002, 0.014), s * a, { rx: s * ang - s * R.r(0.01, 0.08), ry: R() < 0.15 ? R.r(-0.35, 0.35) : R.r(-0.03, 0.03), tint: vary(0.72, 0.22) }); }
       // barge boards

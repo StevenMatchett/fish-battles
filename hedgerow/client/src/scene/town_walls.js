@@ -14,8 +14,8 @@ export const buildings = decor.filter((d) => d.type === 'gable').map((d) => {
   b.floors = b.top === 6 ? 2 : 1;
   b.storey = b.top / b.floors;
   // inside colours: painted plaster above a darker dado
-  b.paint = hex({ row: b.east ? 0xc9c0a4 : 0xb9c4b0, south: b.east ? 0xd0b9a0 : 0xc8c3ae, mill: 0xd8d2c4, chapel: 0xe0dccf, barn: 0xffffff, hall: 0xffffff }[b.kind], 1.05);
-  b.dado = hex({ row: b.east ? 0x7d6a52 : 0x5f7466, south: b.east ? 0x6d5a4c : 0x7f7a62, mill: 0xaaa498, chapel: 0xb8b2a2, barn: 0xffffff, hall: 0xffffff }[b.kind], 1.05);
+  b.paint = hex({ row: b.east ? 0xe2d9bd : 0xd6e0cc, south: b.east ? 0xe6d2ba : 0xe2dcc6, mill: 0xd8d2c4, chapel: 0xe0dccf, barn: 0xffffff, hall: 0xffffff }[b.kind], 1.05);
+  b.dado = hex({ row: b.east ? 0xa08c70 : 0x8a9f8e, south: b.east ? 0x9a8470 : 0xa29c80, mill: 0xaaa498, chapel: 0xb8b2a2, barn: 0xffffff, hall: 0xffffff }[b.kind], 1.05);
   return b;
 });
 for (const d of decor) {
@@ -58,6 +58,7 @@ const FLAT = new Set(['cream', 'rose', 'brick', 'barn', 'plaster', 'grass', 'cob
 const FACES = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
 /** One box's visible faces, cut into cells so occlusion and dirt have somewhere to live. */
 export function surface(k, b, { key = () => b.m, tess = 0.5, tint = () => 1, faces } = {}) {
+  const keep = k.far; k.far = 0; // walls and ground are the same at any distance
   const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
   for (const [ax, s] of FACES) {
     if (faces && !faces.includes((s > 0 ? '+' : '-') + 'xyz'[ax])) continue;
@@ -75,7 +76,7 @@ export function surface(k, b, { key = () => b.m, tess = 0.5, tint = () => 1, fac
       off: 0, flipped: (ax === 2 ? 1 : -1) * s < 0, uv: (u, v, a) => [a[p], a[q]], tintOf: (u, v, a) => tint(a, nor),
       keep: (i, j) => ![[0.5, 0.5], [0.03, 0.03], [0.97, 0.97], [0.03, 0.97], [0.97, 0.03]].every(([a, c]) => hid((i + a) / np, (j + c) / nq)),
     });
-  }
+  }  k.far = keep;
 }
 
 /** The box as a wall, floor or ceiling of building b. */
@@ -92,7 +93,7 @@ export function shell(k, box, b) {
         return weather(...a, n[0], n[2], b);
       },
     });
-  } else surface(k, box, { tess: 0.6, tint: (a) => 0.86 + 0.2 * noise3(a[0] * 0.8, a[1], a[2] * 0.8) });
+  } else surface(k, box, { tess: 0.6, key: (n) => (n[1] < 0 && b && b.floors > 1 ? 'plaster' : box.m), tint: (a) => 0.86 + 0.2 * noise3(a[0] * 0.8, a[1], a[2] * 0.8) });
 }
 
 /** Banks and streets. Their sides, down in the canal, are quay masonry. */
