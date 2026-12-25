@@ -69,7 +69,7 @@ export class ViewModel {
   setSun(color, intensity, dir) { this.sun.color.set(color); this.sun.intensity = intensity; if (dir) this.sunDir = dir.clone().normalize(); }
   setNight(on) {
     this.night = on;
-    this.sun.color.set(on ? 0x9db6e8 : 0xfff0dc); this.sun.intensity = on ? 0.8 : 3;
+    this.sun.color.set(on ? 0x9db6e8 : 0xfff0dc); this.sun.intensity = on ? 1 : 3;
     this.fill.color.set(on ? 0x8fa6d8 : 0xdfe8f2); this.fill.groundColor.set(on ? 0x3a332c : 0x6e6250); this.fill.intensity = on ? 0.18 : 0.3;
   }
   setSleeve(c) { if (c === this.sleeve) return; this.sleeve = c; this.arms.setSleeve(c); }
@@ -226,6 +226,8 @@ export class ViewModel {
     this.arms.tuck = e; this.aim = e;
     this.hand('L', live ? R.L : cyc >= 0 && C.L ? C.L : null, live ? rt : cyc, g, handL);
     this.hand('R', live ? R.R : cyc >= 0 && C.R ? C.R : null, live ? rt : cyc, g, handR);
+    // aiming: the firing hand sinks below the frame so it never covers the target
+    if (u.scope === undefined || !u.scope) { const sink = this.key === 'pip' ? 0 : 0.055 * e * (live ? 0 : 1); handR.p.y -= sink; handR.p.x += sink * 0.3; }
     if (away > 0 || this.toss > 0) this.throwing(tk, handL);
     this.nade.visible = this.toss > 0 && tk > 0.2 && tk < 0.47;
     this.arms.pose('L', handL); this.arms.pose('R', handR);
@@ -272,7 +274,7 @@ export class ViewModel {
   render(renderer, aspect) {
     if (this.camera.aspect !== aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
     const s = this.scene;
-    if (this.given) { s.environment = this.given.texture; s.environmentIntensity = this.given.intensity * (this.night ? 0.4 : 0.8); } else {
+    if (this.given) { s.environment = this.given.texture; s.environmentIntensity = this.given.intensity * (this.night ? 0.5 : 0.8); } else {
       const k = this.night ? 'night' : 'day';
       s.environment = this.env[k] ||= skyMap(renderer, this.night); s.environmentIntensity = 1;
     }

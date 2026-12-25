@@ -11,10 +11,10 @@ const seat = (t0, t1, t2, h, r) => [[t0, -0.06, -0.4, 0.14, 0.3, 0, 0.4, -1], [t
 
 // hip and run: [x, y, z, pitch, yaw, roll]. back m/s, rise/twist/side rad/s: the kick each shot gives the springs.
 export const FEEL = {
-  warden: { hip: [0.112, -0.158, -0.33, 0.015, 0.035, -0.05], adsZ: 0.43, run: [-0.05, -0.05, 0.03, -0.3, 0.72, 0.35], back: 1.25, rise: 1.15, twist: 0.55, side: 0.22, flash: 1, brass: 'rifle' },
-  wasp: { hip: [0.105, -0.148, -0.36, 0.02, 0.045, -0.06], adsZ: 0.42, run: [-0.02, -0.03, 0.02, 0.25, 0.8, 0.3], back: 0.62, rise: 0.5, twist: 0.42, side: 0.26, flash: 0.72, brass: 'small' },
-  anvil: { hip: [0.118, -0.192, -0.33, 0.02, 0.04, -0.05], adsZ: 0.45, run: [-0.05, -0.02, 0.02, -0.32, 0.66, 0.32], back: 0.85, rise: 0.62, twist: 0.5, side: 0.28, flash: 1.05, brass: 'rifle' },
-  knocker: { hip: [0.112, -0.152, -0.34, 0.015, 0.035, -0.05], adsZ: 0.44, run: [-0.04, -0.05, 0.03, -0.3, 0.75, 0.35], back: 2.1, rise: 2.5, twist: 0.7, side: 0.3, flash: 1.35, brass: 'shot' },
+  warden: { hip: [0.112, -0.158, -0.33, 0.015, 0.035, -0.05], adsZ: 0.215, run: [-0.05, -0.05, 0.03, -0.3, 0.72, 0.35], back: 1.25, rise: 1.15, twist: 0.55, side: 0.22, flash: 1, brass: 'rifle' },
+  wasp: { hip: [0.105, -0.148, -0.36, 0.02, 0.045, -0.06], adsZ: 0.225, run: [-0.02, -0.03, 0.02, 0.25, 0.8, 0.3], back: 0.62, rise: 0.5, twist: 0.42, side: 0.26, flash: 0.72, brass: 'small' },
+  anvil: { hip: [0.118, -0.192, -0.33, 0.02, 0.04, -0.05], adsZ: 0.22, run: [-0.05, -0.02, 0.02, -0.32, 0.66, 0.32], back: 0.85, rise: 0.62, twist: 0.5, side: 0.28, flash: 1.05, brass: 'rifle' },
+  knocker: { hip: [0.112, -0.152, -0.34, 0.015, 0.035, -0.05], adsZ: 0.2, run: [-0.04, -0.05, 0.03, -0.3, 0.75, 0.35], back: 2.1, rise: 2.5, twist: 0.7, side: 0.3, flash: 1.35, brass: 'shot' },
   heron: { hip: [0.115, -0.172, -0.34, 0.015, 0.035, -0.05], adsZ: 0.32, run: [-0.05, -0.04, 0.03, -0.32, 0.7, 0.35], back: 2.0, rise: 2.1, twist: 0.6, side: 0.25, flash: 1.25, brass: 'rifle' },
   pip: { hip: [0.085, -0.135, -0.4, 0.03, 0.05, -0.04], adsZ: 0.46, run: [-0.03, -0.06, 0.03, 0.5, 0.5, 0.2], back: 0.95, rise: 1.9, twist: 0.6, side: 0.35, flash: 0.7, brass: 'small' },
 };

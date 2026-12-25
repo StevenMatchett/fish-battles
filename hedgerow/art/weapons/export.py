@@ -12,8 +12,9 @@ info = json.load(open(f'{OUT}/{key}.json')); groups = info['groups']; parts = in
 def material(name, size):
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
     def tex(kind, srgb):
-        p = f'{OUT}/{key}_{kind}.png'
-        if size != 2048: q = f'{OUT}/{key}_{kind}_{size}.png'; Image.open(p).resize((size, size), Image.LANCZOS).save(q); p = q
+        # first person: 24 MB with mipmaps. The albedo carries grain, wear and engraving, so it gets the most
+        z = {'albedo': 1536, 'normal': 1024, 'orm': 1024}[kind] if size == 2048 else size; p = f'{OUT}/{key}_{kind}_{z}.png'
+        Image.open(f'{OUT}/{key}_{kind}.png').resize((z, z), Image.LANCZOS).save(p)
         n = nt.nodes.new('ShaderNodeTexImage'); n.image = bpy.data.images.load(p); n.image.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; return n
     nt.links.new(tex('albedo', True).outputs[0], b.inputs['Base Color'])
     s = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(tex('orm', False).outputs[0], s.inputs[0])

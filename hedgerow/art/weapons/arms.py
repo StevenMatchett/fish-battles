@@ -254,4 +254,4 @@ if sys.argv[1] == 'paint':
     a, n, o, d = paint_skin(); V, N, UV, W, I, tex = sleeve()
     a.save(f'{OUT}/skin_albedo.png'); n.save(f'{OUT}/skin_normal.png'); tex[0].save(f'{OUT}/sleeve_albedo.png'); tex[1].save(f'{OUT}/sleeve_normal.png')
     from PIL import Image
-    glb(f'{PUB}/arms.glb', [('hand', d['V'], d['N'], d['UV'], d['W'], d['I'], 0), ('sleeve', V, N, UV, W, I, 1)], [(a, 84), (n, 84), (o.resize((1024, 1024)), 80), (tex[0], 84), (tex[1], 80), (tex[2], 80)])
+    glb(f'{PUB}/arms.glb', [('hand', d['V'], d['N'], d['UV'], d['W'], d['I'], 0), ('sleeve', V, N, UV, W, I, 1)], [(i.resize((z, z), Image.LANCZOS), q) for i, z, q in ((a, 1536, 86), (n, 1024, 88), (o, 512, 80), (tex[0], 1024, 84), (tex[1], 1024, 86), (tex[2], 512, 80))])
