@@ -150,8 +150,8 @@ const SOUNDS = {
       return;
     }
     const d = Math.hypot(at.x - ear.x, at.z - ear.z), far = Math.min(1, Math.max(0, (d - 14) / 40));
-    play(`shot_${kind}`, { at, range, gain: g * (1 - 0.45 * far), near: 9, send: 0.35, late: 1, key: 1 });
-    if (far > 0) play(big ? 'far_big' : 'far_small', { at, range: range * 1.2, gain: g * 0.75 * far, near: 20, send: 0.3, late: 1 });
+    play(`shot_${kind}`, { at, range, gain: g * (1 - 0.45 * far), near: 15, send: 0.35, late: 1, key: 1 });
+    if (far > 0) play(big ? 'far_big' : 'far_small', { at, range: range * 1.2, gain: g * 0.95 * far, near: 36, send: 0.3, late: 1 });
   },
   step(at, wet, range) {
     const p = at || { x: ear.x, y: ear.y - 1.5, z: ear.z }, s = groundAt(p.x, p.y ?? 0, p.z);
@@ -205,7 +205,7 @@ export function sfx(name, at = null, arg = undefined, range = 60) {
 }
 
 // ---------------------------------------------------------------- the air of the place
-const bed = { want: null, playing: null, gain: null, lp: null, level: 0.75, timer: 0 };
+const bed = { want: null, playing: null, gain: null, lp: null, level: 0.32, timer: 0 };
 /** 'day' (birds, wind, distant guns), 'night' (canal, owl, wind) or null. Safe to call every frame. */
 export function ambience(kind) {
   bed.want = kind;

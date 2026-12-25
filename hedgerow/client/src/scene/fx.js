@@ -357,15 +357,15 @@ export class Fx {
     add({ life: 0.16, s0: 13, tex: T.sprite, f: SP.glow, em: 1.5, col: [1, 0.55, 0.22], fin: 1e-6, fout: 1 });
     this.flare(V.set(x, cy + 0.9, z), 420, 8);
     // 0-0.9 s: fire, rolling over into black smoke
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < (wet ? 1 : 5); i++) { // the canal swallows most of it
       const a = (i / 5) * TAU + R(-0.4, 0.4), d = i ? reach(a, R(0.7, 1.5)) : 0;
       add({ x: x + Math.cos(a) * d * 0.4, y: cy + R(0, 0.5) + (i ? 0 : 0.35), z: z + Math.sin(a) * d * 0.4, ...out(a, d, 5), vy: Math.min(ceil - 1, R(0.8, 2.2)), wait: i ? R(0, 0.045) : 0, life: R(0.95, 1.5), s0: R(3.4, 4.4), s1: R(5, 6.4), a: 0.96, tex: T.fire, f: 2, f1: 31, em: 3.6, emP: 0.9, col: [0.11, 0.095, 0.085], fin: 0.01, fout: 0.75, rot: R(-0.6, 0.6), spin: R(-0.3, 0.3), plane, soft: 0.6, ...l });
     }
-    for (let i = 0; i < 30 * few; i++) this.spark(x, cy, z, UPV, R(6, 18), 3);
+    for (let i = 0; i < (wet ? 6 : 30) * few; i++) this.spark(x, cy, z, UPV, R(6, 18), 3);
 
     if (wet) { // a column of canal instead of earth
       this.splash(x, z, 7);
-      for (let i = 0; i < 10; i++) add({ x: x + R(-0.5, 0.5), y: WATER_Y + 0.6, z: z + R(-0.5, 0.5), vx: R(-0.8, 0.8), vy: R(5, 10), vz: R(-0.8, 0.8), life: R(1, 1.7), s0: 0.8, s1: R(2.2, 3.2), asp: 1.5, rot: R(-0.2, 0.2), a: 0.85, tex: T.sprite, f: i % 2 ? SP.sheet : SP.spray, col: [0.68, 0.72, 0.68], g: 9, drag: 0.5, fout: 0.4, plane, soft: 0.3, ...l });
+      for (let i = 0; i < 16; i++) add({ x: x + R(-0.7, 0.7), y: WATER_Y + 0.6, z: z + R(-0.5, 0.5), vx: R(-0.8, 0.8), vy: R(4, 11), vz: R(-0.8, 0.8), life: R(1, 1.8), s0: 1, s1: R(2.6, 4), asp: 1.5, rot: R(-0.2, 0.2), a: 0.8, tex: i % 2 ? T.smoke : T.sprite, f: i % 2 ? SM.dust() : i % 8 ? SP.sheet : SP.spray, col: [0.68, 0.72, 0.68], g: 9, drag: 0.5, fout: 0.4, plane, soft: 0.3, ...l });
       for (let i = 0; i < 8; i++) { const a = R(0, TAU); add({ y: WATER_Y + 0.5, ...out(a, reach(a, R(1.5, 3.5)), 2), vy: 0.5, life: R(2, 3.6), s0: 1.2, s1: R(3, 4.5), a: 0.4, f: SM.wisp(), col: [0.75, 0.79, 0.8], wind: 0.6, plane, soft: 0.6, ...l }); }
     } else if (low) {
       // 0.03-1.8 s: earth thrown up in a ragged cone, falling back
@@ -373,7 +373,7 @@ export class Fx {
         const a = R(0, TAU), v = R(0.2, 1), up = Math.min(R(6, 14) * (1.15 - v * 0.6), Math.max(1, ceil * 2.2)), r = reach(a, 3) / 3;
         add({ x: x + Math.cos(a) * v * 0.5 * r, y: base + 0.35, z: z + Math.sin(a) * v * 0.5 * r, vx: Math.cos(a) * v * 3 * r, vy: up, vz: Math.sin(a) * v * 3 * r, wait: R(0.01, 0.06), life: R(1.1, 1.9), s0: 0.7, s1: R(2.2, 3.6), grow: 1.7, asp: R(1.2, 1.7), rot: -Math.cos(a) * v * 0.25, a: 0.95, f: SM.dust(), col: mul(dark, R(0.7, 1.2)), g: 10, drag: 1.1, fin: 0.03, fout: 0.45, plane, soft: 0.4, ...l });
       }
-      for (let i = 0; i < 9 * few; i++) add({ x: x + R(-0.3, 0.3), y: base + 0.6, z: z + R(-0.3, 0.3), vx: R(-3.4, 3.4), vy: R(3, 10), vz: R(-3.4, 3.4), life: R(0.8, 1.4), s0: 0.5, s1: R(2.4, 4.4), a: 0.85, tex: T.sprite, f: SP.clods, col: mul(dark, 0.5), g: 10, drag: 0.5, fin: 0.1, fout: 0.3, ...l });
+      for (let i = 0; i < 7 * few; i++) add({ x: x + R(-0.3, 0.3), y: base + 0.6, z: z + R(-0.3, 0.3), vx: R(-3.4, 3.4), vy: R(3, 10), vz: R(-3.4, 3.4), life: R(0.8, 1.4), s0: 0.4, s1: R(1.2, 2.3), a: 0.9, tex: T.sprite, f: SP.clods, col: mul(dark, 0.5), g: 10, drag: 0.5, fin: 0.1, fout: 0.3, ...l });
       // 0.05-4 s: dust racing out along the ground, then rolling and hanging
       const ring = Math.round(20 * few);
       for (let i = 0; i < ring; i++) {
@@ -382,9 +382,9 @@ export class Fx {
       }
     }
     // 0.3-9 s: the smoke that hangs in the street afterwards
-    for (let i = 0; i < 11 * few; i++) {
+    for (let i = 0; i < (wet ? 5 : 11) * few; i++) {
       const a = R(0, TAU), d = reach(a, R(0.3, 1.8)), t = i / 11;
-      add({ x: x + Math.cos(a) * d * 0.3, y: cy + t * Math.min(1.6, ceil * 0.5), z: z + Math.sin(a) * d * 0.3, ...out(a, d, 1.6), vy: Math.min(ceil * 0.5, R(0.9, 2.6)), wait: 0.12 + t * 0.35, life: R(4.5, 9), s0: 1.6, s1: R(4.2, 6.6), grow: 1.4, a: R(0.55, 0.78), f: i % 4 === 3 ? SM.wisp() : SM.billow(), col: mul([0.25, 0.235, 0.22], R(0.7, 1.35)), g: -0.05, wind: 0.8, spin: R(-0.14, 0.14), fin: 0.05, fout: 0.12, plane, soft: 0.7, ...l });
+      add({ x: x + Math.cos(a) * d * 0.3, y: cy + t * Math.min(1.6, ceil * 0.5), z: z + Math.sin(a) * d * 0.3, ...out(a, d, 1.6), vy: Math.min(ceil * 0.5, R(0.9, 2.6)), wait: 0.12 + t * 0.35, life: R(4.5, 9), s0: 1.6, s1: R(4.2, 6.6), grow: 1.4, a: R(0.55, 0.78), f: i % 4 === 3 ? SM.wisp() : SM.billow(), col: mul(wet ? [0.6, 0.62, 0.61] : [0.25, 0.235, 0.22], R(0.7, 1.35)), g: -0.05, wind: 0.8, spin: R(-0.14, 0.14), fin: 0.05, fout: 0.12, plane, soft: 0.7, ...l });
     }
     // pieces
     const bits = s && s.kind === 'wood' ? [0.42, 0.3, 0.18] : soil ? mul(dark, 0.7) : dust;
@@ -418,7 +418,12 @@ export class Fx {
       const a = (i / 54) * TAU + R(-0.05, 0.05), d = Math.min(R(20, 34), rayWorld(x, 1.1, z, Math.cos(a), 0, Math.sin(a), 34));
       this.parts.add({ x: x + Math.cos(a) * 0.6, y: R(0.3, 0.9), z: z + Math.sin(a) * 0.6, vx: Math.cos(a) * d * 1.5, vz: Math.sin(a) * d * 1.5, drag: 1.5, life: R(2.2, 4), s0: 0.8, s1: R(2.6, 4), grow: 1.4, asp: 0.7, rot: R(-0.3, 0.3), a: 0.34, f: SM.wisp(), col: [0.75, 0.86, 0.88], fin: 0.04, fout: 0.2, plane: [0, 1, 0, 0], soft: 0.5, lamp: 0.15 });
     }
-    for (let i = 0; i < 5; i++) this.ripple(x + (x > 0 ? -2 : 2), z, 14 + i * 5, 2.6, 0.1 + i * 0.22, 0.3);
+    // the bell hangs inside: a second front picks up beyond the walls
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * TAU + R(-0.04, 0.04), r0 = 8.5, d = R(9, 22), px = x + Math.cos(a) * r0, pz = z + Math.sin(a) * r0, f = floorUnder(px, 1.2, pz, 0.02), base = f < WATER_Y ? WATER_Y : 0;
+      this.parts.add({ x: px, y: base + R(0.3, 0.9), z: pz, vx: Math.cos(a) * d * 1.3, vz: Math.sin(a) * d * 1.3, drag: 1.3, wait: 0.22, life: R(2, 3.8), s0: 1.2, s1: R(2.8, 4.6), grow: 1.4, asp: 0.7, rot: R(-0.3, 0.3), a: 0.42, f: i % 3 ? SM.wisp() : SM.billow(), col: [0.75, 0.86, 0.88], fin: 0.06, fout: 0.2, plane: [0, 1, 0, base], soft: 0.5, lamp: 0.12 });
+    }
+    for (let i = 0; i < 5; i++) this.ripple(x > 0 ? -2 : 2, z, 14 + i * 5, 2.6, 0.1 + i * 0.22, 0.3);
     this.flare(V.set(x, 2, z), 12, 1.6);
   }
 
