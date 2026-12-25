@@ -71,9 +71,10 @@ def islands(F):
 def hairline(P):
     """> 0 inside the hair; metres above the hairline."""
     x, y, z = P.T; fr = ss(-.02, -.06, z); back = ss(.02, .07, z)
-    line = 1.705 * fr + (1 - fr) * (1.628 * (1 - back) + 1.575 * back)
-    ear = np.exp(-(((y - 1.635) / .035) ** 2 + ((z - .025) / .022) ** 2)) * .05 # leave room round the ear
-    return y - line - ear + .03 * ss(-.02, -.045, z) * ss(.055, .07, np.abs(x)) * (y < 1.7)
+    fr = ss(-.035, -.07, z) # forehead only: the temples are covered
+    line = 1.705 * fr + (1 - fr) * (1.632 * (1 - back) + 1.575 * back)
+    ear = np.exp(-(((y - 1.635) / .03) ** 2 + ((z - .03) / .018) ** 2)) * .035 # leave room round the ear
+    return y - line - ear
 
 def build():
     """-> dict(name -> list of parts), hands, frames. Each part: V, F, UV (per corner), W (bones)."""

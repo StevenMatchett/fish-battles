@@ -109,10 +109,10 @@ def kit():
     cl = np.isin(kind, [WOOL, TROUSER, CANVAS, SCARF, FELT]); wv = np.isin(kind, [WOOL, TROUSER])
     h += cl * .0011 * (n_mid - .5) + cl * .00055 * (n_sm - .5) + cl * 5e-5 * fine; pucker = nd.gaussian_filter(np.minimum(seam, 1), 5); h += wv * .0022 * pucker * (N1.fbm(P, 75, 2) - .5)
     h -= .0007 * np.minimum(seam, 1.2) * (kind != METAL); h += .00055 * np.minimum(thread, 1)
-    gx, gy = relief(h, mask, mpt); nx, ny = bn[..., 0] / np.maximum(bn[..., 2], .25) * 1.15 + gx, bn[..., 1] / np.maximum(bn[..., 2], .25) * 1.15 + gy
+    bn[kind == TROUSER] = bn[kind == TROUSER] * [.6, .6, 1]; gx, gy = relief(h, mask, mpt); nx, ny = bn[..., 0] / np.maximum(bn[..., 2], .25) * 1.15 + gx, bn[..., 1] / np.maximum(bn[..., 2], .25) * 1.15 + gy
     nn = np.stack([nx, ny, np.ones_like(nx)], -1); nn /= np.linalg.norm(nn, axis=2, keepdims=True)
-    # cavities and ridges from the finished surface
-    wn = dilate(nn, mask); curv = sum(nd.gaussian_filter(nd.sobel(wn[..., i], 1 - i) / 8, 2.2) for i in (0, 1)); ridge = np.clip(curv * 9, 0, 1); cav = np.clip(-curv * 9, 0, 1)
+    # cavities and ridges from the finished surface (gently on the trousers, or their folds read as stripes)
+    wn = dilate(nn, mask); curv = sum(nd.gaussian_filter(nd.sobel(wn[..., i], 1 - i) / 8, 2.2) for i in (0, 1)); ridge = np.clip(curv * 9, 0, 1); cav = np.clip(-curv * 9, 0, 1); q = kind == TROUSER; ridge[q] *= .25; cav[q] *= .3
 
     # ---- colour life: fading, folds, thread, dust, mud
     fleck = 1 + cl * (.05 * fine + .16 * (n_sm - .5)); alb *= fleck[..., None]
