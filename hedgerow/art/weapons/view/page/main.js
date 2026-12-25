@@ -1,0 +1,10 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
+const r=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});r.setSize(1600,900);r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=.92;
+const s=new THREE.Scene(),c=new THREE.PerspectiveCamera(30,16/9,.01,10);s.background=new THREE.Color(0x8a8f92);
+const pm=new THREE.PMREMGenerator(r);const env=(await import('/npm/_pmndrs_assets/package/hdri/park.exr.js')).default;
+const t=await new EXRLoader().loadAsync(env);t.mapping=THREE.EquirectangularReflectionMapping;s.environment=pm.fromEquirectangular(t).texture;
+const l=new THREE.DirectionalLight(0xfff0dc,2.5);l.position.set(-1.5,2,1);s.add(l);
+let g;window.show=async(key,pos,at,fov=30)=>{if(g)s.remove(g);g=(await new GLTFLoader().loadAsync(`/models/${key}.glb?`+Math.random())).scene;g.traverse(o=>{if(o.isMesh&&o.material.metalnessMap)o.material.aoMap=o.material.metalnessMap});s.add(g);c.fov=fov;c.position.set(...pos);c.lookAt(...at);c.updateProjectionMatrix();r.render(s,c);r.render(s,c);};
+window.R=1;

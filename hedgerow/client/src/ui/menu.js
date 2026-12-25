@@ -3,27 +3,49 @@ import { MODES, DIFFICULTY, CLASSES, WEAPONS, TEAMS, MAX_PLAYERS, ROOM_CODE_LENG
 import { h, fmtTime } from './dom.js';
 import { state, prefs, settings, saveSettings, isHost, myInfo, canPause } from '../state.js';
 import { sfx, setVolume } from '../audio.js';
+import { icon } from './icons.js';
+import { overlayMarks } from './survey.js';
+import './loading.js';
 
 const NAMES = ['Sgt. Biscuit', 'Hedge Hopper', 'Muddy Boots', 'Tin Hat', 'Old Clogs', 'Lucky Seven', 'Night Owl', 'Quick Tea'];
 const btn = (cls, label, fn, o = {}) => h(`button.btn${cls}`, { onclick: () => { sfx('click'); fn(); }, ...o }, label);
-const bar = (label, v) => h('div.stat', {}, h('span', {}, label), h('i', {}, h('b', { style: { width: `${Math.round(Math.min(1, v) * 100)}%` } })));
+const bar = (label, v) => h('div.stat', {}, h('span', {}, label), h('i', {}, h('b', { style: { width: `${Math.round(Math.max(0.04, Math.min(1, v)) * 100)}%` } })));
+const base = import.meta.env.BASE_URL;
 
 export function classCard(i, sel, onPick) {
   const c = CLASSES[i], w = WEAPONS[c.primary];
   const dps = (w.dmg * (w.pellets || 1) * Math.min(w.rate, 9)) / 260;
-  return h(`button.class${sel ? '.sel' : ''}`, { onclick: () => { sfx('click'); onPick(i); } },
-    h('div.class-top', {}, h('span.class-icon', {}, c.icon), h('div', {}, h('b', {}, `${i + 1}  ${c.name}`), h('small', {}, `${w.name} · ${w.kind}`))),
-    h('p', {}, c.blurb),
-    bar('Power', dps), bar('Range', w.far * w.floor / 90 + 0.1), bar('Mobility', ((c.speed || 1) * w.move - 0.75) * 2.4),
+  return h(`button.class${sel ? '.sel' : ''}`, { 'aria-pressed': String(!!sel), onclick: () => { sfx('click'); onPick(i); } },
+    h('span.class-gun', {}, icon(c.primary)),
+    h('span.class-text', {}, h('b', {}, icon(c.key), c.name), h('small', {}, `${w.name}, ${w.kind.toLowerCase()}`), h('span.class-blurb', {}, c.blurb)),
+    h('span.class-stats', {}, bar('Power', dps), bar('Range', w.far * w.floor / 90 + 0.1), bar('Mobility', ((c.speed || 1) * w.move - 0.75) * 2.4),
+      h('span.class-kit', {}, `${w.mag} rounds`, c.grenades ? h('span', { 'aria-label': `${c.grenades} grenades` }, Array.from({ length: c.grenades }, () => icon('grenade'))) : null)),
   );
 }
 
 export const CONTROLS = [
   ['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'],
   ['Q / E', 'Lean left / right'], ['C', 'Crouch'], ['Z or X', 'Prone'], ['Space', 'Jump, or stand up'], ['R', 'Reload'],
-  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Use: buy, hold to revive'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
+  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Buy, or hold to revive'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
 ];
 const controlsList = () => h('div.controls', {}, CONTROLS.map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v))));
+const modeButton = (k, sel, o) => h(`button.mode${sel ? '.sel' : ''}`, { 'aria-pressed': String(sel), ...o }, icon(k), h('span', {}, h('b', {}, MODES[k].name), h('small', {}, MODES[k].blurb)));
+
+// The typed half of the briefing sheet. Numbers come from the mode table, so they stay true.
+const ORDERS = {
+  dm: () => ['Every soldier for themselves', 'There are no sides today. The crosses mark places you may find yourself standing.', [['Win', `${MODES.dm.score} kills`], ['Time', `${MODES.dm.minutes} minutes`]]],
+  tdm: () => [`${TEAMS[0].name} against ${TEAMS[1].name}`, 'Both sides start behind the hedges and meet at the canal. Three bridges cross it.', [['Win', `${MODES.tdm.score} kills`], ['Time', `${MODES.tdm.minutes} minutes`]]],
+  night: () => ['Hold until morning, every night', 'The Drowned climb out of the canal where the arrows point. Earn scrap, spend it at the stalls, and never leave anyone lying.', [['Win', 'There is no winning'], ['Time', 'As long as you last']]],
+};
+function fillSheet(sheet, mode) {
+  const [title, text, facts] = ORDERS[mode]();
+  sheet.querySelector('.marks').innerHTML = overlayMarks(mode);
+  sheet.querySelector('.orders').replaceChildren(h('h2', {}, title), h('p', {}, text), h('dl', {}, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))));
+}
+const briefing = () => h('section.sheet.briefing', { 'aria-label': 'Briefing' },
+  h('div.sheet-map', {}, h('img', { src: `${base}ui/saint-merle.webp`, alt: 'Survey map of Saint-Merle: two banks joined by three bridges', width: 1408, height: 1024 }), h('div.marks')),
+  h('div.orders', { 'aria-live': 'polite' }));
+
 
 export class Menus {
   constructor(el, net) {
@@ -33,8 +55,18 @@ export class Menus {
     this.soloMode = prefs.get('soloMode', 'tdm');
     this.busy = false;
   }
-  show(...nodes) { this.el.replaceChildren(...nodes); this.el.classList.remove('hidden'); }
-  hide() { this.el.classList.add('hidden'); this.el.replaceChildren(); this.open = ''; }
+  show(...nodes) {
+    // The lobby and pause menu redraw whenever anything changes: keep the scroll position and the focused control.
+    const same = this.shown === this.open, top = this.el.scrollTop, list = () => [...this.el.querySelectorAll('button, input, select')];
+    const at = same ? list().indexOf(document.activeElement) : -1, visible = at >= 0 && document.activeElement.matches(':focus-visible');
+    this.el.classList.toggle('same', same);
+    this.el.replaceChildren(...nodes);
+    this.el.classList.remove('hidden');
+    this.el.scrollTop = same ? top : 0;
+    if (at >= 0) list()[at]?.focus({ focusVisible: visible, preventScroll: true });
+    this.shown = this.open;
+  }
+  hide() { this.el.classList.add('hidden'); this.el.replaceChildren(); this.open = this.shown = ''; }
 
   // ---------------------------------------------------------------- join
   join(error = '') {
@@ -50,19 +82,24 @@ export class Menus {
     const joinRoom = () => { const r = room.value.trim().toUpperCase(); if (r.length === ROOM_CODE_LENGTH) go({ room: r }); };
     room.addEventListener('input', () => { room.value = room.value.toUpperCase().replace(/[^A-Z]/g, ''); });
     for (const i of [name, room]) i.addEventListener('keydown', (e) => { if (e.key === 'Enter' && room.value) joinRoom(); });
-    const modes = h('div.modes', {}, Object.entries(MODES).map(([k, m]) => h(`button.mode${k === this.soloMode ? '.sel' : ''}`, {
-      onclick: (e) => { sfx('click'); this.soloMode = k; prefs.set('soloMode', k); for (const b of modes.children) b.classList.toggle('sel', b === e.currentTarget); },
-    }, h('b', {}, `${m.icon} ${m.name}`), h('small', {}, m.blurb))));
+    const sheet = briefing();
+    fillSheet(sheet, this.soloMode);
+    const modes = h('div.modes', {}, Object.keys(MODES).map((k) => modeButton(k, k === this.soloMode, {
+      onclick: (e) => {
+        sfx('click'); this.soloMode = k; prefs.set('soloMode', k); fillSheet(sheet, k);
+        for (const b of modes.children) { b.classList.toggle('sel', b === e.currentTarget); b.setAttribute('aria-pressed', String(b === e.currentTarget)); }
+      },
+    })));
     this.show(h('div.screen.join', {},
-      h('header', {}, h('h1', {}, 'Hedgerow'), h('p', {}, 'A first-person shooter in the lanes of Saint-Merle, 1944')),
-      h('div.cols', {},
-        h('section.panel', {}, h('h2', {}, 'Play now'), modes, btn('.primary.big', 'Play with bots', () => go({ solo: this.soloMode }))),
-        h('section.panel', {}, h('h2', {}, 'Play with friends'), h('label', {}, 'Name'), name,
-          btn('.big', 'Create a room', () => go({})),
-          h('div.row', {}, room, btn('', 'Join room', joinRoom)),
-          error ? h('p.error', { role: 'alert' }, error) : null,
-          h('h2', {}, 'Controls'), controlsList()),
-      ),
+      h('header', {}, h('h1', {}, 'Hedgerow'), h('p', {}, 'The lanes of Saint-Merle, 1944')),
+      h('div.desk', {},
+        h('section.panel', {},
+          h('label.field', {}, h('span', {}, 'Your name'), name),
+          modes, btn('.primary.big', 'Play with bots', () => go({ solo: this.soloMode })),
+          h('div.friends', {}, h('h2', {}, 'With friends'),
+            h('div.row', {}, btn('', 'Create a room', () => go({})), h('span.or', {}, 'or'), h('div.joincode', {}, room, btn('', 'Join room', joinRoom)))),
+          error ? h('p.error', { role: 'alert' }, error) : null),
+        sheet, h('details.help', { open: innerWidth > 760 && innerHeight > 680 }, h('summary', {}, 'Controls'), controlsList())),
     ));
   }
 
@@ -73,27 +110,28 @@ export class Menus {
     const link = `${location.origin}${import.meta.env.BASE_URL}?room=${state.room}`;
     const pick = (list, cur, fn) => h('div.seg', {}, list.map(([v, label]) => h(`button${v === cur ? '.sel' : ''}`, { disabled: !host, onclick: () => { sfx('click'); fn(v); } }, label)));
     const row = (p) => h(`div.player${p.slot === state.you ? '.me' : ''}${p.connected ? '' : '.off'}`, {},
-      h('span', {}, CLASSES[p.cls].icon), h('b', {}, p.name), h('small', {}, `${p.bot ? 'bot' : p.slot === state.hostSlot ? 'host' : ''}`),
-      o.mode === 'tdm' && (host || p.slot === state.you) ? h('button.mini', { title: 'Switch team', onclick: () => this.net.send({ t: 'set_team', slot: p.slot, team: 1 - p.team }) }, '⇄') : null,
-      host && p.bot ? h('button.mini', { title: 'Remove bot', onclick: () => this.net.send({ t: 'remove_bot', slot: p.slot }) }, '✕') : null);
+      icon(CLASSES[p.cls].key), h('b', {}, p.name), h('small', {}, `${p.bot ? 'bot' : p.slot === state.hostSlot ? 'host' : ''}`),
+      o.mode === 'tdm' && (host || p.slot === state.you) ? h('button.mini', { title: 'Switch team', 'aria-label': `Move ${p.name} to the other team`, onclick: () => this.net.send({ t: 'set_team', slot: p.slot, team: 1 - p.team }) }, icon('swap')) : null,
+      host && p.bot ? h('button.mini', { title: 'Remove bot', 'aria-label': `Remove ${p.name}`, onclick: () => this.net.send({ t: 'remove_bot', slot: p.slot }) }, icon('close')) : null);
     const all = [...state.players.values()];
     const rosters = o.mode === 'tdm'
       ? TEAMS.map((t, i) => h('div.roster', { style: { '--c': t.color } }, h('h3', {}, t.name), all.filter((p) => p.team === i).map(row)))
-      : [h('div.roster.wide', { style: { '--c': '#e8c15a' } }, h('h3', {}, o.mode === 'night' ? 'The town watch' : 'Everyone for themselves'), all.map(row))];
+      : [h('div.roster.wide', { style: { '--c': '#26261f' } }, h('h3', {}, o.mode === 'night' ? 'The town watch' : 'Everyone for themselves'), all.map(row))];
     const copy = btn('', 'Copy invite link', () => navigator.clipboard?.writeText(link).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = link; }));
+    const bots = (n) => this.net.send({ t: 'add_bots', count: n }), full = { disabled: all.length >= MAX_PLAYERS };
     this.show(h('div.screen.lobby', {},
-      h('header', {}, h('h1', {}, 'Hedgerow'), h('div.row', {}, h('span.roomcode', {}, state.room), copy, btn('.ghost', 'Leave', () => this.net.leave()))),
+      h('header', {}, h('h1', {}, 'Hedgerow'), h('div.row', {}, h('span.roomlabel', {}, 'Room'), h('span.roomcode', {}, state.room), copy, btn('.ghost', 'Leave', () => this.net.leave()))),
       h('div.cols', {},
-        h('section.panel', {},
+        h('section.panel.match', {},
           h('h2', {}, 'Match'),
-          h('div.modes', {}, Object.entries(MODES).map(([k, m]) => h(`button.mode${k === o.mode ? '.sel' : ''}`, { disabled: !host, onclick: () => { sfx('click'); this.net.send({ t: 'set_options', mode: k }); } }, h('b', {}, `${m.icon} ${m.name}`), h('small', {}, m.blurb)))),
-          MODES[o.mode].scores[0] ? h('label', {}, 'Kills to win') : null,
-          MODES[o.mode].scores[0] ? pick(MODES[o.mode].scores.map((s) => [s, String(s)]), o.score, (score) => this.net.send({ t: 'set_options', score })) : null,
-          h('label', {}, o.mode === 'night' ? 'Difficulty' : 'Bot skill'),
-          pick(Object.entries(DIFFICULTY).map(([k, d]) => [k, d.name]), o.difficulty, (difficulty) => this.net.send({ t: 'set_options', difficulty })),
+          h('div.modes', {}, Object.keys(MODES).map((k) => modeButton(k, k === o.mode, { disabled: !host, onclick: () => { sfx('click'); this.net.send({ t: 'set_options', mode: k }); } }))),
+          MODES[o.mode].scores[0] ? h('div.option', {}, h('span', {}, 'Kills to win'), pick(MODES[o.mode].scores.map((s) => [s, String(s)]), o.score, (score) => this.net.send({ t: 'set_options', score }))) : null,
+          h('div.option', {}, h('span', {}, o.mode === 'night' ? 'Difficulty' : 'Bot skill'),
+            pick(Object.entries(DIFFICULTY).map(([k, d]) => [k, d.name]), o.difficulty, (difficulty) => this.net.send({ t: 'set_options', difficulty })))),
+        h('section.sheet.roll', {}, h('h2', {}, 'Roll call', h('small', {}, `${all.length} of ${MAX_PLAYERS}`)),
           h('div.rosters', {}, rosters),
-          host ? h('div.row', {}, btn('', '+ Bot', () => this.net.send({ t: 'add_bots', count: 1 }), { disabled: all.length >= MAX_PLAYERS }), btn('', 'Fill with bots', () => this.net.send({ t: 'add_bots', count: Math.max(1, (o.mode === 'night' ? 4 : 8) - all.length) }), { disabled: all.length >= MAX_PLAYERS })) : null),
-        h('section.panel', {}, h('h2', {}, 'Your class'), h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === me?.cls, (c) => this.pickClass(c)))),
+          host ? h('div.row', {}, btn('', 'Add a bot', () => bots(1), full), btn('', 'Fill with bots', () => bots(Math.max(1, (o.mode === 'night' ? 4 : 8) - all.length)), full)) : null),
+        h('section.panel.kit-panel', {}, h('h2', {}, 'Your class'), h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === me?.cls, (c) => this.pickClass(c)))),
           host ? btn('.primary.big', 'Start match', () => this.net.send({ t: 'start' })) : h('p.wait', {}, 'Waiting for the host to start…')),
       )));
   }
@@ -107,13 +145,17 @@ export class Menus {
       return h('label.set', {}, h('span', {}, label), h('input', { type: 'range', min, max, step, value: String(settings[key]), oninput: (e) => { settings[key] = Number(e.target.value); val.textContent = fmt(settings[key]); saveSettings(); setVolume(); } }), val);
     };
     const check = (label, key) => h('label.set', {}, h('span', {}, label), h('input', { type: 'checkbox', checked: settings[key], onchange: (e) => { settings[key] = e.target.checked; saveSettings(); } }));
+    const choice = (label, key, list) => {
+      const seg = h('div.seg', { style: { gridColumn: 'span 2' } }, list.map(([v, name]) => h(`button${settings[key] === v ? '.sel' : ''}`, { onclick: (e) => { sfx('click'); settings[key] = v; saveSettings(); for (const b of seg.children) b.classList.toggle('sel', b === e.currentTarget); } }, name)));
+      return h('div.set', {}, h('span', {}, label), seg);
+    };
     const night = state.options.mode === 'night';
     this.show(h('div.screen.pause', {}, h('div.cols', {},
       h('section.panel', {}, h('h2', {}, canPause() ? 'Paused' : 'Menu'), btn('.primary.big', 'Back to the fight', () => this.net.resume()),
         slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
-        check('Invert mouse', 'invert'), check('Toggle aim (instead of hold)', 'toggleAds'), check('Toggle lean (instead of hold)', 'toggleLean'), check('Shadows', 'shadows'),
+        check('Invert mouse', 'invert'), check('Toggle aim (instead of hold)', 'toggleAds'), check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'),
         btn('.ghost', 'Leave match', () => this.net.leave())),
-      h('section.panel', {}, h('h2', {}, 'Class', h('small', {}, night ? ' when you next return' : ' from your next spawn')),
+      h('section.panel', {}, h('h2', {}, 'Class', h('small', {}, night ? 'when you next return' : 'from your next spawn')),
         h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === myInfo()?.cls, (c) => { this.pickClass(c); setTimeout(() => this.open === 'pause' && this.pause(), 120); }))),
         h('h2', {}, 'Controls'), controlsList()),
     )));
@@ -129,15 +171,18 @@ export class Menus {
       sub = `${TEAMS[0].name} ${g.scores[0]} – ${g.scores[1]} ${TEAMS[1].name}`;
     } else { title = g.winner === state.you ? 'Victory' : `${g.players[0].name} wins`; sub = `You came ${g.players.indexOf(me) + 1} of ${g.players.length}`; }
     this.show(h('div.screen.over', {}, h('header', {}, h('h1', {}, title), h('p', {}, sub)),
-      h('section.panel', {}, scoreTable(g.players, g.mode),
-        h('div.row', {}, isHost() ? btn('.primary.big', 'Back to lobby', () => this.net.send({ t: 'restart' })) : h('p.wait', {}, 'Waiting for the host…'), btn('.ghost', 'Leave', () => this.net.leave())))));
+      h('section.sheet', {}, scoreTable(g.players, g.mode)),
+      h('div.row', {}, isHost() ? btn('.primary.big', 'Back to lobby', () => this.net.send({ t: 'restart' })) : h('p.wait', {}, 'Waiting for the host…'), btn('.big', 'Leave', () => this.net.leave()))));
   }
 }
 
 export function scoreTable(players, mode) {
-  const night = mode === 'night';
-  const head = h('tr', {}, ['', 'Kills', night ? 'Revives' : 'Assists', 'Deaths', night ? 'Score' : 'K/D'].map((t) => h('th', {}, t)));
-  const row = (p) => h(`tr${p.slot === state.you ? '.me' : ''}`, {}, h('td', {}, p.name), h('td', {}, String(p.kills)), h('td', {}, String((night ? p.revives : p.assists) ?? '')), h('td', {}, String(p.deaths)), h('td', {}, night ? String(p.score) : (p.kills / Math.max(1, p.deaths)).toFixed(1)));
-  if (mode !== 'tdm') return h('table.scores', {}, head, players.map(row));
-  return h('div.twotables', {}, TEAMS.map((t, i) => h('table.scores', { style: { '--c': t.color } }, h('caption', {}, t.name), head.cloneNode(true), players.filter((p) => p.team === i).map(row))));
+  const night = mode === 'night', saves = !night || players.some((p) => p.revives !== undefined); // live scores don't carry revives
+  const cols = [['Name', (p) => p.name], ['Kills', (p) => p.kills], saves && [night ? 'Revives' : 'Assists', (p) => (night ? p.revives : p.assists) ?? ''], ['Deaths', (p) => p.deaths],
+    night ? ['Score', (p) => p.score] : ['K/D', (p) => (p.kills / Math.max(1, p.deaths)).toFixed(1)]].filter(Boolean);
+  const table = (list, cap, c) => h('table.scores', { style: { '--c': c || 'inherit' } }, cap ? h('caption', {}, cap) : null,
+    h('thead', {}, h('tr', {}, cols.map(([t]) => h('th', { scope: 'col' }, t)))),
+    h('tbody', {}, list.map((p) => h(`tr${p.slot === state.you ? '.me' : ''}`, {}, cols.map(([, f]) => h('td', {}, String(f(p))))))));
+  if (mode !== 'tdm') return table(players);
+  return h('div.twotables', {}, TEAMS.map((t, i) => table(players.filter((p) => p.team === i), t.name, t.color)));
 }
