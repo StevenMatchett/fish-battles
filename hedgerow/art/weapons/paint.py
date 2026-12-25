@@ -62,10 +62,10 @@ def mats(c):
     if m == 'brass': return steel(c, lin(214, 172, 96), 0.30, 0.4, 1, 0.6, edge=(238, 208, 140))
     if m == 'paint':
         base, H, r, me = steel(c, lin(78, 78, 74), 0.5, 0.6); cl = fbm(p, 30, 4, 161); f = fbm(p, 420, 3, 163)
-        col = np.repeat(lin(92, 95, 68)[None], c.n_, 0) * (0.78 + 0.44 * cl)[:, None] * (0.93 + 0.14 * f)[:, None]
-        col = mix(col, lin(120, 116, 90), (0.4 * ss(0.5, 0.75, cl))[:, None])
+        col = np.repeat(lin(70, 74, 56)[None], c.n_, 0) * (0.82 + 0.36 * cl)[:, None] * (0.93 + 0.14 * f)[:, None]
+        col = mix(col, lin(92, 90, 72), (0.35 * ss(0.5, 0.75, cl))[:, None])
         g = np.clip((1 - c.cav) * 1.3, 0, 1); col = mix(col, lin(46, 40, 30), (0.6 * g)[:, None])
-        chip = np.clip(ss(0.42, 0.52, c.edge * 0.9 + (fbm(p, 260, 3, 171) - 0.5) * 0.9 + (fbm(p, 45, 3, 173) - 0.5) * 0.7) + ss(0.72, 0.75, fbm(p, 150, 4, 175)) + ss(0.55, 0.8, c.scr) * ss(0.5, 0.7, cl), 0, 1)
+        near = ss(0.03, 0.3, c.edge); chip = np.clip(ss(0.34, 0.42, c.edge * 1.15 + (fbm(p, 320, 4, 171) - 0.5) * 0.8 + (fbm(p, 45, 3, 173) - 0.5) * 0.8) + ss(0.7, 0.72, fbm(p, 520, 4, 175) + 0.12 * near) * ss(0.5, 0.62, fbm(p, 24, 3, 177)) + ss(0.55, 0.8, c.scr) * ss(0.5, 0.7, cl), 0, 1)
         return mix(col, base, chip[:, None]), H * chip + (1 - chip) * (4.5e-5 + (f - 0.5) * 2.5e-5), mix(0.62 + (cl - 0.5) * 0.2, r, chip), me * chip
     if m == 'leather':
         cell = fbm(p, 700, 3, 181); cl = fbm(p, 32, 4, 183); crease = ss(0.47, 0.5, vnoise(p, (90, 90, 260), 187)) * ss(0.53, 0.5, vnoise(p, (90, 90, 260), 187))

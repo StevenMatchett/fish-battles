@@ -4,16 +4,17 @@ All six guns are our own fictional designs with invented makers (Brackwater, Tal
 
 ## Done
 - Warden rifle: model, textures, LOD, grips, firing, reload. Arms: skin, sleeves, `setSleeve`.
-- Wasp: model, textures, LOD, grips. Moves written.
+- Wasp: model, textures, LOD, grips, magazine change, sprint and melee checked in the viewer.
+- Anvil: model, textures, LOD, grips. Reload to check.
 - Muzzle flash from `fx_sprites.webp` (cells 0-4) and grenade from `fx_grenade.glb` in `viewmodel.js`.
 
 ## In progress
-- Warden checked in the real game (day, night, hip, sights, reload bolt grip): good. Throw and melee still to check.
-- `anvil.py`, `knocker.py`, `heron.py`, `pip.py` model without errors, and their grips and moves are written, but they are NOT baked. **Their `gun_*.glb` files are copies of the Warden for now.**
+- Warden checked in the real game (day, night, hip, sights) and in the viewer (reload, throw, melee): good.
+- `knocker.py`, `heron.py`, `pip.py` model without errors, and their grips and moves are written, but they are NOT baked. **Their `gun_*.glb` files are copies of the Warden for now.**
 
 ## Next, in order
-1. Finish the Warden check, including throw and melee.
-2. `all.sh anvil`, then knocker, heron, pip. Look at each: hip, sights, reload, day and night.
+1. Check the Anvil reload.
+2. `all.sh knocker heron pip`. Look at each: hip, sights, reload, day and night.
 3. Tune grips (`grasps.py`) and moves (`client/src/scene/arms_moves.js`) from the pictures.
 4. `npx vite build --config hedgerow/vite.config.js`; keep gun_* + arms.glb under 14 MB.
 
