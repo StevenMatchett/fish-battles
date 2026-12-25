@@ -26,6 +26,7 @@ const LOOK = {
   day: { body: 0x23281a, rough: 0.09, glint: 0.05, mirror: 0.5, edge: 0.6, ripple: 0.13 },
   night: { body: 0x070a09, rough: 0.07, glint: 0.55, mirror: 0.85, edge: 0.8, ripple: 0.17 },
 };
+const REACHES = [[-13, -90, -4, -3], [-12, -4, 12, 4], [4, 3, 13, 90]].map(([a, b, c, d]) => new THREE.Box3(new THREE.Vector3(a, WATER_Y - 0.1, b), new THREE.Vector3(c, WATER_Y, d)));
 export class Water {
   /** hide: objects left out of the mirror image (grass, loose leaves). */
   constructor(group, hide) {
@@ -89,6 +90,7 @@ export class Water {
     this.mesh.frustumCulled = false; // it also reports which camera is drawing
     group.add(this.mesh);
     this.cam = new THREE.PerspectiveCamera(); this.cam.isReflection = true;
+    this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4();
     this.pos = new THREE.Vector3(); this.plane = new THREE.Plane(); this.q = new THREE.Vector4(); this.clip = new THREE.Vector4(); this.size = new THREE.Vector2();
     this.flip = new THREE.Matrix4().makeScale(1, -1, 1); this.flip.elements[13] = 2 * WATER_Y;
   }
@@ -98,7 +100,10 @@ export class Water {
     this.onCamera?.(camera);
     this.pos.setFromMatrixPosition(camera.matrixWorld);
     const z = this.pos.z, c = Math.max(0, Math.min(Math.abs(this.pos.x - (z < -3.5 ? -8 : z > 3.5 ? 8 : 0)) - 3.5, Math.hypot(Math.max(0, Math.abs(this.pos.x) - 11.5), Math.max(0, Math.abs(z) - 3.5))));
-    const k = this.on ? 1 - THREE.MathUtils.smoothstep(c, 16, 24) : 0;
+    // nothing to do when no stretch of the canal is in view
+    this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (!REACHES.some((b) => this.frustum.intersectsBox(b))) return;
+    const k = this.on ? 1 - THREE.MathUtils.smoothstep(c, 9, 15) : 0;
     this.u.uMirrorOn.value = k;
     if (k <= 0 || this.pos.y < WATER_Y + 0.02) { this.u.uMirrorOn.value = 0; return; }
     renderer.getDrawingBufferSize(this.size);

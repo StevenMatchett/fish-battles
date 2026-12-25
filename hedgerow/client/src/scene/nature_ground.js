@@ -140,14 +140,14 @@ function buildIvy(chunk, R) {
     const n = axis === 'x' ? V(0, 0, out * turn) : V(out * turn, 0, 0), side = V().crossVectors(UP, n), lo = Math.min(a, b), hi = Math.max(a, b);
     const seed = R(0, 50), blocked = (p) => openings.some((d) => Math.abs((axis === 'x' ? p.z : p.x) - (axis === 'x' ? d.z : d.x)) < 0.6 && Math.abs((axis === 'x' ? p.x : p.z) - (axis === 'x' ? d.x : d.z)) < d.w / 2 + (d.type === 'window' ? 0.62 * d.w : 0.2) + 0.12 && p.y > d.y - 0.35 && p.y < d.y + d.h + 0.25);
     for (let c = 0, N = Math.round((hi - lo) * top * 17); c < N; c++) {
-      const s = R(), y = Math.pow(R(), 1.25) * top, reach = top * (0.35 + 0.9 * noise2(seed + s * (hi - lo) * 0.9, seed)) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, Math.max(0, s * 0.94 + 0.03))) ** 0.5);
-      if (y > reach) continue;
+      const s = R(), y = Math.pow(R(), 1.25) * top, reach = top * (0.2 + 0.75 * noise2(seed + s * (hi - lo) * 0.9, seed) + 0.45 * noise2(seed + s * (hi - lo) * 3.4, seed + 9)) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, Math.max(0, s * 0.94 + 0.03))) ** 0.5);
+      if (y > reach || R() < (y / reach) ** 5 * 0.45) continue;
       const u = turn * (lo + s * (hi - lo)), p = axis === 'x' ? V(u, y, turn * plane) : V(turn * plane, y, u);
       if (blocked(p)) continue;
-      const thick = 1 - y / reach, size = R(0.5, 0.72) + 0.22 * thick, spin = R(-2.6, 2.6), up = UP.clone().multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin)).addScaledVector(n, R(0.04, 0.2)).normalize();
+      const thick = 1 - y / reach, size = R(0.3, 0.5) + 0.36 * thick, spin = R(-2.6, 2.6), up = UP.clone().multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin)).addScaledVector(n, R(-0.02, 0.12)).normalize();
       if (blocked(p.clone().addScaledVector(up, size * 0.35)) || blocked(p.clone().addScaledVector(up, -size * 0.35)) || p.y < 0.1) continue;
       const lit = (0.55 + 0.45 * Math.min(1, y / 1)) * R(0.8, 1.08);
-      chunk(p).add({ base: p.addScaledVector(n, 0.02 + 0.1 * thick * R()).addScaledVector(up, -size * 0.5), up, right: V().crossVectors(up, n).normalize().applyAxisAngle(up, R(-0.3, 0.3)).negate(), w: size, h: size, cell: LEAF.ivy, normal: (q, o) => o.copy(n).addScaledVector(UP, 0.35).addScaledVector(side, Math.sin(c) * 0.4), tint: [1.12, 1.06, 0.95], shade0: lit * 0.6, shade1: lit, bend: R(-0.12, 0.05), nu: 1, nv: 2, wind0: 0.03, wind1: 0.09, flip: R() < 0.5 });
+      chunk(p).add({ base: p.addScaledVector(n, 0.07 + 0.09 * thick * R()).addScaledVector(up, -size * 0.5), up, right: V().crossVectors(up, n).normalize().applyAxisAngle(up, R(-0.1, 0.1)).negate(), w: size, h: size, cell: LEAF.ivy, normal: (q, o) => o.copy(n).addScaledVector(UP, 0.35).addScaledVector(side, Math.sin(c) * 0.4), tint: [1.4, 1.3, 1.1], shade0: lit * 0.6, shade1: lit, bend: R(-0.05, 0.03), nu: 1, nv: 2, wind0: 0.03, wind1: 0.09, flip: R() < 0.5 });
     }
   }
 }
@@ -201,7 +201,7 @@ export function buildTurf(group) {
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i; if (kind[k] !== 'grass' || solid[k]) continue;
     const x = (i + 0.5) * CELL - BOUNDS.x, z = (j + 0.5) * CELL - BOUNDS.z, worn = wornAt(x, z);
-    d[k] = 255 * Math.min(1, Math.max(0, 1.06 - worn * 1.02 - 0.45 * Math.max(0, 0.62 - noise2(x * 0.45 + 3, z * 0.45) * 1.6)));
+    d[k] = 60 + 195 * Math.min(1, Math.max(0, 1.06 - worn * 1.02 - 0.45 * Math.max(0, 0.62 - noise2(x * 0.45 + 3, z * 0.45) * 1.6)));
   }
   const mask = new THREE.DataTexture(d, W, H, THREE.RedFormat); mask.minFilter = mask.magFilter = THREE.LinearFilter; mask.unpackAlignment = 1; mask.needsUpdate = true;
   const p = [], idx = [], nn = [], uv = [], S = 4;
@@ -224,7 +224,9 @@ export function buildTurf(group) {
       vec3 turf = mix(texture2D(map, vMapUv).rgb, texture2D(map, u2).rgb, pick); float tall = dot(turf, vec3(3.0, 5.0, 1.0));
       turf *= 1.0 + 0.9 * slow.x + 0.7 * slow.y; turf *= mix(vec3(1.0), vec3(1.28, 1.08, 0.88), clamp(slow.x * 2.6 + slow.z, 0.0, 1.0));
       float cover = texture2D(uMask, vP.xz / vec2(${(BOUNDS.x * 2).toFixed(1)}, ${(BOUNDS.z * 2).toFixed(1)}) + 0.5).r + slow.z * 0.45 * step(0.02, texture2D(uMask, vP.xz / vec2(${(BOUNDS.x * 2).toFixed(1)}, ${(BOUNDS.z * 2).toFixed(1)}) + 0.5).r);
-      diffuseColor = vec4(turf, smoothstep(0.34, 0.62, cover + (tall - 0.7) * 0.22));`);
+      float edge = texture2D(uMask, vP.xz / vec2(${(BOUNDS.x * 2).toFixed(1)}, ${(BOUNDS.z * 2).toFixed(1)}) + 0.5).r, green = smoothstep(0.40, 0.72, cover + (tall - 0.7) * 0.25);
+      vec3 earth = vec3(0.150, 0.118, 0.078) * (0.62 + tall * 0.35) * (1.0 + slow.y * 0.8 + slow.z * 0.7); // trodden, with bruised grass left in it
+      diffuseColor = vec4(mix(mix(earth, turf, 0.28), turf, green), smoothstep(0.06, 0.20, edge + slow.z * 0.1));`);
   };
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -0.5; group.add(m);
   return m;
@@ -350,17 +352,17 @@ export function buildPuddles(group) {
     for (const [s, t] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { p.push(x + s * r, y, z + t * r * 0.8); uv.push(s, t); n.push(0, 1, 0); }
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
-  for (const [x, z, r] of POOLS) { add(x, z, r); add(-x, -z, r); }
+  for (const [x, z, r] of POOLS) { add(x, z, r * 0.8); add(-x, -z, r * 0.8); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x15130e, roughness: 0.05, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, defines: { USE_UV: '' } });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1a1711, roughness: 0.05, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, defines: { USE_UV: '' } });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uScum = { value: TEX.scum };
     s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vP;\nvoid main() { vP = position;');
     s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec3 vP; uniform sampler2D uScum;\nvoid main() {').replace('#include <map_fragment>', `
       float edge = 1.0 - length(vUv), lump = (texture2D(uScum, vP.xz * 0.21).b - 0.5) * 2.4 + (texture2D(uScum, vP.xz * 0.9).b - 0.5) * 0.5;
       float level = edge * 1.25 - 0.28 + lump * 0.55, pool = smoothstep(0.10, 0.16, level), damp = smoothstep(0.0, 0.12, level) * smoothstep(0.0, 0.2, edge);
-      diffuseColor.a = max(pool * 0.82, damp * 0.42);`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.55, 0.04, pool);');
+      diffuseColor.a = max(pool * 0.9, damp * 0.4);`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90 = 0.55; // thin water over rough stone').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.55, 0.04, pool);');
   };
   const m = new THREE.Mesh(g, mat);
   m.receiveShadow = true; m.renderOrder = 1;
