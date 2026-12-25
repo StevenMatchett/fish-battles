@@ -73,7 +73,7 @@ class Client {
       if (e.k === 'corr') { stats.corrections++; if (this.body) Object.assign(this.body, { x: e.x, y: e.y, z: e.z }); this.corr = e.corr; }
       if (e.k === 'hit') { stats.hits++; if (e.kill) stats.kills++; }
     }
-    if (this.i === 1 && !this.chaos && m.ts > 8000) {
+    if (this.i === 1 && !this.chaos && m.ts > 8000 && m.me?.al && !m.me.dn && m.me.corr === this.corr) {
       this.chaos = true;
       for (const j of ['nope', '[]', { t: 'mv', x: 'a' }, { t: 'fire', seq: 1.5, yaw: null }, { t: 'buy', i: -1 }, { t: 'set_options', mode: '__proto__' }, { t: 'mv', corr: this.corr, x: 40, y: 0, z: 30, yaw: 0, pitch: 0, lean: 0 }]) this.send(j);
       setTimeout(() => { // long enough for the refusals to come back
