@@ -167,7 +167,7 @@ export class Kit {
    * The longest side runs along the texture's v, so grain follows the piece.
    */
   box(key, w, h, d, x, y, z, o = {}) {
-    const { c = 0.012, tint = 1, jag = 0, hide } = o;
+    const { tint = 1, jag = 0, hide } = o, c = (o.c ?? 0.012) < 0.0075 ? 0 : o.c ?? 0.012; // a bevel nobody can see isn't worth 32 triangles
     const go = () => {
       const H = [w / 2, h / 2, d / 2], ch = Math.min(c, H[0] * 0.8, H[1] * 0.8, H[2] * 0.8);
       const B = this.buf(key), e = this.m.elements, s = sc(key), ou = R() * 7, ov = R() * 7;

@@ -11,7 +11,8 @@ function shutter(k) {
   const o = { c: 0.006 };
   for (const x of [0.05, 0.95]) k.box('trim', 0.1, 1, 0.035, x, 0.5, 0, o);
   for (const y of [0.04, 0.5, 0.96]) k.box('trim', 0.82, 0.08, 0.033, 0.5, y, 0, o);
-  for (let i = 0; i < 14; i++) k.box('trim', 0.82, 0.058, 0.008, 0.5, i < 7 ? 0.112 + i * 0.055 : 0.572 + (i - 7) * 0.055, 0, { rx: 0.6, c: 0, hide: '+x-x', tint: 0.86 });
+  for (let i = 0; i < 14; i++) k.box('trim', 0.82, 0.07, 0.008, 0.5, i < 7 ? 0.112 + i * 0.055 : 0.572 + (i - 7) * 0.055, 0, { rx: 0.62, c: 0, hide: '+x-x', tint: 0.86 });
+  k.box('trim', 0.84, 0.86, 0.004, 0.5, 0.5, 0.014, { c: 0, tint: 0.22, hide: '+x-x+y-y' }); // shade behind the louvres
   for (const y of [0.13, 0.85]) { k.box('metalDark', 0.42, 0.028, 0.008, 0.2, y, -0.021, { c: 0.002 }); k.cyl('metalDark', 0.012, 0.05, -0.005, y - 0.025, -0.015, { seg: 6 }); }
 }
 /** Casement leaf, hinge edge at x=0, 1x1, two panes over a bar. */
@@ -118,6 +119,7 @@ function doorLeaf(k, o, s, b, paint) {
     const z = out ? -0.085 : T + 0.055, H = o.h - 0.05, t = mul(paint, 1), n = Math.max(4, Math.round(lw / 0.17));
     k.at(e * (o.w / 2 + 0.03), 0.035, z, (out ? 1 : -1) * e * R.r(0.01, 0.05), () => {
       for (let i = 0; i < n; i++) k.box(b.kind === 'barn' ? 'barn' : 'trim', lw / n - 0.006, H - R() * 0.012, 0.034, e * ((i + 0.5) / n) * lw, H / 2, 0, { c: 0.006, jag: 0.002, tint: vary(t, 0.14) });
+      k.box('trim', lw - 0.02, H - 0.03, 0.006, e * lw / 2, H / 2, 0, { c: 0, tint: mul(t, 0.2) }); // no daylight between the boards
       const f = out ? -1 : 1;
       for (const y of [0.28, H / 2, H - 0.28]) k.box(b.kind === 'barn' ? 'barn' : 'trim', lw - 0.06, 0.13, 0.03, e * lw * 0.5, y, f * 0.031, { c: 0.008, tint: vary(mul(t, 0.9), 0.1) });
       const d = Math.hypot(lw - 0.12, H / 2 - 0.4); // brace

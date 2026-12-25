@@ -183,13 +183,13 @@ function frame(k, s, b) {
 
 /** Places where the render has come away and the brick or rubble behind shows. */
 function chips(k, s, b, framed) {
-  const count = b.m === 'brick' ? 0 : Math.round(s.len / 2.2), under = b.east ? 'stone' : 'brick', n = 17;
+  const count = b.m === 'brick' ? 0 : Math.round(s.len / 2.2), under = b.east ? 'stone' : 'brick', n = 40;
   for (let i = 0, tries = 0; i < count && tries < 80; tries++) {
     const big = R() < 0.4, rx = big ? R.r(0.4, 0.85) : R.r(0.12, 0.35), ry = big ? R.r(0.3, 0.6) : R.r(0.1, 0.3);
     const u = R.r(0.55 + rx, s.len - 0.55 - rx), y = R() < 0.6 ? R.r(0.37 + ry * 0.5, 1.1) : R.r(1.2, (framed ? b.storey : b.top) - 0.5 - ry);
     if (s.ops.some((o) => Math.abs(o.u - u) < o.w / 2 + rx + (o.type === 'window' ? 0.8 : 0.3) && y + ry > o.y - 0.25 && y - ry < o.y + o.h + 0.3)) continue;
     if (b.floors > 1 && Math.abs(y - b.storey) < ry + 0.15) continue;
-    const r = Array.from({ length: n }, () => R.r(0.55, 1.12)), cut = Math.max(0.37, y - ry * 1.2);
+    const sd = R() * 90, r = Array.from({ length: n }, (_, j) => { const a = (j / n) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a); return 0.42 + 0.62 * noise3(c * 1.3 + sd, q * 1.3, 1) + 0.3 * noise3(c * 4 + sd, q * 4, 2) + 0.12 * R(); }), cut = Math.max(0.37, y - ry * 1.2);
     k.at(s.x, 0, s.z, s.ry, () => {
       const ring = (f, z) => r.map((q, j) => { const a = -(j / n) * Math.PI * 2; return [u + Math.cos(a) * (rx * q + f), Math.max(cut - f * 0.4, y + Math.sin(a) * (ry * q + f)), z]; });
       const inner = ring(0, -0.004), pos = [u, y, -0.004, ...inner.flat()], idx = [];

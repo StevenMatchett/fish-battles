@@ -37,7 +37,7 @@ export function propProtos(k) {
     for (let f = 0; f < 5; f++) q.at(0, 0.5, 0, f < 4 ? (f * Math.PI) / 2 : 0, () => {
       const n = 6; for (let j = 0; j < n; j++) q.box('planks', 0.965, 0.965 / n - R.r(0.006, 0.014), 0.02, 0, ((j + 0.5) / n - 0.5) * 0.965, -0.472, { c: 0.004, jag: 0.002, tint: vary(t, 0.22), hide: '+z' });
       const b = { c: 0.008, jag: 0.002, hide: '+z' };
-      for (const s of [-1, 1]) { q.box('planks', 0.1, 1, 0.022, s * 0.45, 0, -0.489, { ...b, tint: vary(t * 0.85) }); q.box('planks', 0.8, 0.1, 0.022, 0, s * 0.45, -0.489, { ...b, tint: vary(t * 0.85) }); }
+      for (const s of [-1, 1]) { q.box('planks', 0.1, 1, 0.022, s * 0.45, 0, -0.489, { ...b, c: 0.008, tint: vary(t * 0.85) }); q.box('planks', 0.8, 0.1, 0.022, 0, s * 0.45, -0.489, { ...b, tint: vary(t * 0.85) }); }
       if (f < 4 && (i || f % 2)) q.box('planks', 1.09, 0.09, 0.018, 0, 0, -0.488, { ...b, rz: 0.785, tint: vary(t * 0.85) });
       for (const x of [-0.45, 0.45]) for (const y of [-0.46, -0.43, 0.43, 0.46]) q.box('metalDark', 0.012, 0.012, 0.004, x + R.r(-0.02, 0.02), y, -0.5, { c: 0 });
     }, f === 4 ? Math.PI / 2 : 0);
@@ -276,7 +276,8 @@ export function handcart(k, b) {
   k.at((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2, 0, () => {
     // sacks stowed underneath: the whole box is solid, so nothing invites a shot through
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) k.put(`bag${i}`, s * 0.2, 0.2 + (i % 2) * 0.02, (i - 1.5) * 0.66, { sx: 0.7, sy: 0.42, sz: 0.46, ry: Math.PI / 2 + R.r(-0.12, 0.12), tint: mul(hex(0xc9b78e), R.r(0.8, 1.1)) });
-    k.box('planks', W - 0.36, 0.3, D - 0.25, 0, 0.48, 0, { c: 0.01, tint: 0.4 });
+    k.box('void', W - 0.5, 0.5, D - 0.5, 0, 0.35, 0, { c: 0 });
+    k.box('planks', W - 0.36, 0.3, D - 0.25, 0, 0.5, 0, { c: 0.01, tint: 0.4 });
     for (const s of [-1, 1]) k.box('timber', 0.07, 0.09, D, s * 0.4, 0.64, 0, { c: 0.014, tint: t() });
     for (let i = 0; i < 9; i++) k.box('planks', W - 0.2, 0.03, 0.3, 0, 0.7, (i - 4) * 0.315, { c: 0.006, tint: t() });
     for (const s of [-1, 1]) { for (let i = 0; i < 3; i++) k.box('planks', 0.025, 0.14, D - 0.1, s * (W / 2 - 0.12 + i * 0.012), 0.8 + i * 0.15, 0, { c: 0.006, jag: 0.003, tint: t() }); for (let i = 0; i < 5; i++) k.box('timber', 0.04, 0.55, 0.05, s * (W / 2 - 0.07), 0.93, (i - 2) * 0.65, { c: 0.01, tint: t() }); }

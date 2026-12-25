@@ -40,7 +40,7 @@ export function roof(k, b) {
       for (let x = -half + 0.1; x <= half - 0.05; x += 0.6) {
         const inHole = holes.some((h) => h[1] === s && Math.abs(x - h[0]) < h[3] * 1.3), a0 = inHole ? 0.15 : W - 0.25, a1 = across - 0.05, m = (a0 + a1) / 2;
         if (Math.abs(x) > L / 2 - 0.3 && Math.abs(x) < L / 2) continue;
-        k.box('timber', 0.08, 0.11, (a1 - a0) / cs, x, yTop(x, m) - lift - 0.05, s * m, { rx: s * ang, c: 0.01, tint: vary(0.8, 0.15) });
+        k.box('timber', 0.08, 0.11, (a1 - a0) / cs, x, yTop(x, m) - lift - 0.05, s * m, { rx: s * ang, c: 0, hide: '+y', tint: vary(0.8, 0.15) });
       }
       for (const h of holes) if (h[1] === s) { // loose battens and slipped tiles round the hole
         for (let a = h[2] - h[3]; a < h[2] + h[3]; a += 0.3) if (R() < 0.75) k.box('timber', R.r(0.7, 1.7), 0.03, 0.045, h[0] + R.r(-0.2, 0.2), yTop(h[0], a) - lift * 0.6, s * a, { rx: s * ang, ry: R.r(-0.05, 0.05), c: 0.004, tint: vary(0.9) });
