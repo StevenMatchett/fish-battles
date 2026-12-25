@@ -21,7 +21,8 @@ export function roof(k, b) {
   const L = b.ridge === 'x' ? b.w : b.d, W = (b.ridge === 'x' ? b.d : b.w) / 2, H = b.rise, slope = H / W, ang = Math.atan(slope), cs = Math.cos(ang);
   const slate = b.kind === 'chapel' || (b.kind === 'row' && b.east), key = slate ? 'slate' : 'roof', tileName = slate ? 'slateTile' : 'tile', hall = b.kind === 'hall';
   const seed = b.cx * 3.1 + b.cz, half = L / 2 + VERGE, across = W + EAVE, lift = TH / cs;
-  const sag = (x, a) => -0.1 * Math.cos((x / half) * Math.PI * 0.5) * (1 - 0.6 * (a / across)) + 0.05 * (noise3(x * 0.7 + seed, a * 0.7, 1) - 0.5) - 0.045 * Math.sin((a / across) * Math.PI);
+  // gentle: the surface must stay above the wall tops, and clear of the solid roof the light grid was baked from
+  const sag = (x, a) => 0.05 * (1 - a / across) - 0.06 * Math.cos((x / half) * Math.PI * 0.5) * (1 - 0.7 * (a / across)) + 0.03 * (noise3(x * 0.7 + seed, a * 0.7, 1) - 0.5);
   const yTop = (x, a) => H - slope * a + lift + sag(x, a);
   // shell holes
   const holes = [];

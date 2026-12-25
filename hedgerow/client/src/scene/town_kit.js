@@ -63,6 +63,7 @@ export function noise3(x, y, z) {
 // ---------------------------------------------------------------- what is solid where
 const CX = 22, CZ = 22; // size of the cells detail is switched in
 const SMALL = new Set(['trim', 'metalDark', 'ware', 'brass', 'rope']); // too slight to be worth a shadow
+const NEAR_ONLY = new Set(['ware', 'brass', 'rope', 'void', 'glass', 'pool']); // no distant twin
 const CELL = 2, grid = new Map(), solids = boxes.filter((b) => b.m !== 'none');
 for (const b of solids) {
   for (let i = Math.floor(b.x0 / CELL); i <= Math.floor(b.x1 / CELL); i++) for (let j = Math.floor(b.z0 / CELL); j <= Math.floor(b.z1 / CELL); j++) {
@@ -151,7 +152,7 @@ export class Kit {
   }
   /** Positions (flat array), indices; normals computed unless given; uv: function(x,y,z,nx,ny,nz,i) or box projection. */
   raw(key, pos, idx, opt = {}) {
-    if (this.far && !this.near && !this.plain && !this.single) { this.plain = true; this.raw(key, pos, idx, { ...opt, off: opt.off ?? 0 }); this.plain = false; }
+    if (this.far && !this.near && !this.plain && !this.single && !NEAR_ONLY.has(key)) { this.plain = true; this.raw(key, pos, idx, { ...opt, off: opt.off ?? 0 }); this.plain = false; }
     let { tint = 1, uv, nrm, flat = false, off, tints } = opt;
     if (flat) {
       const p = []; for (const i of idx) p.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
@@ -188,7 +189,7 @@ export class Kit {
    */
   box(key, w, h, d, x, y, z, o = {}) {
     const { tint = 1, jag = 0, hide } = o, c = (o.c ?? 0.012) < 0.0075 ? 0 : o.c ?? 0.012; // a bevel nobody can see isn't worth 32 triangles
-    if (this.far && !this.near && !this.plain && !this.single) {
+    if (this.far && !this.near && !this.plain && !this.single && !NEAR_ONLY.has(key)) {
       // the distant twin
       const big = [w, h, d].sort((a, b) => b - a);
       if (big[0] > 0.24 && big[1] > 0.075) { this.plain = true; this.box(key, w, h, d, x, y, z, { ...o, c: 0, jag: 0 }); this.plain = false; }

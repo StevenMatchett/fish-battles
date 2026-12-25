@@ -25,7 +25,7 @@ export function quays(k) {
 
 // ---------------------------------------------------------------- dirt and debris
 const canal = (x, z) => !solidAt(x, -0.1, z);
-function pebble(k, x, z, y, s, i = Math.floor(R() * 3)) { k.put(`rubble${i}`, x, y + s * 0.12, z, { s: s * R.r(0.7, 1.3), ry: R() * 6, rx: R.r(-0.5, 0.5), rz: R.r(-0.5, 0.5), tint: vary(0.85, 0.3) }); }
+function pebble(k, x, z, y, s, i = Math.floor(R() * 2) * 2) { k.put(`rubble${i}`, x, y + s * 0.12, z, { s: s * R.r(0.7, 1.3), ry: R() * 6, rx: R.r(-0.5, 0.5), rz: R.r(-0.5, 0.5), tint: vary(0.85, 0.3) }); }
 /** A low heap; never higher than about 15 cm. */
 export function heap(k, x, z, r, n, y = 0) {
   k.at(x, y, z, R() * 6, () => k.grid('dirt', 14, 5, (u, v) => { const a = -u * 6.2832, q = 1 - v, rr = r * q * (0.8 + 0.4 * noise3(Math.cos(a) * 1.5 + x, 0, Math.sin(a) * 1.5 + z)); return [Math.cos(a) * rr, 0.004 + 0.1 * Math.pow(v, 1.4) * (0.6 + 0.8 * noise3(Math.cos(a) * rr * 5 + x, 3, Math.sin(a) * rr * 5)), Math.sin(a) * rr]; }, { tintOf: (u, v) => 0.75 + 0.25 * R() }));
