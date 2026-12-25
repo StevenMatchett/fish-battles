@@ -18,13 +18,12 @@ Everything is modelled in code at load time (no GLBs, no downloads), from `hedge
 - All of the above; triangle LOD; hessian sandbags; clean market hall eave; wires that keep a minimum width; furnished rooms
 
 ## Numbers (frustum-culled, per view, before the shadow pass)
-Town: 180-595k triangles, 70-370 draw calls; shadow casters 400-480k triangles, about 220 calls.
+Town: 186-582k triangles, 72-345 draw calls; shadow casters 400-481k triangles, about 220 calls.
 
-## Next
-- Confirm from above that the black patches on roofs are gone
-- Draw calls are over the 250 share in the street view: merge more small materials or use bigger cells
-- Check forge, vest and heron stalls up close, day and night
-- Dry-stone wall colour was just greyed; check it
+## Next, in order
+1. Draw calls: open street and canal views draw 270-345 town meshes against a share of 250. Atlas or merge small materials.
+2. Black band along the slate ridge of the east row house: the light grid's stepped roof (hedgerow/art/sky/export_boxes.mjs) stands above the real slope there. Needs steps that fit inside the slope and a re-bake.
+3. Lorry sheet metal is plain up close; stair undersides are bare.
 
 ## Tools
 - `node hedgerow/art/town/check.mjs` winding, counts by material, cost per view (no browser)

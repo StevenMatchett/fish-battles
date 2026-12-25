@@ -11,6 +11,7 @@ const own = {
   // still water in basins and troughs, soot-black voids
   pool: () => new THREE.MeshStandardMaterial({ color: 0x1d2a26, roughness: 0.08, metalness: 0, vertexColors: true }),
   void: () => new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, vertexColors: true }),
+  flame: () => new THREE.MeshStandardMaterial({ color: 0x3a2410, emissive: 0xffa348, emissiveIntensity: 2.6, roughness: 0.6, vertexColors: true }),
   ember: () => new THREE.MeshStandardMaterial({ color: 0x40100a, emissive: 0xff5a18, emissiveIntensity: 2.2, roughness: 0.9, vertexColors: true }),
   // overhead wire: never thinner than about a pixel, and it fades by as much as it was thickened
   wire: () => {
