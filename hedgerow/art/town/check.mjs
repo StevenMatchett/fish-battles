@@ -14,15 +14,14 @@ for (const m of g.children) {
   if (b) console.log('flipped', m.name, b, 'of', ix.length / 3); bad += b;
 }
 console.log(Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => k + ' ' + Math.round(v)).join('\n')); console.log({ bad, nan });
-const T = await import('three'); const views = { street:[-34,1.6,2.5,-1.57,0], canal:[-13.5,1.6,12,-.9,-.05], square:[-13,1.6,21,-1,0], chapel:[0,1.6,-3,-.6,.12], inside:[-18,1.6,-3,.9,0], mill:[-12.6,1.6,-18.5,.25,.1] };
-for (const m of g.children) { m.updateMatrixWorld(); m.geometry.computeBoundingSphere(); }
-const lead = g.children.find((m) => m.name === 'grass'); let top;
-for (const [n, v] of Object.entries(views)) { const c = new T.PerspectiveCamera(70, 16/9, .06, 220); c.position.set(...v.slice(0,3)); c.rotation.set(v[4], v[3], 0, 'YXZ'); c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert(); lead.onBeforeRender(0,0,c);
- const f = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); let calls = 0, tris = 0, sc = 0, st = 0; const by = {};
- const size = (m) => (m.geometry.index ? m.geometry.index.count : 3) / 3 * (m.count || 1), nc = {};
- for (const m of g.children) if (m.visible && f.intersectsObject(m)) { calls++; tris += size(m); by[m.name] = (by[m.name] || 0) + size(m); nc[m.name] = (nc[m.name] || 0) + 1; }
- // the shadow pass walks the children in order, and the marks at either end swap the plain meshes in and out
- for (const m of g.children) if (m.visible && m.castShadow) { sc++; st += size(m); m.onBeforeShadow(); }
- console.log(n, JSON.stringify({ calls, tris, shadowCalls: sc, shadowTris: st })); if (n === 'street') { top = by; console.log('  calls:', Object.entries(nc).sort((a, b) => b[1] - a[1]).slice(0, 26).map((e) => e.join(' ')).join(', ')); } }
-console.log(Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 14).map((e) => e.join(' ')).join(', '));
+const T = await import('three'); const views = { street: [-34, 1.6, 2.5, -1.57, 0], canal: [-13.5, 1.6, 12, -0.9, -0.05], square: [-13, 1.6, 21, -1, 0], chapel: [0, 1.6, -3, -0.6, 0.12], inside: [-18, 1.6, -3, 0.9, 0], mill: [-12.6, 1.6, -18.5, 0.25, 0.1] };
+let bytes = 0; for (const m of g.children) for (const a of [...Object.values(m.geometry.attributes), m.geometry.index]) bytes += a.array.byteLength;
+console.log('geometry MB', (bytes / 1e6).toFixed(1));
+const count = (at, f) => { let calls = 0, tris = 0, draws = 0; const by = {}; for (const m of g.children) { if (!at && !m.castShadow) continue; let n = 0; for (const c of m.chunks) if (m.wants(c, at) && (!f || f.intersectsSphere(c.sphere))) { n += c.tris; draws += c.draws.length; } if (n) calls++; tris += n; by[m.name] = n; } return { calls, draws, tris, by }; };
+for (const [n, v] of Object.entries(views)) {
+  const c = new T.PerspectiveCamera(70, 16 / 9, 0.06, 220); c.position.set(...v.slice(0, 3)); c.rotation.set(v[4], v[3], 0, 'YXZ'); c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert();
+  const { by, ...r } = count(c.position, new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)));
+  console.log(n, JSON.stringify(r)); if (n === 'canal') console.log('  ', Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12).map((e) => e.join(' ')).join(', '));
+}
+const { by: _, ...sh } = count(null); console.log('whole-town shadow map', JSON.stringify(sh));
 await s.close(); process.exit(0);

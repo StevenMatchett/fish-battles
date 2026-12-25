@@ -17,13 +17,17 @@ Everything is modelled in code at load time (no GLBs, no downloads), from `hedge
 ## Done
 - All of the above; triangle LOD; hessian sandbags; clean market hall eave; wires that keep a minimum width; furnished rooms
 
-## Numbers (frustum-culled, per view, before the shadow pass)
-Town: 186-582k triangles, 72-345 draw calls; shadow casters 400-481k triangles, about 220 calls.
+## Numbers (from check.mjs)
+Town, per view: 17-29 draw calls, 100-495k triangles. Whole-town shadow map: 21 calls, 287k triangles (plain versions only).
+`town_batch.js` draws each material as one THREE.BatchedMesh whose chunks are culled and switched per camera.
 
-## Next, in order
-1. Draw calls: open street and canal views draw 270-345 town meshes against a share of 250. Atlas or merge small materials.
-2. Black band under the ridge of the east slate row house. Confirmed by switching inputs off one at a time: it goes when the light grid is off and stays when shadows are off, so the mesh is sound. The likely reason is the stepped roof in hedgerow/art/sky/export_boxes.mjs standing above the real slope near the ridge; not yet tested by a re-bake.
-3. Lorry sheet metal is plain up close; stair undersides are bare.
+## Notes
+- The light grid stops at y = 8 m, below the ridges. `batchable()` in town_batch.js treats anything above it as open sky; other
+  materials used that high up would show a black band without the same line (better placed in light_chunks.js).
+
+## Next
+1. The night stalls are separate meshes (not batched).
+2. Lorry sheet metal is plain up close; stair undersides are bare.
 
 ## Tools
 - `node hedgerow/art/town/check.mjs` winding, counts by material, cost per view (no browser)
