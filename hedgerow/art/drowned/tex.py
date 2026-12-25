@@ -37,9 +37,9 @@ g = lambda c, r, Q=P: np.exp(-((Q - c) ** 2).sum(1) / (2 * r * r))
 big, mid = fbm(P, 7, 4, 1), fbm(P, 22, 4, 2)
 
 # ---------------------------------------------------------------- skin
-PAL = {'wader': dict(base='a9ab93', pale='c9c6b0', green='6f7c5c', blue='6b7580', red='8a5a50', dark='3e4034', vein='46525a', rough=.5),
-       'eel': dict(base='707a70', pale='a9ab98', green='4c5e4d', blue='4b5b63', red='7a544c', dark='2a302c', vein='34444a', rough=.42),
-       'barge': dict(base='9d9a84', pale='bdb79d', green='66714f', blue='5e6769', red='8f5f4e', dark='39382c', vein='4d565a', rough=.52)}[KIND]
+PAL = {'wader': dict(base='a9ab93', pale='c9c6b0', green='6f7c5c', blue='6b7580', red='8a5a50', dark='3e4034', vein='46525a', rough=.6),
+       'eel': dict(base='707a70', pale='a9ab98', green='4c5e4d', blue='4b5b63', red='7a544c', dark='2a302c', vein='34444a', rough=.52),
+       'barge': dict(base='9d9a84', pale='bdb79d', green='66714f', blue='5e6769', red='8f5f4e', dark='39382c', vein='4d565a', rough=.6)}[KIND]
 C = {k: srgb(v) for k, v in PAL.items() if k != 'rough'}
 def skin(P, N, ao, under=False):
     """colour, roughness, height for any point of the body"""
@@ -65,10 +65,10 @@ def skin(P, N, ao, under=False):
 s = is_('skin'); k = s & (head < .5); ao[k] = .34 + .66 * ao[k]; AO[mask] = ao; col[s], rough[s], h[s] = skin(P[s], N[s], ao[s])
 tip = np.minimum(np.linalg.norm(P - d['tip'][0], axis=1), np.linalg.norm(P - d['tip'][1], axis=1)); k = s & (hand > .6); col[k] = lerp(col[k], C['dark'][None], .75 * smooth(.085, .02, tip[k]) + .25 * smooth(.45, .6, mid[k]))
 k = s & (foot > .5); col[k] = lerp(col[k], srgb('2b261c')[None], .5 + .4 * smooth(.4, .6, mid[k]))
-cv = s & (head > .5); q_ = P[cv]; ins = smooth(.004, .0, cKDTree(d['cav']).query(q_)[0]) * smooth(.5, .2, ao[cv]); col[cv] = lerp(col[cv], srgb('1a1010')[None], ins)                                              # mouth cavity
+cv = s & (head > .5); q_ = P[cv]; ins = smooth(.012, .004, cKDTree(d['cav']).query(q_)[0]) * smooth(.75, .45, ao[cv]); col[cv] = lerp(col[cv], srgb('1a1010')[None], ins)                                              # mouth cavity
 
 # ---------------------------------------------------------------- cloth
-def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False, rgh=.78):
+def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False, rgh=.9):
     k = is_(name)
     if not k.any(): return
     Q, M = P[k], N[k]; X, Y, Z = Q.T; e = d[name + '.edge']; ed = cKDTree(e).query(Q)[0]
@@ -82,7 +82,7 @@ def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False
     mud = smooth(.42, .62, b1 + .5 * smooth(.6, .02, Y) - .16 + .12 * (1 - ao[k])); c = lerp(c, srgb('30291c')[None], .72 * mud); c = lerp(c, srgb('3d4a29')[None], .5 * smooth(.55, .7, b2) * smooth(.45, .6, fbm(Q, 4, 2, 87)))
     tide = np.exp(-((Y - hipY - .12 - .05 * (b1 - .5) * 4) / .008) ** 2); c = lerp(c, srgb('8c866c')[None], .22 * tide)                        # waterline
     wet = smooth(.46, .6, fbm(Q, 5, 3, 88) + .2 * smooth(.9, .2, Y)); c = c * (1 - .3 * wet)[:, None] * (.85 + .3 * wv_)[:, None] * (.75 + .5 * nf)[:, None]
-    r = rgh - .34 * wet + .1 * (nf - .5) + .1 * mud; hh = .00035 * wv_ * (1 - .5 * wet) + .0005 * nf
+    r = rgh - .3 * wet + .1 * (nf - .5) + .1 * mud; hh = .00035 * wv_ * (1 - .5 * wet) + .0005 * nf
     # moth holes and rips: painted-through to skin
     hf = cell(Q * [1, .55, 1] + .012 * np.stack([nf, b2, nf], 1), 7.5, 91); ho = hole * (.6 + .8 * hf[2]) - hf[0] + .22 * (nf - .5); inn = smooth(.0, .03, ho); rim = np.exp(-(ho / .035) ** 2)
     sc, sr, shh = skin(Q, M, ao[k] * .6); c = lerp(c, sc * (.42 + .3 * smooth(.0, .16, ho))[:, None], inn); r = r + (sr - r) * inn; hh = hh * (1 - inn) + (shh - .004) * inn; c = lerp(c, srgb(faded)[None], .35 * rim * (1 - inn))
@@ -96,7 +96,7 @@ def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False
     col[k], rough[k], h[k], alpha[k] = c, np.clip(r, .15, .95), hh, al
 if KIND == 'wader': cloth('shirt', '8d8b7c', 'a8a590', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
 if KIND == 'eel': cloth('trousers', '56604f', '7b8270', .0026, hole=.24, fray=.045)
-if KIND == 'barge': cloth('trousers', '555962', '7a7c78', .0028, hole=.15); cloth('sack', '75623f', '93805a', .0058, hole=.2, fray=.04, rgh=.86)
+if KIND == 'barge': cloth('trousers', '555962', '7a7c78', .0028, hole=.15); cloth('sack', '75623f', '93805a', .0058, hole=.2, fray=.04, rgh=.95)
 
 # ---------------------------------------------------------------- props
 k = is_('barrel')
@@ -135,6 +135,7 @@ def grad(ax):
     f, b = same(ax, -1), same(ax, 1); du = np.where(f, np.linalg.norm(np.roll(pos, -1, ax) - pos, axis=2), 0) + np.where(b, np.linalg.norm(pos - np.roll(pos, 1, ax), axis=2), 0)
     return (np.where(f, np.roll(H, -1, ax) - H, 0) + np.where(b, H - np.roll(H, 1, ax), 0)) / np.maximum(du, 2e-4)
 gu, gv = np.clip(grad(1), -1.6, 1.6), np.clip(grad(0), -1.6, 1.6)
+soft = np.isin(part, [names.index(q) for q in ('shirt', 'trousers', 'sack') if q in names]); BN[soft, :2] *= .72
 bad = np.linalg.norm(BN, axis=2) < .5; BN[bad] = [0, 0, 1]; nz = np.maximum(BN[..., 2], .25); nn = np.stack([BN[..., 0] / nz - gu, BN[..., 1] / nz - gv, np.ones((SZ, SZ))], 2); nn /= np.linalg.norm(nn, axis=2, keepdims=True)
 ALB, RGH, MET, A, EM = grid(np.clip(col, 0, 1)), grid(rough, .6), grid(metal), grid(alpha, 0), grid(emis); AO = np.where(mask, np.clip(AO * 1.12, 0, 1), 1)
 AO = AO ** .7; ALB *= (.75 + .25 * AO)[..., None]                                                                      # a little grime sits in the folds

@@ -23,11 +23,11 @@ const wob = (t, s) => Math.sin(t * 1.3 + s) * 0.5 + Math.sin(t * 2.17 + s * 3.1)
 // How each one carries itself. Angles in radians, lengths in metres at scale 1; pitch > 0 leans forward.
 const KIND = {
   wader: {
-    hips: 0.93, pitch: [0.1, 0.24, 0.5, 0.42, -0.06], tilt: 0.2, cycle: [0.85, 0.3], stance: [0.6, 0.72], offset: 0.54, width: [0.12, 0.15], lift: [0.11, 0.015],
+    hips: 0.95, pitch: [0.06, 0.15, 0.32, 0.34, -0.06], tilt: 0.2, cycle: [0.85, 0.3], stance: [0.6, 0.72], offset: 0.54, width: [0.12, 0.15], lift: [0.11, 0.015],
     toe: [0.12, 0.62], bob: 0.035, sway: 0.05, roll: 0.09, twist: 0.16, drop: 0.05, swingRate: 1.9, fallTime: 0.95, lie: 0.13, jaw: 0.12, twitch: 1,
   },
   eel: {
-    hips: 0.9, pitch: [0.5, 0.42, 0.42, -0.1, -0.5], tilt: 0.1, cycle: [1.1, 0.36], stance: [0.42, 0.42], offset: 0.36, width: [0.13, 0.13], lift: [0.26, 0.26],
+    hips: 0.95, pitch: [0.3, 0.27, 0.36, 0.04, -0.4], tilt: 0.1, cycle: [1.1, 0.36], stance: [0.42, 0.42], offset: 0.36, width: [0.13, 0.13], lift: [0.26, 0.26],
     toe: [0.2, 0.2], bob: 0.06, sway: 0.02, roll: 0.05, twist: 0.34, drop: 0, swingRate: 2.8, fallTime: 0.6, lie: 0.1, jaw: 0.3, twitch: 2.2,
   },
   barge: {
@@ -136,7 +136,7 @@ class DrownedRig {
     this.wet = 1; this.swing = 0; this.kick = 0; this.hand = 1;
     this.phase = Math.random(); this.t = Math.random() * 100; this.speed = 0; this.go = 0; this.fit = 1; this.vy = 0; this.water = 0; this.climb = 0;
     this.vel = new V3(); this.dir = new V3(0, 0, -1); this.lag = new V3(); this.lagV = new V3(); this.flinch = 0; this.flinchSide = 1; this.hp = null; this.px = null;
-    this.twist = 0; this.nod = 0; this.nextTwitch = 1; this.tw = [0, 0, 0]; this.twT = [0, 0, 0]; this.dead = -1;
+    this.twist = 0; this.nod = 0; this.nextTwitch = 1; this.tw = [0, 0, 0]; this.twT = [0, 0, 0]; this.dead = -1; this.base = 0; this.sink = 0;
     this.own = { size: mix(0.97, 1.03, Math.random()), arm: Math.random(), lean: (Math.random() - 0.5) * 0.12, side: Math.random() < 0.5 ? 1 : -1, pace: mix(0.92, 1.1, Math.random()) };
     this.hands = { L: new V3(-0.3, 1, -0.3), R: new V3(0.3, 1, -0.3) }; this.handV = { L: new V3(), R: new V3() };
     this.feet = { L: { p: new V3(), pitch: 0, yaw: 0 }, R: { p: new V3(), pitch: 0, yaw: 0 } };
@@ -177,7 +177,8 @@ class DrownedRig {
       if (!hold) return;
       _v.set(0, 0.07, -0.05).applyQuaternion(this.abs.head).add(this.at.head); // middle of the skull
       x += headX - _v.x; z += headZ - _v.z;
-      this.fit = clamp(this.fit + (_v.y - HEAD_Y - this.bob) * 0.9, 0.35, 1.9);
+      const over = _v.y - HEAD_Y - this.bob; // too tall: bend the back a little, the knees for the rest
+      this.fit = clamp(this.fit + over * 0.5, 0.5, 1.3); const d = clamp(this.sink + over * 0.3, -0.07, 0.24); y -= d - this.sink; this.sink = d;
     }
   }
 
@@ -223,7 +224,7 @@ class DrownedRig {
         const u = (p - st) / (1 - st), e = u * u * (3 - 2 * u); along = travel * (e - 0.5); lift = c.lift[j] * Math.sin(Math.PI * Math.min(1, u * 1.12)) * (1 + this.climb * 1.4); pitch = bad ? 0.55 * (1 - u * 0.8) : mix(0.7, -0.32, ease(0.1, 0.9, u));
       }
       const w = c.width[j] * sx, idleX = w * 1.25 + 0.02 * wob(t * 0.4, i), idleZ = (i ? 0.1 : -0.09) * own.side;
-      f.p.set(mix(idleX, w * (1 - 0.3 * go) + this.dir.x * along, go), 0, mix(idleZ, this.dir.z * along + 0.03, go));
+      f.p.set(mix(idleX, w + this.dir.x * along, go), 0, mix(idleZ, this.dir.z * along + 0.03, go));
       f.pitch = pitch * go; f.yaw = -sx * mix(0.3, c.toe[j], go);
       f.p.y = k.foot + lift * go + (f.pitch > 0 ? Math.sin(f.pitch) * k.toeLen * 0.8 : Math.sin(-f.pitch) * 0.045);
     });
@@ -242,8 +243,11 @@ class DrownedRig {
     const roll = c.roll * wave * go - 0.12 * sag * own.side * go + 0.03 * wob(t * 0.5, 4) + this.flinchSide * hurt * 0.12;
     this.bob = (this.name === 'eel' ? -Math.cos(ph * 2 * Math.PI + 0.6) : two) * c.bob * go - c.drop * sag * go * 0.8 - 0.05 * blow - 0.08 * hurt;
     const hy = c.hips * own.size + this.bob * 0.8 - 0.02 * slow - 0.1 * W;
-    this.spine(p, yaw, roll, 0, hy, 0, c.sway * wave * go + this.flinchSide * hurt * 0.05, -0.09 * blow + 0.05 * wind + 0.08 * hurt + 0.03 * go, true);
+    this.spine(p, yaw, roll, 0, hy - this.sink, 0, c.sway * wave * go + this.flinchSide * hurt * 0.05, -0.09 * blow + 0.05 * wind + 0.08 * hurt + 0.03 * go, true);
 
+    // feet step under the weight when the body lunges or leans
+    const want = this.at.hips.z * 0.75; this.base += (want - this.base) * (this.first ? 1 : Math.min(1, dt * 7));
+    this.feet.L.p.z += this.base; this.feet.R.p.z += this.base;
     this.legs();
 
     // arms: hanging weight, always half reaching for you

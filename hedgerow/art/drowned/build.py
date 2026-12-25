@@ -356,7 +356,7 @@ for f in bm.faces:
         if h[0] is not None: cov = True
     near = min([t.query(g_)[0] for t in edges])
     if KIND == 'wader' and 'boot' in parts and g_[0] < 0 and g_[1] < .1: cov = True; near = 1
-    if cov and near > .05: kill.append(f)
+    if cov and near > .14: kill.append(f)
 bmesh.ops.delete(bm, geom=kill, context='FACES'); bm.to_mesh(skinL.data); bm.free(); print('hidden skin faces', len(kill), 'left', len(skinL.data.polygons))
 parts['skin'] = (skinH, skinL); names = list(parts)
 # head and hands keep more triangles than the rest
