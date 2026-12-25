@@ -18,7 +18,7 @@ def weights(p, V, W, tree, bi):
     dist, ix = tree.query(P, 8); k = 1 / (dist + .008) ** 2; k /= k.sum(1, keepdims=True); w = (W[bi][ix] * k[..., None]).sum(1)
     if p['name'] == 'tunic':
         y = P[:, 1]; low = (y < gear.BELT + .001) & (np.abs(P[:, 0]) < .34)
-        t = ss(1.0, .8, y) * .7; r = ss(-.09, .09, P[:, 0]); s = np.zeros_like(w)
+        t = ss(1.0, .8, y) * .92; r = ss(-.09, .09, P[:, 0]); s = np.zeros_like(w)
         s[:, NM.index('thigh.L')] = t * (1 - r); s[:, NM.index('thigh.R')] = t * r; up = ss(.98, 1.036, y) * .45
         s[:, NM.index('hips')] = (1 - t) * (1 - up); s[:, NM.index('spine')] = (1 - t) * up; w[low] = s[low]
     if p['name'].startswith('gaiter') or p['name'].startswith('boot'):

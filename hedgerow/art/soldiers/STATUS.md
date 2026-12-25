@@ -1,21 +1,20 @@
 # Soldiers: status
-Original designs: two invented militias (Kestrels: slate blue, beret; Foxes: rust brown, brimmed hat). Sources in `../CREDITS.soldiers.md`.
 
-## Pipeline
-`SOL_OUT=<scratch dir> PY=<python with bpy, numpy, scipy, pillow> ./all.sh` (about 3 min; delete `$SOL_OUT/tunic.npz` to redo the cloth sim, 5 min more).
-- `mh.py` reads the MakeHuman data; `rig.py` writes `../shared_rig.json`; `cloth.py` drapes tunic and trousers
-- `gear.py` models boots, belt, pack, collar, scarf, hats; `skin.py` makes six heads, eyes, hair, grip hands
-- `build.py` unwraps, bakes, writes `models/soldier.glb` (3 LODs); `paint.py` paints `tex/sol_*.webp`
+Working in game for both militias (Team Deathmatch played with bots, day). `art/soldiers/all.sh` rebuilds everything.
 
-## Runtime
-- `scene/rig.js`: base `Rig` (planted feet, IK, eyes pinned to the server's eye, ragdoll). Shared with the Drowned.
-- `scene/people_soldier.js`: materials, LOD, gun holding. `scene/people.js`: the `People` class.
-- `scene/drowned.js` is a PLACEHOLDER: agent 5's version replaces it on merge.
-- `client/stage_soldiers.html`: dev-only pose stage; call `run({...})` in the console.
+Done
+- Mesh, clothing, kit, hats, six heads, baked textures, three LODs on one skeleton (`art/shared_rig.json`).
+- Stances, aim, lean, walk, sprint (upright, rifle across the chest), reload, death collapse.
+- Bent elbows, stock to the shoulder, cheek to the stock. Hands follow `userData.fore` of any gun from `makeGun`.
+- Production build passes.
 
-## Done
-Assets build and load; standing aim with both hands on the gun looks right.
-## Next
-1. Check faces after the last skin bake fix (dark patches, bald temples).
-2. See it in the real game, both teams. 3. Check crouch, prone, lean, sprint, reload, death; overlay hit capsules (`hit: true`).
-4. Close-up polish, draw calls, `vite build`.
+Checked only on the pose stage: death, sprint, reload, leaning, hit capsules, the new gun models (warden, wasp).
+
+Left to do
+- Play the merged branches together: the one try, on software rendering, crashed the browser tab before play began. Cause not known.
+- Foot slide during contact, measured at the toe: walk about 0.44 m/s at 4.4, sprint 0.61 at 6.5, strafe 0.24 at 4, crouch 0.07 at 2.2.
+- Standing body sits towards the back of its hit capsule; the pack is outside it. Prone boots and hips dip slightly under the capsule.
+- Hairline edge is hard and speckled near the ears; bedroll ends show ripple lines; trouser folds still a little stripy.
+- LOD0 is about 20k triangles against the 12-18k brief.
+- Not looked at: stairs, throw and melee, knocker/heron/anvil/pip grips with the new models, Deathmatch coats in game, Night beside the Drowned.
+- `client/src/scene/drowned.js` here is a stub: keep the version from the drowned branch when merging.

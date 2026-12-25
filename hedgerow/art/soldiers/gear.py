@@ -234,7 +234,7 @@ def build():
     HV, HF = grid(rings); HF.append([(len(rings) - 1) * n_ + i for i in range(n_)]); add('hat', *outward(HV, HF), FELT, 'head', 1)
     add('hatband', *outward(*grid([band(.0865, .1105, 1.7085), band(.089, .112, 1.711), band(.0885, .1115, 1.729), band(.0855, .1085, 1.7315)])), LEATHER, 'head')
     t = parts[1]; t['F'] = [f for f in t['F'] if t['V'][f, 1].min() < .92] # the rest is under the tunic
-    y = t['V'][:, 1]; c = np.stack([np.sign(t['V'][:, 0]) * .09, y, 0 * y + .05], 1); v = c - t['V']; t['V'] = t['V'] + v / np.linalg.norm(v, axis=1)[:, None] * (.018 * cloth.smoothstep(.79, .85, y))[:, None] # room to move under the skirt
+    y = t['V'][:, 1]; c = np.stack([np.sign(t['V'][:, 0]) * .09, y, 0 * y + .05], 1); v = c - t['V']; t['V'] = t['V'] + v / np.linalg.norm(v, axis=1)[:, None] * (.026 * cloth.smoothstep(.74, .82, y))[:, None] # room to move under the skirt
     for p in parts:
         if p['name'].startswith(('beret', 'hat')): p['V'] = (p['V'] - [0, 1.69, .006]) * [.935, 1, .96] + [0, 1.69 - (.024 if p['name'][0] == 'b' else .018), .008]
     return parts
