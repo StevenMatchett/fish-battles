@@ -54,7 +54,7 @@ def skin(P, N, ao, under=False):
     ey = sum(g(e, .019, P) for e in EY); c = lerp(c, lerp(C['red'][None], C['dark'][None], np.array([.6])) * .8, .85 * smooth(.1, 1.1, ey * (.75 + .5 * mid)))                # bruised sockets
     my = EY[0][1] - .073; mouth = np.exp(-((y - my) / .012) ** 2 - (x / .034) ** 2) * (z < J['head'][2] - .03); c = lerp(c, C['dark'][None], .7 * mouth)
     c = c * (1 - .3 * wr)[:, None] * (.86 + .28 * fine)[:, None]
-    dirt = smooth(.5, .72, fbm(P, 16, 4, 61) + .35 * (1 - ao) + .22 * smooth(.35, .05, y)); c = lerp(c, srgb('2f2a1f')[None], .62 * dirt)     # canal mud
+    dirt = smooth(.5, .72, fbm(P, 16, 4, 61) + .35 * (1 - ao) + .22 * smooth(.35, .05, y)) * (1 - .7 * smooth(neckY, neckY + .06, y)); c = lerp(c, srgb('2f2a1f')[None], .62 * dirt)     # canal mud
     r = PAL['rough'] + .16 * (fine - .5) + .25 * dirt - .26 * smooth(.45, .7, fbm(P, 11, 3, 71)) - .1 * ey
     hh = -.0011 * wr - .00022 * (1 - np.clip(pore * 1.6, 0, 1)) + .0008 * (fine - .5) + .0007 * ve + .0006 * dirt
     if KIND == 'eel':
@@ -62,7 +62,7 @@ def skin(P, N, ao, under=False):
         cd = cell(P * [1, .6, 1], 260, 9); hh += .0005 * (1 - cd[0]); c = c * (.8 + .4 * cd[2])[:, None]; r -= .05
         spots = smooth(.36, .22, cell(P, 34, 15)[0] + .2 * mid) * smooth(-.2, .5, N[:, 2] + .3 * abs(N[:, 0])); c = lerp(c, C['dark'][None], .7 * spots)
     return c, np.clip(r, .2, .95), hh
-GAIN = {'wader': 1.22, 'eel': 1.3, 'barge': 1.15}[KIND]  # pale enough to find by moonlight
+GAIN = {'wader': 1.12, 'eel': 1.3, 'barge': 1.12}[KIND]  # pale enough to find by moonlight
 s = is_('skin'); k = s & (head < .5); ao[k] = .34 + .66 * ao[k]; AO[mask] = ao; col[s], rough[s], h[s] = skin(P[s], N[s], ao[s])
 col[s] = np.clip(col[s] * GAIN, 0, .8)
 tip = np.minimum(np.linalg.norm(P - d['tip'][0], axis=1), np.linalg.norm(P - d['tip'][1], axis=1)); k = s & (hand > .6); col[k] = lerp(col[k], C['dark'][None], .75 * smooth(.085, .02, tip[k]) + .25 * smooth(.45, .6, mid[k]))

@@ -99,10 +99,10 @@ function makeHalo(eyes, head) {
         vec4 p = modelViewMatrix * vec4(eye < 0.5 ? a : b, 1.0); float d = -p.z;
         vec3 f = normalize((modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
         k = smoothstep(0.05, 0.6, dot(f, normalize(-p.xyz))) * power * mix(0.35, 1.0, smoothstep(2.0, 12.0, d)) * exp(-d * 0.012);
-        p.xyz += normalize(-p.xyz) * min(0.07, d * 0.3); p.xy += corner * max(0.034, d * 0.0042); q = corner; gl_Position = projectionMatrix * p;
+        p.xyz += normalize(-p.xyz) * min(0.07, d * 0.3); p.xy += corner * max(0.034, d * 0.0052); q = corner; gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: `varying vec2 q; varying float k;
-      void main() { float r = length(q); float g = exp(-r * r * 26.0) * 1.1 + exp(-r * 4.2) * 0.3 * (1.0 - smoothstep(0.7, 1.0, r)); gl_FragColor = vec4(vec3(0.5, 1.0, 0.52) * g * k, 1.0);
+      void main() { float r = length(q); float g = exp(-r * r * 26.0) * 1.1 + exp(-r * 4.2) * 0.3 * (1.0 - smoothstep(0.7, 1.0, r)); gl_FragColor = vec4(vec3(0.5, 1.0, 0.52) * g * k * 5.0, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,

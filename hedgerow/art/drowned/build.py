@@ -374,15 +374,32 @@ bpy.data.objects.remove(collider)
 
 # ---------------------------------------------------------------- UVs: everything in one atlas, u < 0.9; the strip on the right is for weed and hair
 DENS = {'skin': 1.0, 'eye': 2.0, 'teeth': 1.2, 'shirt': .85, 'trousers': .8, 'sack': .8, 'barrel': .85, 'hoops': .8, 'chain': .6, 'braces': .7, 'boot': .8}
+def islands(uv, li):
+    import scipy.sparse as sp, scipy.sparse.csgraph as cg
+    _, inv = np.unique(np.concatenate([np.round(uv, 6), li[:, None]], 1), axis=0, return_inverse=True); t = inv.ravel().reshape(-1, 3); n = t.max() + 1
+    A = sp.coo_matrix((np.ones(len(t) * 2), (np.concatenate([t[:, 0], t[:, 1]]), np.concatenate([t[:, 1], t[:, 2]]))), (n, n)); return cg.connected_components(A, False)[1][t[:, 0]]
+def loops(o):
+    m = o.data; uv = np.empty(len(m.loops) * 2); m.uv_layers[0].data.foreach_get('uv', uv); li = np.empty(len(m.loops), int); m.loops.foreach_get('vertex_index', li); return uv.reshape(-1, 2), li
+def areas(uv, P):
+    T = uv.reshape(-1, 3, 2); e1, e2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]; return abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]), np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+def rescue(o, uv0, lab):
+    """The solver gives up on some islands and leaves them crushed: put those back to their original cut."""
+    uv, li = loops(o); P = verts(o)[li].reshape(-1, 3, 3); a2, a3 = areas(uv, P); b2, _ = areas(uv0, P); lab3 = np.repeat(lab, 3); good = []; bad = []
+    for q in np.unique(lab):
+        k = lab == q; r = a2[k] / np.maximum(a3[k], 1e-12); (bad if (r < .15 * a2[k].sum() / a3[k].sum()).mean() > .12 or a2[k].sum() < .02 * a3[k].sum() / a3.sum() * a2.sum() else good).append(q)
+    g = np.isin(lab, good); dens = a2[g].sum() / a3[g].sum() if g.any() else 1
+    for n_, q in enumerate(bad): k = lab == q; j = lab3 == q; uv[j] = uv0[j] * np.sqrt(dens * a3[k].sum() / b2[k].sum()) + [3 + 3 * n_, 0]
+    o.data.uv_layers[0].data.foreach_set('uv', uv.ravel()); print(o.name, 'islands', len(good) + len(bad), 'rescued', len(bad))
 seen_uv = {}
 for n in names:
     o = parts[n][1]; only(o); own = n in ('skin', 'shirt', 'trousers', 'sack')
     if not own:
         while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
         o.data.uv_layers.new(name='uv')
+    if own: uv0, li0 = loops(o); lab0 = islands(uv0, li0)
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
     if own:  # the base mesh's own cuts, relaxed to even texel density
-        bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.seams_from_islands(); bpy.ops.uv.unwrap(method='MINIMUM_STRETCH', iterations=40, fill_holes=True)
+        bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.seams_from_islands(); bpy.ops.uv.unwrap(method='MINIMUM_STRETCH', iterations=40, fill_holes=True); bpy.ops.object.mode_set(mode='OBJECT'); rescue(o, uv0, lab0); bpy.ops.object.mode_set(mode='EDIT')
     elif n == 'braces': bpy.ops.uv.smart_project(angle_limit=1.5, island_margin=.002)
     else: bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.002, area_weight=.3)
     bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
@@ -398,7 +415,7 @@ for n in names:
         hw = Wn(hy)
         for q in range(lab.max() + 1):
             k = lab == q
-            if hy[k, 1].mean() > neckY + .04: uv[k] *= 2.0
+            if hy[k, 1].mean() > neckY + .04: uv[k] *= 2.3
             elif hw[k][:, [mh.BONES.index('hand.L'), mh.BONES.index('hand.R')]].sum(1).mean() > .6: uv[k] *= 1.25
     m.uv_layers[0].data.foreach_set('uv', uv.ravel())
 for q in bpy.data.objects: q.select_set(False)
@@ -412,6 +429,7 @@ for n in names:
 mx = np.concatenate(allm).max(0); print('packed extent', mx)
 for n, uv in zip(names, allm): uv[:, 0] *= .895 / max(mx[0], 1e-6); uv[:, 1] /= max(mx[1], 1); parts[n][1].data.uv_layers[0].data.foreach_set('uv', uv.ravel())
 
+uv, li = loops(parts['skin'][1]); P_ = verts(parts['skin'][1])[li].reshape(-1, 3, 3); a2, a3 = areas(uv, P_); hd_ = P_[:, :, 1].mean(1) > neckY + .06; share = (a2[hd_].sum() / a3[hd_].sum()) / (a2[~hd_].sum() / a3[~hd_].sum()); starved = (a2[hd_] < .02 * a2[hd_].sum() / a3[hd_].sum() * a3[hd_]).mean(); print('head texel density x', share.round(2), 'starved', starved.round(3)); assert share > 1.5 and starved < .1, 'the head has no texels'
 # ---------------------------------------------------------------- weed and hair: ribbons laid over the body
 tr = [bvh(p[0]) for n, p in parts.items() if n not in ('eye', 'teeth')]
 cards = []
