@@ -13,7 +13,9 @@ import { Menus } from './ui/menu.js';
 import { Hud } from './ui/hud.js';
 import { h } from './ui/dom.js';
 import { sfx, unlock, listen } from './audio.js';
-import { World } from './scene/world.js';
+import { World } from './scene/world.js'; // before other scene modules: installs the shared lighting model
+import { Post } from './scene/post.js';
+import { Quality } from './scene/post_quality.js';
 import { ready } from './scene/assets.js';
 import { People } from './scene/people.js';
 import { ViewModel } from './scene/viewmodel.js';
@@ -21,12 +23,10 @@ import { Fx } from './scene/fx.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+// Anti-aliasing, tone mapping and pixel ratio all happen in scene/post.js.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
 renderer.autoClear = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.06, 220);
@@ -36,6 +36,12 @@ const world = new World(scene, renderer);
 const people = new People(scene);
 const vm = new ViewModel();
 const fx = new Fx(scene);
+// graphics quality: menu setting, or ?gfx=low|medium|high for testing
+const post = new Post(renderer, scene, camera);
+const quality = new Quality(renderer, new URLSearchParams(location.search).get('gfx') || settings.quality);
+let gfx = settings.quality;
+function applyQuality() { post.setQuality(quality.p); world.setQuality(quality.p); }
+applyQuality();
 const hud = new Hud($('hud'));
 
 // ---------------------------------------------------------------- my own body and hands
@@ -151,6 +157,7 @@ function enterMatch() {
   const night = state.options.mode === 'night';
   world.setNight(night);
   vm.setNight(night);
+  vm.setEnvironment?.(scene.environment, scene.environmentIntensity);
   const t = myInfo()?.team ?? 0;
   vm.setSleeve(state.options.mode === 'tdm' ? TEAMS[t].cloth : 0x5d6b52);
   $('hud').classList.remove('hidden');
@@ -503,10 +510,12 @@ function placeCamera(dt, t) {
   return (2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) / zoom) * 180) / Math.PI + (me.sprint ? 4 : 0);
 }
 
+const fwd = new THREE.Vector3();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), t = now / 1000;
+  const raw = (now - last) / 1000, dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), t = now / 1000;
   last = now;
+  if (gfx !== settings.quality) { gfx = settings.quality; quality.set(gfx); applyQuality(); } else if (quality.tick(raw)) applyQuality();
   resize();
   const inGame = state.screen === 'game' && !!state.me;
   const live = inGame && !state.paused;
@@ -528,18 +537,18 @@ function frame(now) {
     fx.update(dt);
   }
   if (live) footsteps(dt);
-  world.update(dt, t, camera.position);
-  if (world.sun.castShadow !== settings.shadows) world.sun.castShadow = settings.shadows;
-
-  renderer.clear();
-  renderer.render(scene, camera);
-  const g = gun();
-  if (inGame && me.alive && g) {
+  // ---- render: scene, hands and post effects (scene/post.js) ----
+  world.setShadows(settings.shadows);
+  world.update(dt, t, camera.position, camera.getWorldDirection(fwd));
+  const g = gun(), hands = inGame && me.alive && g;
+  if (hands) {
     const w = WEAPONS[g.key];
     vm.select(g.key);
     vm.update(dt, { ads: me.ads, sprint: me.sprint && me.body.moving, moving: me.body.moving && me.body.ground, dx, dy, reload: me.reloadT > 0 ? me.reloadT / w.reload : 0, lean: me.body.lean, hidden: !!me.reviving });
-    vm.render(renderer, camera.aspect);
   }
+  post.render({ ...world.frameInfo(), dt, time: t, vm: hands ? vm : null, ads: hands && !WEAPONS[g.key].scope && settings.aimBlur ? me.ads : 0 });
+  world.after();
+  // ---- end render ----
   if (inGame) overlay(g);
 }
 
@@ -580,14 +589,11 @@ function footsteps(dt) {
   if (drawn.z.length && (groanT -= dt) <= 0) { groanT = 0.7 + Math.random() * 2; sfx('groan', drawn.z[Math.floor(Math.random() * drawn.z.length)], undefined, 34); }
 }
 
-let size = '';
 function resize() {
-  const w = canvas.clientWidth, hh = canvas.clientHeight, k = `${w}x${hh}`;
-  if (k === size || !w || !hh) return;
-  size = k;
-  renderer.setSize(w, hh, false);
-  camera.aspect = w / hh;
-  camera.updateProjectionMatrix();
+  const w = canvas.clientWidth, hh = canvas.clientHeight;
+  if (!w || !hh) return;
+  post.resize(w, hh);
+  if (Math.abs(camera.aspect - w / hh) > 1e-4) { camera.aspect = w / hh; camera.updateProjectionMatrix(); }
 }
 
 // a reload mid-match goes straight back to its seat
@@ -595,4 +601,4 @@ const session = prefs.get('session', null), wanted = new URLSearchParams(locatio
 menus.join();
 if (session && wanted && session.room === wanted.toUpperCase()) connect({ t: 'join', name: prefs.get('name', ''), room: session.room, token: session.token });
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.__game = { renderer, settings, me, state, keys, mouse, camera, world, people, vm, fx, net, send, get drawn() { return drawn; }, setStance };
+if (new URLSearchParams(location.search).has('debug')) window.__game = { renderer, post, quality, settings, me, state, keys, mouse, camera, world, people, vm, fx, net, send, get drawn() { return drawn; }, setStance };
