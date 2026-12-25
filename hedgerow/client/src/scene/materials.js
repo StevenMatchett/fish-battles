@@ -2,7 +2,7 @@
 //   material(key)  shared MeshStandardMaterial, vertex colours on (a darkening/AO tint, and the paint colour for `trim`)
 //   scaleOf(key)   metres covered by one repeat of the texture; UVs are world metres / scale
 //   fitOf(key)     true: stretch one repeat over each face instead (crates)
-//   weather.wet    0..1, how much water lies about (puddles on paving, damp walls)
+// Rain-wet ground and puddles belong to the lighting (light_chunks.js), which works on top of this.
 // Textures are made by art/materials/make.py: surf_<key>_c (albedo), _n (normal), _o (AO, roughness, metalness).
 import * as THREE from 'three';
 import { boxes, decor } from '@shared/map.js';
@@ -14,16 +14,16 @@ import { texture } from './assets.js';
 //   dirt   how much rain, sills and splashing mark it
 //   breakup  cover the repeat by blending in a second, turned copy (only for loose stuff without joints)
 //   under  render: the masonry that shows where it has fallen off
-//   puddle, fit, normal, glass ... }]
+//   fit, normal (strength), glass }]
 const MATS = {
   cream: [3.2, { vary: 1, dirt: 1, under: 'stone' }], rose: [3.2, { tex: 'cream', vary: 1, dirt: 1, under: 'brick' }],
   plaster: [3.2, { tex: 'cream', vary: 0.7, dirt: 0.35, normal: 0.6 }],
   brick: [2, { vary: 1, dirt: 0.8 }], stone: [3.2, { vary: 0.9, dirt: 0.8 }], limestone: [1.5, { vary: 0.7, dirt: 0.7 }], concrete: [2.4, { vary: 0.8, dirt: 0.9 }],
-  flag: [3, { vary: 0.7, dirt: 0.6 }], cobble: [4, { vary: 1.1, dirt: 1, puddle: 1 }],
-  grass: [4, { vary: 1.3, dirt: 0.5, breakup: true }], mud: [4, { vary: 1, dirt: 0.6, breakup: true }], dirt: [2.5, { vary: 1, dirt: 0.5, breakup: true }],
+  flag: [3, { vary: 0.7, dirt: 0.6 }], cobble: [4, { vary: 1.1, dirt: 1 }],
+  grass: [4, { vary: 1, dirt: 0.5, breakup: true }], mud: [4, { vary: 1, dirt: 0.6, breakup: true }], dirt: [2.5, { vary: 1, dirt: 0.5, breakup: true }],
   planks: [2, { vary: 0.9, dirt: 0.5 }], barn: [1.5, { vary: 1.1, dirt: 0.8 }], timber: [1, { vary: 0.8, dirt: 0.6 }], trim: [1, { vary: 0.5, dirt: 0.6 }], cart: [1, { vary: 0.7, dirt: 0.6 }],
   crate: [1, { fit: true, vary: 0.8, dirt: 0.7 }],
-  sandbag: [1.2, { vary: 0.7, dirt: 0.7 }], burlap: [0.8, { vary: 0.7, dirt: 0.7 }], canvas: [1, { vary: 0.6, dirt: 0.5 }], rope: [0.25, { vary: 0.4, dirt: 0.3 }],
+  sandbag: [0.8, { vary: 0.7, dirt: 0.7 }], canvas: [1, { vary: 0.6, dirt: 0.5 }], rope: [0.25, { vary: 0.4, dirt: 0.3 }],
   hedge: [1.6, { vary: 1.2, dirt: 0 }], hay: [1.6, { vary: 0.9, dirt: 0.3 }], bark: [1.2, { vary: 0.7, dirt: 0.5 }],
   iron: [1, { vary: 0.5, dirt: 0.3 }], metalDark: [1, { vary: 0.4, dirt: 0.2 }], truck: [2, { vary: 0.5, dirt: 0.7 }],
   roof: [2.4, { vary: 1.1, dirt: 0 }], slate: [2.4, { vary: 1, dirt: 0 }],
@@ -75,26 +75,25 @@ function plan() {
   t.needsUpdate = true;
   return t;
 }
-export const weather = { wet: 0.35 };
-const shared = { uMacro: { value: texture('surf_macro.webp') }, uPlan: { value: plan() }, uWet: { get value() { return weather.wet; } } };
+const shared = { uSMacro: { value: texture('surf_macro.webp') }, uSPlan: { value: plan() } };
 
 // ---------------------------------------------------------------- shader
 // One addition to the standard material for every key; strengths are uniforms, so the whole town needs only
 // three programs (plain, `breakup` ground, render that has fallen off).
 const HEAD = `
 varying vec3 vSp; varying vec3 vSn;
-uniform sampler2D uMacro, uPlan; uniform float uWet, uVary, uDirt, uPuddle;
+uniform sampler2D uSMacro, uSPlan; uniform float uSVary, uSDirt;
 #ifdef SURF_UNDER
-uniform sampler2D uUnderC, uUnderN; uniform float uUnderS;
+uniform sampler2D uSUC, uSUN; uniform float uSUS;
 #endif
 float sWet = 0.0, sRough = 0.0, sLoss = 0.0, sTurn = 0.0;
-float ramp(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
+float sRamp(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
 `;
 const COLOUR = `
 vec3 sN = normalize(vSn);
 float sFlat = step(0.6, abs(sN.y));
 vec2 sUv = sFlat > 0.5 ? vSp.xz : (abs(sN.x) > abs(sN.z) ? vSp.zy : vSp.xy);
-vec3 sA = texture2D(uMacro, sUv * 0.071 + 0.13).rgb, sB = texture2D(uMacro, sUv.yx * 0.29 + 0.41).rgb;
+vec3 sA = texture2D(uSMacro, sUv * 0.071 + 0.13).rgb, sB = texture2D(uSMacro, sUv.yx * 0.29 + 0.41).rgb;
 #ifdef SURF_BREAK
 sTurn = smoothstep(0.42, 0.58, sB.g * 0.7 + sA.g * 0.3);
 vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, 0.37 - vMapUv * 0.83), sTurn);
@@ -102,16 +101,16 @@ vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, 0.37 - vMa
 vec4 sampledDiffuseColor = texture2D(map, vMapUv);
 #endif
 vec2 sAt = clamp((vSp.xz + sN.xz * 0.12) / vec2(${(PW * CELL).toFixed(1)}, ${(PH * CELL).toFixed(1)}) + 0.5, 0.001, 0.999) * vec2(0.5, 1.0);
-vec4 sPlan = texture2D(uPlan, sAt);
+vec4 sPlan = texture2D(uSPlan, sAt);
 float sOut = 1.0 - sPlan.b * step(-0.1, vSp.y), sWall = 1.0 - sFlat;
 #ifdef SURF_UNDER
-float sFine = texture2D(uMacro, sUv * 1.37).b;
+float sFine = texture2D(uSMacro, sUv * 1.37).b;
 // it breaks where walls get wet or knocked: the foot, the corners, under the sills; hardly ever elsewhere
-float sWeak = 0.115 * ramp(1.1, 0.0, vSp.y) + 0.10 * texture2D(uPlan, sAt + vec2(0.5, 0.0)).r * ramp(6.5, 1.0, vSp.y);
-sWeak = max(sWeak, 0.085 * max(sPlan.r * ramp(0.35, 0.8, vSp.y) * step(vSp.y, 0.97), sPlan.g * ramp(3.3, 3.8, vSp.y) * step(vSp.y, 3.97)));
+float sWeak = 0.115 * sRamp(1.1, 0.0, vSp.y) + 0.10 * texture2D(uSPlan, sAt + vec2(0.5, 0.0)).r * sRamp(6.5, 1.0, vSp.y);
+sWeak = max(sWeak, 0.085 * max(sPlan.r * sRamp(0.35, 0.8, vSp.y) * step(vSp.y, 0.97), sPlan.g * sRamp(3.3, 3.8, vSp.y) * step(vSp.y, 3.97)));
 float sL = sA.g * 0.62 + sB.r * 0.2 + sB.b * 0.12 + sFine * 0.06 + sWeak;
 sLoss = smoothstep(0.750, 0.756, sL) * sOut * sWall;
-vec3 sUnder = texture2D(uUnderC, sUv / uUnderS).rgb;
+vec3 sUnder = texture2D(uSUC, sUv / uSUS).rgb;
 // the broken edge of the render: a pale rim, then its shadow on the masonry
 sampledDiffuseColor.rgb *= 1.0 + 0.22 * smoothstep(0.737, 0.749, sL) * sOut * sWall;
 sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sUnder * mix(0.38, 0.95, smoothstep(0.754, 0.777, sL)), sLoss);
@@ -120,19 +119,19 @@ diffuseColor *= sampledDiffuseColor;
 {
   vec3 c = diffuseColor.rgb;
   // slow drift in brightness and warmth
-  c *= 1.0 + uVary * ((sA.r - 0.5) * 0.75 + (sB.g - 0.5) * 0.42);
-  c *= 1.0 + uVary * (sA.g - 0.5) * vec3(0.16, 0.02, -0.2);
-  sRough += uVary * (sB.r - 0.5) * 0.16;
-  float y = vSp.y, d = uDirt * sOut;
+  c *= 1.0 + uSVary * ((sA.r - 0.5) * 0.75 + (sB.g - 0.5) * 0.42);
+  c *= 1.0 + uSVary * (sA.g - 0.5) * vec3(0.16, 0.02, -0.2);
+  sRough += uSVary * (sB.r - 0.5) * 0.16;
+  float y = vSp.y, d = uSDirt * sOut;
   if (d > 0.0) {
-    float n = texture2D(uMacro, vec2((sUv.x + sUv.y * 0.02) * 0.53, sUv.y * 0.03)).b, n2 = texture2D(uMacro, vec2(sUv.x * 1.9, sUv.y * 0.09 + 0.3)).b;
-    float run = ramp(0.42, 0.72, n * 0.6 + n2 * 0.45);
+    float n = texture2D(uSMacro, vec2((sUv.x + sUv.y * 0.02) * 0.53, sUv.y * 0.03)).b, n2 = texture2D(uSMacro, vec2(sUv.x * 1.9, sUv.y * 0.09 + 0.3)).b;
+    float run = sRamp(0.42, 0.72, n * 0.6 + n2 * 0.45);
     // rain: faint streaks everywhere, heavy ones from the sills down
     float s0 = sPlan.r * step(y, 0.97) * exp(-max(0.97 - y, 0.0) * 1.3), s1 = sPlan.g * step(y, 3.97) * exp(-max(3.97 - y, 0.0) * 0.9);
     float streak = sWall * d * (run * 0.07 + max(s0, s1) * (0.10 + run * 0.5));
     c *= mix(vec3(1.0), vec3(0.42, 0.40, 0.35), clamp(streak, 0.0, 0.85));
     // splashed earth and moss climbing from the foot of the wall
-    float foot = sWall * d * ramp(0.15 + sA.r * 0.55 + (sB.b - 0.5) * 0.5, 0.0, y) * step(-0.05, y);
+    float foot = sWall * d * sRamp(0.15 + sA.r * 0.55 + (sB.b - 0.5) * 0.5, 0.0, y) * step(-0.05, y);
     c = mix(c, c * vec3(0.55, 0.49, 0.40), foot * 0.65);
     c = mix(c, vec3(0.052, 0.062, 0.022) * (0.6 + sB.b), foot * smoothstep(0.52, 0.72, sB.b * 0.6 + sA.g * 0.4) * 0.6);
     // and lying along it on the ground
@@ -140,19 +139,11 @@ diffuseColor *= sampledDiffuseColor;
     c = mix(c, vec3(0.092, 0.075, 0.05) * (0.55 + sB.b), edge * 0.62);
     sRough += 0.1 * edge;
     // below the quays: wet, dark, a band of green at the waterline
-    float low = ramp(0.0 + (sB.g - 0.5) * 0.35, -0.55, y);
+    float low = sRamp(0.0 + (sB.g - 0.5) * 0.35, -0.55, y);
     c *= mix(vec3(1.0), vec3(0.42, 0.44, 0.38), low);
     c = mix(c, vec3(0.030, 0.040, 0.014) * (0.5 + sB.b * 1.2), low * smoothstep(0.35, 0.6, sB.b * 0.6 + sB.g * 0.4) * 0.75);
     sWet = max(sWet, low * 0.8);
   }
-  #ifndef SURF_UNDER
-  if (uPuddle > 0.0) {
-    float lie = uWet * 0.13 + sA.r * 0.72 + sA.b * 0.13 + sB.g * 0.15;
-    float p = uPuddle * sOut * step(0.9, sN.y);
-    sWet = max(sWet, p * max(smoothstep(0.60, 0.70, lie), uWet * 0.35));
-    c *= 1.0 - 0.45 * p * smoothstep(0.58, 0.68, lie);
-  }
-  #endif
   diffuseColor.rgb = max(c, vec3(0.0));
 }
 `;
@@ -174,7 +165,7 @@ function patch(shader, own, breakup) {
   const sample = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;';
   n = swap(n, sample, `${sample}
     ${breakup ? 'vec3 turned = texture2D(normalMap, 0.37 - vNormalMapUv * 0.83).xyz * 2.0 - 1.0; mapN = mix(mapN, vec3(-turned.xy, turned.z), sTurn);' : ''}
-    ${own.uUnderN ? 'mapN = mix(mapN, texture2D(uUnderN, sUv / uUnderS).xyz * 2.0 - 1.0, sLoss);' : ''}
+    ${own.uSUN ? 'mapN = mix(mapN, texture2D(uSUN, sUv / uSUS).xyz * 2.0 - 1.0, sLoss);' : ''}
     mapN.xy *= 1.0 - 0.75 * sWet;`);
   shader.fragmentShader = swap(f, '#include <normal_fragment_maps>', n);
 }
@@ -187,9 +178,9 @@ export function material(key) {
     name: key, vertexColors: true, map: map(key, 'c'), normalMap: map(rel, 'n'), aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1,
     normalScale: new THREE.Vector2().setScalar(o.normal ?? 1),
   }));
-  if (o.glass) Object.assign(m, { transparent: true, depthWrite: false, envMapIntensity: 1.4 });
-  const own = { uVary: { value: o.vary }, uDirt: { value: o.dirt }, uPuddle: { value: o.puddle || 0 } };
-  if (o.under) Object.assign(own, { uUnderC: { value: map(o.under, 'c') }, uUnderN: { value: map(o.under, 'n') }, uUnderS: { value: MATS[o.under][0] } });
+  if (o.glass) Object.assign(m, { transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 });
+  const own = { uSVary: { value: o.vary }, uSDirt: { value: o.dirt } };
+  if (o.under) Object.assign(own, { uSUC: { value: map(o.under, 'c') }, uSUN: { value: map(o.under, 'n') }, uSUS: { value: MATS[o.under][0] } });
   const kind = o.under ? 'under' : o.breakup ? 'break' : 'plain';
   if (kind !== 'plain') m.defines = { ...m.defines, [kind === 'under' ? 'SURF_UNDER' : 'SURF_BREAK']: '' };
   m.onBeforeCompile = (s) => patch(s, own, o.breakup);
