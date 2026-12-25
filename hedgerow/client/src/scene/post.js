@@ -182,7 +182,7 @@ export class Post {
     this.m = {
       ao: mat(AO, { ...view, uPx: this.half, uSteps: v(6), uProj: v(1) }),
       aoBlur: mat(AO_BLUR, { tMap: v(null), uPx: this.half }),
-      march: mat(MARCH, { ...view, uGrid: L.uGrid, uGridOn: L.uGridOn, tShadow: v(null), uShadowM: v(new THREE.Matrix4()), uCam: v(new THREE.Matrix4()), uShadowOn: v(0), uSteps: v(8), uNight: this.night, uTime: this.time, uSun: L.uSunDir, uSunCol: v(new THREE.Color()), uLampCol: v(new THREE.Color()), uAmb: v(new THREE.Color()) }),
+      march: mat(MARCH, { ...view, hlGrid: L.hlGrid, hlGridOn: L.hlGridOn, tShadow: v(null), uShadowM: v(new THREE.Matrix4()), uCam: v(new THREE.Matrix4()), uShadowOn: v(0), uSteps: v(8), uNight: this.night, uTime: this.time, uSun: L.hlSunDir, uSunCol: v(new THREE.Color()), uLampCol: v(new THREE.Color()), uAmb: v(new THREE.Color()) }),
       marchBlur: mat(MARCH_BLUR, { tMap: v(null), tAO: v(null), uPx: this.half }),
       down: mat(DOWN, { tMap: v(null), tHands: v(null), uPx: v(new THREE.Vector2()), uFirst: v(0), uHands: v(0), uExposure: this.exposure }),
       up: mat(UP, { tMap: v(null), uPx: v(new THREE.Vector2()), uMix: v(0.6) }, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, transparent: true }),

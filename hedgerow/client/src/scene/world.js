@@ -4,11 +4,13 @@ import * as THREE from 'three';
 import { lamps, STATIONS } from '@shared/map.js';
 import { rayWorld } from '@shared/physics.js';
 import { texture } from './assets.js';
+import * as Materials from './materials.js';
 import { buildTown } from './town.js';
 import { Nature } from './nature.js';
 import { makeStall } from './stalls.js';
 import { Sky, LOOK } from './sky.js';
 import { loadGrid, lightAt } from './light_grid.js';
+import { PRESETS } from './post_quality.js';
 import { LAMP_LIFT } from './light_const.js';
 
 const clouds = { day: texture('sky_day.webp'), night: texture('sky_night.webp') };
@@ -78,7 +80,7 @@ export class World {
     this.dir = new THREE.Vector3();
     this.exposure = 1; this.light = { sky: 1, sun: 1, lamp: 0 }; this.probe = {}; this.frame = 0; this.lookT = 0; this.sunSeen = 1;
     this.shadows = true;
-    this.setQuality({ near: 2048, far: 4096, nearR: 20, nearEvery: 1, spots: 2, shade: 9 });
+    this.setQuality(PRESETS.high);
     this.setNight(false);
     grid.then(() => { this.redraw = true; });
   }
@@ -96,7 +98,7 @@ export class World {
 
   setQuality(p) {
     this.q = p;
-    L.uShade.value = p.shade;
+    L.hlShade.value = p.shade;
     this.nature.reflections = p.mirror !== false; // the canal's mirror image is a second scene pass
     const size = (l, n) => { if (l.shadow.mapSize.x === n) return; l.shadow.mapSize.set(n, n); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; };
     size(this.sun, p.near / 2); size(this.near, p.near); size(this.far, p.far);
@@ -128,12 +130,12 @@ export class World {
     this.right = RIGHT.clone(); this.up = UP.clone();
     this.far.target.position.set(0, 0, 0); this.far.position.copy(this.dir).multiplyScalar(85);
     // haze: what the air adds at the horizon, away from and towards the sun
-    L.uFogSky.value.copy(this.sky.horizon).lerp(this.sky.zenith, 0.35).multiplyScalar(on ? 0.5 : 0.72);
-    L.uFogSun.value.copy(this.sky.sunColor).multiplyScalar(on ? 0.012 : 0.42);
-    if (on) L.uFogK.value.set(0.0095, 0.0098, 0.0102, 0.09); else L.uFogK.value.set(0.0018, 0.0023, 0.0031, 0.03);
-    L.uBounce.value.copy(this.sky.sunColor).multiplyScalar(k.sun * (on ? 0.6 : 1.9));
-    L.uLamp.value.copy(LAMP).multiplyScalar(on ? 1 : 0);
-    L.uWet.value.set(on ? 0.85 : 0.25, on ? 0.3 : 0);
+    L.hlFogSky.value.copy(this.sky.horizon).lerp(this.sky.zenith, 0.35).multiplyScalar(on ? 0.5 : 0.72);
+    L.hlFogSun.value.copy(this.sky.sunColor).multiplyScalar(on ? 0.012 : 0.42);
+    if (on) L.hlFogK.value.set(0.0095, 0.0098, 0.0102, 0.09); else L.hlFogK.value.set(0.0018, 0.0023, 0.0031, 0.03);
+    L.hlBounce.value.copy(this.sky.sunColor).multiplyScalar(k.sun * (on ? 0.6 : 1.9));
+    L.hlLamp.value.copy(LAMP).multiplyScalar(on ? 1 : 0);
+    if (Materials.weather) Materials.weather.wet = on ? 0.8 : 0.35;
     this.nature.setNight(on);
     this.bulbMat.color.set(0xffc27a).multiplyScalar(on ? 16 : 0.35);
     this.haloMat.color.set(0xff9a45).multiplyScalar(0.9);
@@ -169,7 +171,7 @@ export class World {
     this.adapt(dt, cam, fwd);
     this.sunLit ||= new THREE.Color(); this.lampLit ||= new THREE.Color(); this.ambLit ||= new THREE.Color();
     this.sunLit.copy(this.sun.color).multiplyScalar(this.sun.intensity * (this.night ? 0.16 : 0.3));
-    this.lampLit.copy(L.uLamp.value).multiplyScalar(0.34);
+    this.lampLit.copy(L.hlLamp.value).multiplyScalar(0.34);
     this.ambLit.copy(this.sky.horizon).multiplyScalar(this.night ? 0.5 : 0);
     if (!this.night) return;
     for (const s of this.stalls.children) s.children.at(-1).position.y = 2 + Math.sin(t * 2 + s.position.x) * 0.06;
@@ -209,7 +211,7 @@ export class World {
     this.snap = false;
     this.exposure += (this.expT - this.exposure) * k;
     g.sun += ((g.sunT ?? 1) - g.sun) * q;
-    const v = L.uViewer.value;
+    const v = L.hlViewer.value;
     v.x += (g.sky - v.x) * q; v.y += (0.1 + 0.9 * g.sun - v.y) * q; v.z += (g.lamp - v.z) * q;
   }
 }

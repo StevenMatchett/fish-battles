@@ -134,7 +134,7 @@ export class Sky {
     }
     // the visible sky ends in haze, not in ground
     u.ground.value.copy(this.horizon).multiplyScalar(0.8);
-    L.uSunDir.value.fromArray(k.dir);
+    L.hlSunDir.value.fromArray(k.dir);
     return this.env[name];
   }
 }
