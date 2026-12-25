@@ -125,7 +125,7 @@ const COMPOSITE = /* glsl */`${COMMON}${DEPTH}
       vec2 st = vUv / uHalf - 0.5, b = floor(st), f = st - b; float ao = 0.0, w = 0.0; vec4 m = vec4(0.0);
       for (int i = 0; i < 4; i++) { vec2 o = vec2(i & 1, i >> 1), uv = (b + o + 0.5) * uHalf; float dz = uAO > 0.0 ? texture2D(tAO, uv).g : z, k = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * exp(-abs(dz - z) / (0.03 * z + 0.02)) + 1e-5;
         if (uAO > 0.0) ao += texture2D(tAO, uv).r * k; if (uMarch > 0.0) m += texture2D(tMarch, uv) * k; w += k; }
-      if (uAO > 0.0) { ao = clamp(ao / w, 0.0, 1.0); ao = pow(ao, 1.35 * uAO); ao = mix(ao, 1.0, smoothstep(0.35, 1.6, luma(c)) * 0.6); c *= mix(vec3(ao), pow(vec3(ao), vec3(0.88, 0.97, 1.04)), 0.6); }
+      if (uAO > 0.0) { ao = clamp(ao / w, 0.0, 1.0); ao = pow(ao, 1.15 * uAO); ao = mix(ao, 1.0, smoothstep(0.35, 1.6, luma(c)) * 0.6); c *= mix(vec3(ao), pow(vec3(ao), vec3(0.88, 0.97, 1.04)), 0.6); }
       if (uMarch > 0.0) { m /= w; c = c * m.a + m.rgb; }
     }
     if (uHands > 0.5) { vec4 h = hands(vUv); c = c * (1.0 - h.a) + h.rgb; }

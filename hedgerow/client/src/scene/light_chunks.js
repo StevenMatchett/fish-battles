@@ -79,7 +79,7 @@ vec3 hlLampAmb = vec3( 0.0 );
   /** What a mirror ray from world point p along r would have met in the last picture: colour, confidence. */
   vec4 hlReflect( vec3 p, vec3 r ) {
     if ( hlPrevOn < 0.5 ) return vec4( 0.0 );
-    float t = 0.12 + 0.12 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), last = 0.0;
+    float t = 0.10 + 0.03 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), last = 0.0;
     for ( int i = 0; i < 22; i ++ ) {
       vec4 c = hlPrevM * vec4( p + r * t, 1.0 ); vec3 s = c.xyz / c.w * 0.5 + 0.5;
       if ( c.w <= 0.0 || min( s.x, s.y ) < 0.0 || max( s.x, s.y ) > 1.0 ) return vec4( 0.0 );
