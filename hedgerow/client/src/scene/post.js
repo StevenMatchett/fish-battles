@@ -190,17 +190,19 @@ export class Post {
       finish: mat(FINISH, { tMap: v(null), uPx: this.px, uTime: this.time, uSharp: v(0.12), uVig: v(0.3), uAspect: this.aspect }),
     };
     this.t = {};
-    this.lamps = null;
+    // stands in for the shadow map while there is none
+    this.noShadow = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    this.noShadow.compareFunction = THREE.LessEqualCompare; this.noShadow.needsUpdate = true;
     this.w = this.h = 0;
   }
 
   setQuality(p) { this.p = p; this.w = 0; }
 
-  /** Canvas size in CSS pixels. Rebuilds the targets when anything changed. */
+  /** Canvas size in CSS pixels. Rebuilds the targets, and says so, when anything changed. */
   resize(cw, ch) {
     const p = this.p, dpr = Math.min(devicePixelRatio || 1, p.maxDpr);
     const w = Math.max(2, Math.round((cw * dpr * p.scale) / 2) * 2), h = Math.max(2, Math.round((ch * dpr * p.scale) / 2) * 2);
-    if (w === this.w && h === this.h && this.cw === cw) return;
+    if (w === this.w && h === this.h && this.cw === cw) return false;
     Object.assign(this, { w, h, cw });
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(cw, ch, false);
@@ -220,6 +222,7 @@ export class Post {
     this.depth.value = depthTexture;
     this.px.value.set(1 / w, 1 / h); this.half.value.set(1 / hw, 1 / hh); this.aspect.value = w / h;
     this.m.ao.uniforms.uSteps.value = p.ao; this.m.march.uniforms.uSteps.value = p.march;
+    return true;
   }
 
   pass(m, target) {
@@ -250,7 +253,7 @@ export class Post {
     if (p.march) {
       const u = m.march.uniforms, map = o.sun.map;
       u.uCam.value.copy(c.matrixWorld); u.uSunCol.value.copy(o.sun.color); u.uLampCol.value.copy(o.lamp); u.uAmb.value.copy(o.amb);
-      u.uShadowOn.value = map ? 1 : 0; u.tShadow.value = map; if (map) u.uShadowM.value.copy(o.sun.matrix);
+      u.uShadowOn.value = map ? 1 : 0; u.tShadow.value = map || this.noShadow; if (map) u.uShadowM.value.copy(o.sun.matrix);
       this.pass(m.march, t.march);
       m.marchBlur.uniforms.tMap.value = t.march.texture;
       this.pass(m.marchBlur, t.march2);

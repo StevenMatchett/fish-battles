@@ -47,15 +47,15 @@ function table(sun) {
   return t;
 }
 
-/** Everything that differs between day and night. Radiances are relative: a sunlit white wall is about 1. */
+/** Everything that differs between day and night. `fill` lifts sky light in the shade the way a camera's shadows are lifted. Radiances are relative: a sunlit white wall is about 1. */
 export const LOOK = {
-  day: { sun: 5.2, sky: 10.5, tint: [1, 1, 1], disc: 260, dir: SUN_DIR, clouds: 'sky_day.webp' },
-  night: { sun: 0.95, sky: 0.95, tint: [0.62, 0.8, 1.15], disc: 1.3, dir: MOON_DIR, clouds: 'sky_night.webp' },
+  day: { sun: 4.9, sky: 12, tint: [1.08, 1.01, 0.9], disc: 260, fill: 2.3, dir: SUN_DIR, clouds: 'sky_day.webp' },
+  night: { sun: 0.95, sky: 0.95, tint: [0.62, 0.8, 1.15], disc: 1.3, fill: 1.9, dir: MOON_DIR, clouds: 'sky_night.webp' },
 };
 
 const FRAG = /* glsl */`
   varying vec3 vDir;
-  uniform sampler2D table, clouds; uniform float night, sunK, skyK, disc, time, envMode; uniform vec3 sun, tint, sunCol, ambCol, ground;
+  uniform sampler2D table, clouds; uniform float night, sunK, skyK, disc, time, envMode, gain; uniform vec3 sun, tint, sunCol, ambCol, ground;
   float h1(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float n2(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(mix(h1(i), h1(i+vec3(1,0,0)), f.x), mix(h1(i+vec3(0,1,0)), h1(i+vec3(1,1,0)), f.x), f.y), mix(mix(h1(i+vec3(0,0,1)), h1(i+vec3(1,0,1)), f.x), mix(h1(i+vec3(0,1,1)), h1(i+vec3(1,1,1)), f.x), f.y), f.z); }
   vec3 air(vec3 v) {
@@ -88,7 +88,7 @@ const FRAG = /* glsl */`
     float rim = night * pow(max(mu, 0.0), 24.0) * (1.0 - cl * 0.8) * 0.6;
     c = (c + behind) * (1.0 - cl) + lit * smoothstep(0.0, 0.04, O + S) + rim * sunCol * sunK * 0.12;
     c = mix(c, ground, smoothstep(0.0, -0.05, y));
-    gl_FragColor = vec4(c, 1.0);
+    gl_FragColor = vec4(c * gain, 1.0);
   }`;
 
 export class Sky {
@@ -96,7 +96,7 @@ export class Sky {
     this.tables = { day: table(SUN_DIR), night: table(MOON_DIR) };
     this.clouds = textures;
     this.uniforms = {
-      table: { value: null }, clouds: { value: null }, night: { value: 0 }, sunK: { value: 1 }, skyK: { value: 1 }, disc: { value: 1 }, time: { value: 0 }, envMode: { value: 0 },
+      table: { value: null }, clouds: { value: null }, night: { value: 0 }, sunK: { value: 1 }, skyK: { value: 1 }, disc: { value: 1 }, time: { value: 0 }, envMode: { value: 0 }, gain: { value: 1 },
       sun: { value: new THREE.Vector3() }, tint: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, ambCol: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
     };
     const make = (extra) => new THREE.ShaderMaterial({
@@ -108,7 +108,7 @@ export class Sky {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1000; // last of the opaque things, so hidden sky costs nothing
     this.envScene = new THREE.Scene();
-    this.envScene.add(new THREE.Mesh(new THREE.IcosahedronGeometry(50, 3), make({ envMode: { value: 1 } })));
+    this.envScene.add(new THREE.Mesh(new THREE.IcosahedronGeometry(50, 3), make({ envMode: { value: 1 }, gain: this.gain = { value: 1 } })));
     this.env = {};
   }
 
@@ -127,6 +127,7 @@ export class Sky {
     u.ambCol.value.copy(this.zenith).lerp(this.horizon, 0.6).multiplyScalar(0.95);
     u.ground.value.copy(this.zenith).lerp(this.horizon, 0.5).multiply(new THREE.Color(0.2, 0.18, 0.13)); // what the ground throws back
     if (!this.env[name]) {
+      this.gain.value = k.fill;
       const g = new THREE.PMREMGenerator(renderer);
       this.env[name] = g.fromScene(this.envScene, 0, 1, 100).texture;
       g.dispose();

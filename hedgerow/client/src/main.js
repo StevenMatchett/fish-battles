@@ -547,7 +547,6 @@ function frame(now) {
     vm.update(dt, { ads: me.ads, sprint: me.sprint && me.body.moving, moving: me.body.moving && me.body.ground, dx, dy, reload: me.reloadT > 0 ? me.reloadT / w.reload : 0, lean: me.body.lean, hidden: !!me.reviving });
   }
   post.render({ ...world.frameInfo(), dt, time: t, vm: hands ? vm : null, ads: hands && !WEAPONS[g.key].scope && settings.aimBlur ? me.ads : 0 });
-  world.after();
   // ---- end render ----
   if (inGame) overlay(g);
 }
@@ -592,7 +591,8 @@ function footsteps(dt) {
 function resize() {
   const w = canvas.clientWidth, hh = canvas.clientHeight;
   if (!w || !hh) return;
-  post.resize(w, hh);
+  // soft particles read last frame's resolved depth; without MSAA that would be the buffer being drawn to
+  if (post.resize(w, hh)) fx.setDepth?.(post.p.msaa ? post.depth.value : null, camera.near, camera.far, post.w, post.h);
   if (Math.abs(camera.aspect - w / hh) > 1e-4) { camera.aspect = w / hh; camera.updateProjectionMatrix(); }
 }
 

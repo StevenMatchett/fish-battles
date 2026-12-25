@@ -1,7 +1,8 @@
 // One lighting model for every lit material in the game, whoever made it. Import this before any material
 // compiles: it edits three's shader chunks and hands the shared uniforms below to every material.
 //  - ambient light (scene.environment) is scaled by a baked grid: how much sky each spot sees, and from where
-//  - the sun uses two shadow cascades: light 0 follows the viewer, light 1 is the whole town, drawn once
+//  - the sun has three shadow maps: 0 moving things near the viewer (every frame), 1 the still world near the
+//    viewer (redrawn every few metres walked), 2 the whole town (drawn once)
 //  - street lamps come from the same grid (true occlusion, any number of them); shadowed spot lights only
 //    subtract the light that moving things block
 //  - rain-wet ground, aerial perspective by day, fog by night
@@ -124,15 +125,16 @@ const spotEnd = begin.indexOf('#if ( NUM_SUN_LIGHTS > 0 )');
 if ([dirAt, dirEnd, spotAt, spotEnd].some((i) => i < 0)) throw new Error('three.js light chunk changed: update light_chunks.js');
 const stockDir = begin.slice(dirAt, dirEnd), stockSpot = begin.slice(spotAt, spotEnd);
 const sunBlock = /* glsl */`
-#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct ) && defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS == 2 ) && defined( SHADOWMAP_TYPE_PCF )
+#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct ) && defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS == 3 ) && defined( SHADOWMAP_TYPE_PCF )
   getDirectionalLightInfo( directionalLights[ 0 ], directLight );
   if ( receiveShadow ) {
-    vec3 c0 = vDirectionalShadowCoord[ 0 ].xyz, c1 = vDirectionalShadowCoord[ 1 ].xyz;
-    vec2 e0 = abs( c0.xy - 0.5 ) * 2.0, e1 = abs( c1.xy - 0.5 ) * 2.0;
-    float w = smoothstep( 0.82, 0.97, max( e0.x, e0.y ) ), sh = 0.0;
+    vec3 c0 = vDirectionalShadowCoord[ 0 ].xyz, c1 = vDirectionalShadowCoord[ 1 ].xyz, c2 = vDirectionalShadowCoord[ 2 ].xyz;
+    float e0 = max( abs( c0.x - 0.5 ), abs( c0.y - 0.5 ) ) * 2.0, e1 = max( abs( c1.x - 0.5 ), abs( c1.y - 0.5 ) ) * 2.0, e2 = max( abs( c2.x - 0.5 ), abs( c2.y - 0.5 ) ) * 2.0;
+    float w = smoothstep( 0.86, 0.97, e1 ), sh = 0.0;
     if ( dot( geometryNormal, directLight.direction ) > 0.0 ) {
-      if ( w < 1.0 ) sh += ( 1.0 - w ) * hShadow( directionalShadowMap[ 0 ], 1.0 / directionalLightShadows[ 0 ].shadowMapSize.x, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, c0 );
-      if ( w > 0.0 ) sh += w * ( max( e1.x, e1.y ) < 1.0 && c1.z < 1.0 ? hShadow( directionalShadowMap[ 1 ], 1.0 / directionalLightShadows[ 1 ].shadowMapSize.x, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, c1 ) : 1.0 );
+      if ( w < 1.0 ) sh += ( 1.0 - w ) * hShadow( directionalShadowMap[ 1 ], 1.0 / directionalLightShadows[ 1 ].shadowMapSize.x, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, c1 );
+      if ( w > 0.0 ) sh += w * ( e2 < 1.0 && c2.z < 1.0 ? hShadow( directionalShadowMap[ 2 ], 1.0 / directionalLightShadows[ 2 ].shadowMapSize.x, directionalLightShadows[ 2 ].shadowBias, directionalLightShadows[ 2 ].shadowRadius, c2 ) : 1.0 );
+      if ( sh > 0.0 && e0 < 1.0 ) sh = min( sh, mix( hShadow( directionalShadowMap[ 0 ], 1.0 / directionalLightShadows[ 0 ].shadowMapSize.x, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, c0 ), 1.0, smoothstep( 0.8, 1.0, e0 ) ) );
     }
     directLight.color *= sh;
   }
@@ -188,9 +190,9 @@ C.aomap_fragment += /* glsl */`
     if ( uGridOn > 0.5 ) {
       vec3 wn = transformNormalByInverseViewMatrix( hFlat, viewMatrix ), sn = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
       vec4 g = gridAt( cameraPosition + vFogW + wn * 0.32, 0.0 ); vec2 gd = g.ba * 2.0 - 1.0;
-      float sky = g.r * g.r * ( 3.0 - 2.0 * g.r ) * 0.35 + g.r * 0.65;
+      float sky = pow( g.r, 0.72 ); // lifted a little: eyes and film both cheat in dim rooms
       sky *= clamp( 1.0 + 1.15 * dot( sn.xz, gd ), 0.3, 1.8 );
-      reflectedLight.indirectDiffuse *= sky + 0.045;
+      reflectedLight.indirectDiffuse *= sky + 0.07;
       reflectedLight.indirectSpecular *= clamp( sky * 1.15, 0.015, 1.0 );
       reflectedLight.indirectDiffuse += ( uBounce * g.g * g.g * clamp( 1.0 + 0.7 * dot( sn.xz, gd ), 0.4, 1.6 ) + hLampAmb ) * RECIPROCAL_PI * material.diffuseColor;
     }
