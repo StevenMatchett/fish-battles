@@ -9,6 +9,7 @@
 // Texture units: the masonry material needs 9 of the 16 a GPU must offer; this adds 7 (environment, dfg table,
 // three sun maps, one lamp map, the grid), so there is no room for another.
 import * as THREE from 'three';
+import { boxes } from '@shared/map.js';
 import { GRID, SUN_DIR } from './light_const.js';
 
 const blank = new THREE.Data3DTexture(new Uint8Array([255, 0, 128, 128]), 1, 1, 1);
@@ -52,8 +53,16 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
 });
 
 /** Shared by materials and by the volumetric pass. */
+// Rooms by their floors. Walls are thinner than a grid cell, so a sample next to one would mix in the daylight outside.
+const ROOMS = boxes.filter((b) => b.y0 === 0 && b.y1 === 0.02).map((b) => `vec4(${[b.x0, b.z0, b.x1, b.z1].map((v) => v.toFixed(2)).join(', ')})`);
 export const GRID_GLSL = /* glsl */`
   uniform sampler3D hlGrid; uniform float hlGridOn;
+  const vec4 ROOMS[${ROOMS.length}] = vec4[${ROOMS.length}](${ROOMS.join(', ')});
+  /** Keep a sample for the surface at p well inside the room that p is in. */
+  vec3 roomAt(vec3 p, vec3 q) {
+    for (int i = 0; i < ${ROOMS.length}; i++) { vec4 b = ROOMS[i]; if (p.x > b.x - 0.02 && p.z > b.y - 0.02 && p.x < b.z + 0.02 && p.z < b.w + 0.02) { q.xz = clamp(q.xz, b.xy + 0.42, b.zw - 0.42); break; } }
+    return q;
+  }
   vec4 gridAt(vec3 p, float layer) {
     vec3 q = (p - vec3(${GRID.x.toFixed(2)}, ${GRID.y.toFixed(2)}, ${GRID.z.toFixed(2)})) / vec3(${(GRID.nx * GRID.s).toFixed(2)}, ${(GRID.ny * GRID.s).toFixed(2)}, ${(GRID.nz * GRID.s).toFixed(2)});
     q.y = (clamp(q.y, ${(0.5 / GRID.ny).toFixed(5)}, ${(1 - 0.5 / GRID.ny).toFixed(5)}) + layer) * 0.5;
@@ -158,7 +167,7 @@ const lampBlock = /* glsl */`
 #if defined( USE_FOG ) && defined( RE_Direct ) && ${LIT}
   if ( hlLamp.r > 0.0 && hlGridOn > 0.5 ) {
     vec3 wp = cameraPosition + vFogW, wn = transformNormalByInverseViewMatrix( hlFlat, viewMatrix );
-    vec4 g = gridAt( wp + wn * 0.32, 1.0 ); float E = g.a * g.a, cut = 0.0;
+    vec4 g = gridAt( roomAt( wp, wp + wn * 0.32 ), 1.0 ); float E = g.a * g.a, cut = 0.0;
     #if defined( USE_SHADOWMAP ) && ( NUM_SPOT_LIGHT_SHADOWS > 0 ) && defined( SHADOWMAP_TYPE_PCF )
       if ( receiveShadow ) {
         vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; vec3 lv, sc; float r2, sw;
@@ -200,7 +209,7 @@ C.aomap_fragment += /* glsl */`
   #ifdef USE_FOG
     if ( hlGridOn > 0.5 ) {
       vec3 wn = transformNormalByInverseViewMatrix( hlFlat, viewMatrix ), sn = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
-      vec4 g = gridAt( cameraPosition + vFogW + wn * 0.32, 0.0 ); vec2 gd = g.ba * 2.0 - 1.0;
+      vec4 g = gridAt( roomAt( cameraPosition + vFogW, cameraPosition + vFogW + wn * 0.32 ), 0.0 ); vec2 gd = g.ba * 2.0 - 1.0;
       float sky = pow( g.r, 0.72 ); // lifted a little: eyes and film both cheat in dim rooms
       sky *= clamp( 1.0 + 1.15 * dot( sn.xz, gd ), 0.3, 1.8 );
       // in a room light comes off every surface, so ceilings are not left with the dark underside of the sky
