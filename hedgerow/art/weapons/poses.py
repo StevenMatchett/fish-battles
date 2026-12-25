@@ -1,5 +1,6 @@
 """python poses.py <gun...> : solves how each hand holds each gun and writes client/src/scene/arms_poses.json.
 A grasp = palm placement + fingers closed joint by joint until they touch the mesh. Left hands are solved mirrored."""
+import functools
 import sys, os, json, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, bpy
@@ -52,7 +53,29 @@ class Gun:
         return o
 
 
+def pad_of(f):
+    """Fingertip pad: its vertices and the way it faces (the way the finger flexes)."""
+    h, t = H[f'f{f}3'], T_[f'f{f}3']; d = unit(t - h); n = unit(np.cross(AX[f'f{f}3'] * (THS if f == 1 else -1), d)); idx = np.where(DOM == bi[f'f{f}3'])[0]
+    k = idx[(NN[idx] @ n > 0.75) & (np.abs((V[idx] - h) @ d / np.linalg.norm(t - h) - 0.6) < 0.3)]; return k, n
+
+
+@functools.lru_cache(None)
+def pinch(w):
+    """Thumb and forefinger pads facing each other, w apart. Returns joint rotations and the point between the pads (hand frame)."""
+    (ki, ni), (kt, nt) = pad_of(2), pad_of(1)
+    def rots(x): return {(2, 1): Rot.from_rotvec(AX['f21'] * -x[0]), (2, 2): Rot.from_rotvec(AX['f22'] * -x[1]), (2, 3): Rot.from_rotvec(AX['f23'] * -x[2]), (1, 1): Rot.from_euler('xyz', x[3:6]), (1, 2): Rot.from_rotvec(AX['f12'] * THS * x[6]), (1, 3): Rot.from_rotvec(AX['f13'] * THS * x[7])}
+    lo, hi = np.array([0.1, 0.15, 0.05, -0.9, -0.9, -0.9, 0.0, 0.0]), np.array([1.1, 1.2, 0.6, 0.9, 0.9, 0.9, 0.7, 0.8]); mid = np.array([0.6, 0.6, 0.25, 0, 0, 0, 0.25, 0.3])
+    def look(x):
+        r = rots(x); M = fk(r); a, b = skin(M, ki).mean(0), skin(M, kt).mean(0); face = lambda f, n: (r[(f, 1)] * r[(f, 2)] * r[(f, 3)]).apply(n); return r, a, b, face(2, ni), face(1, nt)
+    def cost(x):
+        r, a, b, na, nb = look(x); d = b - a; return 4e5 * ((d - na * w) @ (d - na * w)) + 6 * (1 + na @ nb) + 0.6 * ((x - mid) ** 2).sum() + 200 * (np.maximum(0, lo - x) ** 2 + np.maximum(0, x - hi) ** 2).sum()
+    best = min((minimize(cost, x0, method='Powell', options=dict(maxiter=60)) for x0 in (mid, mid + [0.2, 0.2, 0, 0.3, 0.3, 0.3, 0, 0], mid + [0.2, 0.2, 0, -0.3, -0.3, -0.3, 0, 0], mid + [0, 0, 0, 0.3, -0.3, 0.3, 0.1, 0.1])), key=lambda r: r.fun)
+    r, a, b, na, nb = look(best.x); print('    pinch', w, 'gap', round(1000 * float(np.linalg.norm(b - a)), 1), 'facing', round(float(na @ nb), 2), best.x.round(2).tolist()); return r, (a + b) / 2
+
+
 def solve(g, spec):
+    grip = pinch(spec['pinch']) if 'pinch' in spec else None
+    if grip: spec = dict(spec, anchor=grip[1])
     F, N = unit(spec['fingers']), np.array(spec['palm'], float); N = unit(N - F * (N @ F)); X = np.cross(N, F); R = Rot.from_matrix(np.stack([X, -N, -F], 1))   # columns: images of hand x, y, z
     a = np.array(spec.get('anchor', [0.004, -0.024, -0.078])); at = np.array(spec['at'], float); world = lambda p, o: R.apply(p - a) + at + o
     pv = V[PALM[::3]]; s = -0.05 if spec.get('push', True) else 0.0                      # slide the palm along its normal until it touches
@@ -70,7 +93,8 @@ def solve(g, spec):
             r[(f, j)] = q
         return r
     rep = {}
-    for f in (1, 2, 3, 4, 5):
+    if grip: rots.update(grip[0])
+    for f in (3, 4, 5) if grip else (1, 2, 3, 4, 5):
         if f == 2 and 'trigger' in spec:
             tgt = np.array(spec['trigger'], float); pad = np.where(DOM == bi['f23'])[0]; pp = V[pad]; mid = H['f23'] * 0.45 + T_['f23'] * 0.55; k = pad[np.argsort(np.linalg.norm(pp - (mid + np.array([0, -0.008, 0.003])), axis=1))[:8]]; vis = np.concatenate([VI[(2, j)][::9] for j in (1, 2, 3)])
             def cost(x):
