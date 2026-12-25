@@ -24,6 +24,9 @@ export const L = {
   hlFogSun: { value: new THREE.Color(1, 0.8, 0.5) },
   hlFogK: { value: new THREE.Vector4(0.002, 0.0026, 0.0036, 0.05) }, // extinction per metre rgb, height falloff
   hlShade: { value: 6 }, // shadow taps
+  hlMean: { value: new THREE.Color(0.3, 0.3, 0.3) }, // average sky irradiance, for rooms where light comes from all round
+  // last frame's picture and depth, for reflections in still water (materials that define HL_REFLECT)
+  hlPrev: { value: null }, hlPrevZ: { value: null }, hlPrevM: { value: new THREE.Matrix4() }, hlPrevOn: { value: 0 }, hlClip: { value: new THREE.Vector2(0.06, 220) },
 };
 
 // Material.onBeforeCompile becomes an accessor, so materials that set their own hook get ours as well.
@@ -68,7 +71,30 @@ ${GRID_GLSL}
 #ifdef USE_FOG
   varying vec3 vFogW;
 #endif
+uniform vec3 hlMean;
 vec3 hlLampAmb = vec3( 0.0 );
+#if defined( HL_REFLECT ) && defined( USE_FOG )
+  uniform sampler2D hlPrev; uniform highp sampler2D hlPrevZ; uniform mat4 hlPrevM; uniform float hlPrevOn; uniform vec2 hlClip;
+  float hlEye( float d ) { return hlClip.x * hlClip.y / ( hlClip.y - d * ( hlClip.y - hlClip.x ) ); }
+  /** What a mirror ray from world point p along r would have met in the last picture: colour, confidence. */
+  vec4 hlReflect( vec3 p, vec3 r ) {
+    if ( hlPrevOn < 0.5 ) return vec4( 0.0 );
+    float t = 0.12 + 0.12 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), last = 0.0;
+    for ( int i = 0; i < 22; i ++ ) {
+      vec4 c = hlPrevM * vec4( p + r * t, 1.0 ); vec3 s = c.xyz / c.w * 0.5 + 0.5;
+      if ( c.w <= 0.0 || min( s.x, s.y ) < 0.0 || max( s.x, s.y ) > 1.0 ) return vec4( 0.0 );
+      float gap = c.w - hlEye( textureLod( hlPrevZ, s.xy, 0.0 ).r );
+      if ( gap > 0.0 && gap < 0.35 + ( t - last ) * 1.6 ) {
+        float a = last, b = t;
+        for ( int k = 0; k < 4; k ++ ) { float m = ( a + b ) * 0.5; vec4 q = hlPrevM * vec4( p + r * m, 1.0 ); vec2 u = q.xy / q.w * 0.5 + 0.5; if ( q.w > hlEye( textureLod( hlPrevZ, u, 0.0 ).r ) ) { b = m; s.xy = u; } else a = m; }
+        vec2 e = min( s.xy, 1.0 - s.xy );
+        return vec4( min( textureLod( hlPrev, s.xy, 0.0 ).rgb, vec3( 12.0 ) ), smoothstep( 0.0, 0.06, min( e.x, e.y ) ) );
+      }
+      last = t; t = t * 1.27 + 0.05;
+    }
+    return vec4( 0.0 );
+  }
+#endif
 #endif
 `;
 // Aerial perspective: far things lose contrast and take the sky's colour, warmer towards the sun. Fog hugs the ground.
@@ -174,7 +200,9 @@ C.aomap_fragment += /* glsl */`
       vec4 g = gridAt( cameraPosition + vFogW + wn * 0.32, 0.0 ); vec2 gd = g.ba * 2.0 - 1.0;
       float sky = pow( g.r, 0.72 ); // lifted a little: eyes and film both cheat in dim rooms
       sky *= clamp( 1.0 + 1.15 * dot( sn.xz, gd ), 0.3, 1.8 );
-      reflectedLight.indirectDiffuse *= sky + 0.07;
+      // in a room light comes off every surface, so ceilings are not left with the dark underside of the sky
+      float room = 1.0 - smoothstep( 0.12, 0.6, g.r );
+      reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, hlMean * RECIPROCAL_PI * material.diffuseColor, room * 0.8 ) * ( sky + 0.07 );
       reflectedLight.indirectSpecular *= clamp( sky * 1.15, 0.015, 1.0 );
       reflectedLight.indirectDiffuse += ( hlBounce * g.g * g.g * clamp( 1.0 + 0.7 * dot( sn.xz, gd ), 0.4, 1.6 ) + hlLampAmb ) * RECIPROCAL_PI * material.diffuseColor;
     }

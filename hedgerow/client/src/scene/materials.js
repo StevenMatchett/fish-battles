@@ -14,13 +14,14 @@ import { texture } from './assets.js';
 //   dirt   how much rain, sills and splashing mark it
 //   breakup  cover the repeat by blending in a second, turned copy (only for loose stuff without joints)
 //   under  render: the masonry that shows where it has fallen off
+//   light  albedo correction [r,g,b]
 //   puddle, fit, normal, glass ... }]
 const MATS = {
   cream: [3.2, { vary: 1, dirt: 1, under: 'stone' }], rose: [3.2, { tex: 'cream', vary: 1, dirt: 1, under: 'brick' }],
   plaster: [3.2, { tex: 'cream', vary: 0.7, dirt: 0.35, normal: 0.6 }],
   brick: [2, { vary: 1, dirt: 0.8 }], stone: [3.2, { vary: 0.9, dirt: 0.8 }], limestone: [1.5, { vary: 0.7, dirt: 0.7 }], concrete: [2.4, { vary: 0.8, dirt: 0.9 }],
   flag: [3, { vary: 0.7, dirt: 0.6 }], cobble: [4, { vary: 1.1, dirt: 1, puddle: 1 }],
-  grass: [4, { vary: 1.3, dirt: 0.5, breakup: true }], mud: [4, { vary: 1, dirt: 0.6, breakup: true }], dirt: [2.5, { vary: 1, dirt: 0.5, breakup: true }],
+  grass: [4, { light: [1.75, 2.05, 1.6], vary: 1.3, dirt: 0.5, breakup: true }], mud: [4, { light: [1.5, 1.5, 1.5], vary: 1, dirt: 0.6, breakup: true }], dirt: [2.5, { vary: 1, dirt: 0.5, breakup: true }],
   planks: [2, { vary: 0.9, dirt: 0.5 }], barn: [1.5, { vary: 1.1, dirt: 0.8 }], timber: [1, { vary: 0.8, dirt: 0.6 }], trim: [1, { vary: 0.5, dirt: 0.6 }], cart: [1, { vary: 0.7, dirt: 0.6 }],
   crate: [1, { fit: true, vary: 0.8, dirt: 0.7 }],
   sandbag: [1.2, { vary: 0.7, dirt: 0.7 }], burlap: [0.8, { vary: 0.7, dirt: 0.7 }], canvas: [1, { vary: 0.6, dirt: 0.5 }], rope: [0.25, { vary: 0.4, dirt: 0.3 }],
@@ -87,7 +88,7 @@ uniform sampler2D uMacro, uPlan; uniform float uSurfWet, uVary, uDirt, uPuddle;
 #ifdef SURF_UNDER
 uniform sampler2D uUnderC, uUnderN; uniform float uUnderS;
 #endif
-float sWet = 0.0, sRough = 0.0, sLoss = 0.0, sTurn = 0.0;
+float sWet = 0.0, sRough = 0.0, sLoss = 0.0, sTurn = 0.0, sPool = 0.0;
 float ramp(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
 `;
 const COLOUR = `
@@ -147,10 +148,12 @@ diffuseColor *= sampledDiffuseColor;
   }
   #ifndef SURF_UNDER
   if (uPuddle > 0.0) {
+    // the one source of standing water: a clear pool, a damp margin round it, and a sheen on all paving in the wet
     float lie = uSurfWet * 0.13 + sA.r * 0.72 + sA.b * 0.13 + sB.g * 0.15;
-    float p = uPuddle * sOut * step(0.9, sN.y);
-    sWet = max(sWet, p * max(smoothstep(0.60, 0.70, lie), uSurfWet * 0.35));
-    c *= 1.0 - 0.45 * p * smoothstep(0.58, 0.68, lie);
+    float p = uPuddle * sOut * step(0.9, sN.y), damp = p * smoothstep(0.57, 0.64, lie);
+    sPool = p * smoothstep(0.640, 0.650, lie);
+    sWet = max(sWet, max(sPool, max(damp * 0.6, p * uSurfWet * 0.35)));
+    c *= 1.0 - 0.38 * damp - 0.22 * sPool;
   }
   #endif
   diffuseColor.rgb = max(c, vec3(0.0));
@@ -169,13 +172,17 @@ function patch(shader, own, breakup) {
   let f = swap(shader.fragmentShader, '#include <common>', `#include <common>${HEAD}`);
   f = swap(f, '#include <map_fragment>', COLOUR);
   f = swap(f, '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-    roughnessFactor = mix(roughnessFactor + sRough, 0.95, sLoss); roughnessFactor = clamp(mix(roughnessFactor, 0.14, sWet), 0.05, 1.0);`);
+    roughnessFactor = mix(roughnessFactor + sRough, 0.95, sLoss); roughnessFactor = mix(clamp(mix(roughnessFactor, 0.14, sWet), 0.05, 1.0), 0.03, sPool);`);
+  f = swap(f, '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+    #if defined(HL_REFLECT) && defined(USE_FOG)
+      if (sPool > 0.02) { vec4 got = hlReflect(vSp, reflect(normalize(vSp - cameraPosition), vec3(0.0, 1.0, 0.0))); radiance = mix(radiance, got.rgb, got.a * sPool); }
+    #endif`);
   let n = THREE.ShaderChunk.normal_fragment_maps;
   const sample = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;';
   n = swap(n, sample, `${sample}
     ${breakup ? 'vec3 turned = texture2D(normalMap, 0.37 - vNormalMapUv * 0.83).xyz * 2.0 - 1.0; mapN = mix(mapN, vec3(-turned.xy, turned.z), sTurn);' : ''}
     ${own.uUnderN ? 'mapN = mix(mapN, texture2D(uUnderN, sUv / uUnderS).xyz * 2.0 - 1.0, sLoss);' : ''}
-    mapN.xy *= 1.0 - 0.75 * sWet;`);
+    mapN.xy *= (1.0 - 0.75 * sWet) * (1.0 - sPool);`);
   shader.fragmentShader = swap(f, '#include <normal_fragment_maps>', n);
 }
 
@@ -193,7 +200,9 @@ export function material(key) {
   const kind = o.under ? 'under' : o.breakup ? 'break' : 'plain';
   if (kind !== 'plain') m.defines = { ...m.defines, [kind === 'under' ? 'SURF_UNDER' : 'SURF_BREAK']: '' };
   m.onBeforeCompile = (s) => patch(s, own, o.breakup);
-  m.customProgramCacheKey = () => `surf-${kind}`;
+  if (o.puddle) m.defines = { ...m.defines, HL_REFLECT: '' };
+  if (o.light) m.color.setRGB(...o.light);
+  m.customProgramCacheKey = () => `surf-${kind}${o.puddle ? '-pool' : ''}`;
   return m;
 }
 

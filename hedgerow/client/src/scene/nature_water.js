@@ -29,7 +29,7 @@ export class Water {
     this.u = {
       uShore: { value: shoreMap() }, uScum: { value: TEX.scum }, uWaveN: { value: TEX.waterN }, uMirror: { value: null }, uMirrorOn: { value: 0 }, uMirrorM: { value: new THREE.Matrix4() }, uNight: { value: 0 },
     };
-    const mat = this.mat = new THREE.MeshStandardMaterial({ color: 0x2b2f1c, roughness: 0.07, metalness: 0, transparent: true, depthWrite: true });
+    const mat = this.mat = new THREE.MeshStandardMaterial({ color: 0x2b2f1c, roughness: 0.07, metalness: 0, transparent: true, depthWrite: true, defines: { STANDARD: '', HL_REFLECT: '' } });
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U, this.u);
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vP;\nvoid main() { vP = position;');
@@ -65,6 +65,12 @@ export class Water {
           vec2 tilt = wv.xy * 0.34 / (1.0 + far * 0.035) * (1.0 - cover * 0.6);
           normal = normalize((viewMatrix * vec4(tilt.x, 1.0, tilt.y, 0.0)).xyz);`)
         .replace('#include <lights_fragment_maps>', /* glsl */`#include <lights_fragment_maps>
+          #ifdef HL_REFLECT
+          if (uMirrorOn < 1.0) {
+            vec3 nw = normalize(vec3(tilt.x * 0.45, 1.0, tilt.y * 0.45)), rw = reflect(-view, nw); rw.y = max(rw.y, 0.02);
+            vec4 got = hlReflect(vP, normalize(rw)); radiance = mix(radiance, got.rgb, got.a * (1.0 - uMirrorOn) * (1.0 - cover * 0.8));
+          }
+          #endif
           if (uMirrorOn > 0.0) {
             vec4 mp = uMirrorM * vec4(vP, 1.0); vec2 muv = mp.xy / mp.w;
             muv += tilt * vec2(0.16, 0.30) * clamp(9.0 / (far + 3.0), 0.25, 1.6);

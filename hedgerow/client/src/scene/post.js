@@ -137,8 +137,8 @@ const COMPOSITE = /* glsl */`${COMMON}${DEPTH}
     c = mix(vec3(l), c, mix(0.9, 0.86, uNight));
     vec3 cool = mix(vec3(0.94, 0.995, 1.07), vec3(0.88, 1.0, 1.13), uNight), warm = vec3(1.045, 1.005, 0.94);
     c *= mix(cool, warm, smoothstep(0.08, 0.72, l));
-    c = c + (1.0 - c) * mix(vec3(0.0045, 0.0055, 0.0075), vec3(0.003, 0.0052, 0.0085), uNight);
-    vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); g = mix(g, g * g * (3.0 - 2.0 * g), 0.16);
+    c = c + (1.0 - c) * mix(vec3(0.0025, 0.0032, 0.0048), vec3(0.003, 0.0052, 0.0085), uNight);
+    vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); g = mix(g, g * g * (3.0 - 2.0 * g), 0.26);
     gl_FragColor = vec4(g, luma(g));
   }`;
 
@@ -203,7 +203,7 @@ export class Post {
     const p = this.p, dpr = Math.min(devicePixelRatio || 1, p.maxDpr);
     const w = Math.max(2, Math.round((cw * dpr * p.scale) / 2) * 2), h = Math.max(2, Math.round((ch * dpr * p.scale) / 2) * 2);
     if (w === this.w && h === this.h && this.cw === cw) return false;
-    Object.assign(this, { w, h, cw });
+    Object.assign(this, { w, h, cw, drawn: false });
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(cw, ch, false);
     for (const t of Object.values(this.t)) for (const q of [t].flat()) { q.depthTexture?.dispose(); q.dispose(); }
@@ -237,10 +237,14 @@ export class Post {
     const auto = r.autoClear;
     r.autoClear = false;
     this.time.value = o.time % 1000; this.night.value = o.night ? 1 : 0; this.exposure.value = o.exposure;
+    // reflections look back at the last frame; only multisampled targets may be read while they are drawn to
+    L.hlPrevOn.value = p.msaa && this.drawn ? 1 : 0; L.hlPrev.value = p.msaa ? t.scene.texture : null; L.hlPrevZ.value = p.msaa ? t.scene.depthTexture : null;
+    L.hlClip.value.set(c.near, c.far);
     r.setRenderTarget(t.scene);
     r.clear();
     r.render(this.scene, c);
 
+    L.hlPrevM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.drawn = true;
     this.clip.value.set(c.near, c.far);
     const ty = Math.tan((c.fov * Math.PI) / 360) / c.zoom;
     this.tan.value.set(ty * c.aspect, ty);

@@ -99,7 +99,8 @@ export class World {
   setQuality(p) {
     this.q = p;
     L.hlShade.value = p.shade;
-    this.nature.reflections = p.mirror !== false; // the canal's mirror image is a second scene pass
+    this.nature.reflections = false; // the canal reflects last frame's picture (light_chunks.js), not a second pass over the scene
+    this.nature.grass?.near.geometry.setDrawRange(0, 9 * p.blades); // blades per tuft
     const size = (l, n) => { if (l.shadow.mapSize.x === n) return; l.shadow.mapSize.set(n, n); l.shadow.map?.depthTexture?.dispose(); l.shadow.map?.dispose(); l.shadow.map = null; };
     size(this.sun, p.near / 2); size(this.near, p.near); size(this.far, p.far);
     const box = (l, r, soft, k) => {
@@ -131,8 +132,9 @@ export class World {
     this.far.target.position.set(0, 0, 0); this.far.position.copy(this.dir).multiplyScalar(85);
     // haze: what the air adds at the horizon, away from and towards the sun
     L.hlFogSky.value.copy(this.sky.horizon).lerp(this.sky.zenith, 0.35).multiplyScalar(on ? 0.5 : 0.72);
-    L.hlFogSun.value.copy(this.sky.sunColor).multiplyScalar(on ? 0.012 : 0.42);
+    L.hlFogSun.value.copy(this.sky.sunColor).multiplyScalar(on ? 0.012 : 0.26);
     if (on) L.hlFogK.value.set(0.0095, 0.0098, 0.0102, 0.09); else L.hlFogK.value.set(0.0018, 0.0023, 0.0031, 0.03);
+    L.hlMean.value.copy(this.sky.zenith).lerp(this.sky.horizon, 0.5).multiplyScalar(Math.PI * k.fill * 0.62);
     L.hlBounce.value.copy(this.sky.sunColor).multiplyScalar(k.sun * (on ? 0.6 : 1.9));
     L.hlLamp.value.copy(LAMP).multiplyScalar(on ? 1 : 0);
     if (Materials.weather) Materials.weather.wet = on ? 0.8 : 0.35;
@@ -170,7 +172,7 @@ export class World {
 
     this.adapt(dt, cam, fwd);
     this.sunLit ||= new THREE.Color(); this.lampLit ||= new THREE.Color(); this.ambLit ||= new THREE.Color();
-    this.sunLit.copy(this.sun.color).multiplyScalar(this.sun.intensity * (this.night ? 0.16 : 0.3));
+    this.sunLit.copy(this.sun.color).multiplyScalar(this.sun.intensity * (this.night ? 0.16 : 0.2));
     this.lampLit.copy(L.hlLamp.value).multiplyScalar(0.34);
     this.ambLit.copy(this.sky.horizon).multiplyScalar(this.night ? 0.5 : 0);
     if (!this.night) return;

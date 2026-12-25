@@ -68,7 +68,8 @@ export function buildTown() {
   quays(k); signs(k); cables(k);
   k.close(26, () => furnish(k));
   debris(k);
-  const group = k.finish(skyVolume(eaveBoxes()));
+  const occ = skyVolume(eaveBoxes()); // softened: the light grid (light_chunks.js) already darkens what sees little sky
+  const group = k.finish((...a) => 0.6 + 0.4 * occ(...a));
   group.name = 'town';
   return group;
 }

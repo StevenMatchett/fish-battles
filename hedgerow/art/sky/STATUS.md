@@ -14,8 +14,8 @@ Branch `claude/hedgerow-lighting`. Hedgerow is an original game set in an invent
 Day and night lighting, sky, IBL, shadows, AO, mist and shafts, grade, quality menu, soft particles (MSAA tiers only).
 
 ## To do, in order
-1. Puddles: one source (materials.js), crisp edges, screen-space reflections; drop the overlay quads in nature.
-2. Day grass and earth too dark; white flowers glow at night.
-3. Indoor ceilings too dark (they face the dark half of the environment map).
-4. Triangles per frame: shadows are cached now; the canal mirror pass still redraws ~1.2M on High.
+1. (done, being checked) One puddle source in materials.js with screen-space reflections; the canal uses the same reflections instead of a mirror pass.
+2. (done, being checked) Ground albedo raised, double occlusion removed, night flowers dimmed.
+3. (done, being checked) Rooms get even, all-round fill light.
+4. About 1.5M triangles a frame on High, plus ~0.8M in frames that refresh the cached near shadow map (every 3 m walked).
 5. Check Low/Medium, window resize, the menu background, and smoke brightness day and night.
