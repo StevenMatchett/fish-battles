@@ -95,8 +95,8 @@ def cloth(name, base, faded, weave, stripe=None, hole=.0, fray=.022, patch=False
     seam = np.exp(-(X / .0022) ** 2) * (abs(M[:, 2]) > .5); hh -= .0012 * seam; c *= (1 - .3 * seam)[:, None]
     col[k], rough[k], h[k], alpha[k] = c, np.clip(r, .15, .95), hh, al
 if KIND == 'wader': cloth('shirt', '3d4a58', '66747f', .0021, hole=.27, fray=.03); cloth('trousers', '5f584b', '857b66', .0026, hole=.17, fray=.034)
-if KIND == 'eel': cloth('trousers', '56604f', '7b8270', .0026, hole=.24, fray=.045)
-if KIND == 'barge': cloth('trousers', '555962', '7a7c78', .0028, hole=.15); cloth('sack', '75623f', '93805a', .0058, hole=.2, fray=.04, rgh=.95)
+if KIND == 'eel': cloth('trousers', '3a3630', '5a5448', .0026, hole=.24, fray=.045)
+if KIND == 'barge': cloth('trousers', '555962', '7a7c78', .0028, hole=.15); cloth('sack', '655c4a', '867c68', .0058, hole=.2, fray=.04, rgh=.95)
 
 # ---------------------------------------------------------------- props
 k = is_('barrel')
