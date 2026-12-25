@@ -134,7 +134,7 @@ export function buildTrees(group) {
     light: [add(k.lodBark, barkMat, near[i].length, true), add(k.lodLeaves, leafMat, near[i].length, true, depthMat)],
     back: [add(k.lodBark, barkMat, far[i].length, false), add(k.lodLeaves, leafMat, far[i].length, false)],
   }));
-  const fill = (meshes, list) => { for (const m of meshes) { list.forEach((t, i) => m.setMatrixAt(i, t.m)); m.count = list.length; m.instanceMatrix.needsUpdate = true; } };
+  const fill = (meshes, list) => { for (const m of meshes) { list.forEach((t, i) => m.setMatrixAt(i, t.m)); m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; } };
   return (v) => {
     for (const s of sets) {
       // trees of the town stay in even behind the viewer: they still throw shadows

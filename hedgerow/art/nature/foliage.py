@@ -105,18 +105,21 @@ def beech(m):
 def thorn(m):
     spray(m, 'hawthorn', [0.062, 0.118, 0.022], 0.125, 1.6, 12, 5, 0.046, spread=(.5, 1.25), serr=.10, dead=.04)
 def ivy(m):
-    # vines wandering up a wall; dense in the middle, ragged at the rim, with bare shoots feeling their way out
-    vines = [(curve([U(-.62, .62), -0.92 + U(0, .7), U(-.1, 0)], [U(-.7, .7), 1, 0], U(.7, 1.5), 1.3, 18, .05), 1) for _ in range(30)]
-    vines += [(curve([U(-.6, .6), U(-.5, .5), 0], [U(-1, 1), U(-.3, 1), 0], U(.6, 1.0), 1.6, 18, .05), 0) for _ in range(16)]
-    for c, thick in vines:
-        tube(m, c, .008, .003, BARK * 1.3)
-        for i, q in enumerate(c[1:]):
-            for _ in range(5 if thick and i < 12 else 2):
-                p = q + [U(-.10, .10), U(-.08, .08), U(0, .13)]; far = max(abs(p[0]), abs(p[1]))
-                if far > .97 or rng.random() < (far - .45) * .9: continue
-                a = U(-1.7, 1.7) + math.pi; d = [math.sin(a), math.cos(a) * .9, U(-.1, .4)]
-                L = U(.065, .125) * (1.25 if rng.random() < .15 else 1); young = L < .078
-                leaf(m, p, d, [U(-.5, .5), U(-.2, .7), 1], L, 'ivy' if rng.random() < .8 else 'hawthorn', green([.095, .135, .035] if young else [.046, .080, .024], .36), curl=U(-.05, .4), fold=U(.0, .3), vein=1.6, na=20, nb=7, petiole=.25)
+    # separate shoots climbing side by side, each of its own length, with wall showing between them
+    shoots = []
+    for i in range(9):
+        x = -.72 + i * .18 + U(-.05, .05); c = curve([x, -.95 + U(0, .25), 0], [U(-.35, .35), 1, 0], U(.8, 1.85), 1.0, 26, .04); shoots.append(c)
+        for _ in range(3):  # side shoots
+            k = rng.integers(4, 20); shoots.append(curve(c[k], [U(-1, 1), U(.1, .9), 0], U(.2, .5), 1.4, 12, .04))
+    for n, c in enumerate(shoots):
+        tube(m, c, .008, .003, BARK * 1.3); tone = U(.75, 1.3)
+        for i, q in enumerate(c):
+            t = i / (len(c) - 1)
+            for _ in range(4 if t < .7 else 2):
+                p = q + [U(-.075, .075) * (1.1 - .7 * t), U(-.05, .05), U(0, .10)]
+                if max(abs(p[0]), abs(p[1])) > .95: continue
+                a = U(-1.6, 1.6) + math.pi; young = rng.random() < .12 + .5 * t ** 2; L = U(.075, .13) * (.72 if young else 1)
+                leaf(m, p, [math.sin(a), math.cos(a) * .9, U(-.1, .4)], [U(-.5, .5), U(-.2, .7), 1], L, 'ivy', green([.115, .150, .038] if young else [.050, .084, .026], .3) * tone, curl=U(-.05, .4), fold=U(.0, .3), vein=1.6, na=20, nb=7, petiole=.25)
 
 def turf(m):
     """A mown-by-sheep sward from above, seamless; the whole cell is 1.6 m."""
