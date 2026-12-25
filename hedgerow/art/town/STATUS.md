@@ -25,3 +25,7 @@ Town: 180-595k triangles, 70-370 draw calls; shadow casters 400-480k triangles, 
 - Draw calls are over the 250 share in the street view: merge more small materials or use bigger cells
 - Check forge, vest and heron stalls up close, day and night
 - Dry-stone wall colour was just greyed; check it
+
+## Tools
+- `node hedgerow/art/town/check.mjs` winding, counts by material, cost per view (no browser)
+- `node hedgerow/art/town/freecam.cjs <url> <outdir> day|night name:x,y,z,yaw,pitch[,fov] ...` screenshots from a free camera (server and vite must be running)
