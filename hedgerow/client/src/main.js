@@ -17,6 +17,7 @@ import { World } from './scene/world.js'; // before other scene modules: install
 import { Post } from './scene/post.js';
 import { Quality } from './scene/post_quality.js';
 import { ready, startSize, textureSize } from './scene/assets.js';
+import { MOON_DIR, SUN_DIR } from './scene/light_const.js';
 import { People } from './scene/people.js';
 import { ViewModel } from './scene/viewmodel.js';
 import { Fx } from './scene/fx.js';
@@ -159,6 +160,7 @@ function enterMatch() {
   world.setNight(night);
   vm.setNight(night);
   vm.setEnvironment?.(scene.environment, scene.environmentIntensity);
+  vm.setSun(vm.sun.color, vm.sun.intensity, new THREE.Vector3(...(night ? MOON_DIR : SUN_DIR)));
   const t = myInfo()?.team ?? 0;
   vm.setSleeve(state.options.mode === 'tdm' ? TEAMS[t].cloth : 0x5d6b52);
   $('hud').classList.remove('hidden');
@@ -546,7 +548,7 @@ function frame(now) {
   if (hands) {
     const w = WEAPONS[g.key];
     vm.select(g.key);
-    vm.update(dt, { ads: me.ads, sprint: me.sprint && me.body.moving, moving: me.body.moving && me.body.ground, dx, dy, reload: me.reloadT > 0 ? me.reloadT / w.reload : 0, lean: me.body.lean, hidden: !!me.reviving });
+    vm.update(dt, { ads: me.ads, sprint: me.sprint && me.body.moving, moving: me.body.moving && me.body.ground, dx, dy, reload: me.reloadT > 0 ? me.reloadT / w.reload : 0, lean: me.body.lean, yaw: me.body.yaw, pitch: me.body.pitch, hidden: !!me.reviving });
   }
   post.render({ ...world.frameInfo(), dt, time: t, vm: hands ? vm : null, ads: hands && !WEAPONS[g.key].scope && settings.aimBlur ? me.ads : 0 });
   // ---- end render ----
