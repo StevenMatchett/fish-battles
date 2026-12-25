@@ -8,7 +8,7 @@ All six guns are our own fictional designs with invented makers (Brackwater, Tal
 - Muzzle flash from `fx_sprites.webp` (cells 0-4) and grenade from `fx_grenade.glb` in `viewmodel.js`.
 
 ## In progress
-- Checking the Warden in the real game, day and night. The hand on its bolt during a reload was cutting into the receiver; it is now a pinch grip and needs a look.
+- Warden checked in the real game (day, night, hip, sights, reload bolt grip): good. Throw and melee still to check.
 - `anvil.py`, `knocker.py`, `heron.py`, `pip.py` model without errors, and their grips and moves are written, but they are NOT baked. **Their `gun_*.glb` files are copies of the Warden for now.**
 
 ## Next, in order
