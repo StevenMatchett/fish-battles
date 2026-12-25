@@ -11,11 +11,13 @@ Branch `claude/hedgerow-lighting`. Hedgerow is an original game set in an invent
 - Testing: `?debug&gfx=low|medium|high`.
 
 ## Done
-Day and night lighting, sky, IBL, shadows, AO, mist and shafts, grade, quality menu, soft particles (MSAA tiers only).
+Day and moonlit night lighting, sky, IBL, cached shadows, AO, mist and shafts, grade, quality menu (Low/Medium/High/Auto), soft particles
+(MSAA tiers only), half-size textures on Low/Medium, one puddle source with screen-space reflections shared with the canal,
+rooms lit evenly and without light bleeding through walls, open sky above the grid.
 
-## To do, in order
-1. (done, being checked) One puddle source in materials.js with screen-space reflections; the canal uses the same reflections instead of a mirror pass.
-2. (done, being checked) Ground albedo raised, double occlusion removed, night flowers dimmed.
-3. (done, being checked) Rooms get even, all-round fill light.
-4. About 1.5M triangles a frame on High, plus ~0.8M in frames that refresh the cached near shadow map (every 3 m walked).
-5. Check Low/Medium, window resize, the menu background, and smoke brightness day and night.
+## Known problems and next steps
+1. Reflections come from the last frame, so they cut out where the reflected thing is off screen or hidden; Low has none.
+2. Never measured on a real GPU, only in a software renderer: check frame times and the Auto thresholds in `post_quality.js`.
+3. Frames that refresh the near shadow map (every 3 m walked) cost more than the rest.
+4. Drowned at 40 m by moonlight are small and low in contrast; judge in play.
+5. `roomAt()` in light_chunks.js takes rooms from the ground-floor boxes in shared/map.js (y 0 to 0.02).

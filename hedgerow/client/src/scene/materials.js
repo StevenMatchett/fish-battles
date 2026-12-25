@@ -164,7 +164,7 @@ diffuseColor *= sampledDiffuseColor;
   { // the one source of standing water: a clear pool, a damp margin round it, and a sheen on all paving in the wet
     float lie = hlWet * 0.13 + sA.r * 0.72 + sA.b * 0.13 + sB.g * 0.15, p = sOut * step(0.9, sN.y), damp = p * smoothstep(0.57, 0.64, lie);
     sPool = p * smoothstep(0.640, 0.650, lie);
-    sWet = max(sWet, max(sPool, max(damp * 0.6, p * hlWet * 0.35)));
+    sWet = max(sWet, max(sPool, max(damp * 0.6, p * hlWet * 0.35 * (1.0 - 0.7 * smoothstep(8.0, 40.0, distance(vSp, cameraPosition))))));
     c *= 1.0 - 0.38 * damp - 0.22 * sPool;
   }
   #endif
@@ -194,6 +194,7 @@ function patch(shader, own, kind) {
     roughnessFactor = mix(roughnessFactor, 0.03, sPool);`);
   if (kind === 'SURF_POOL') f = swap(f, '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
     #if defined(HL_REFLECT) && defined(USE_FOG)
+      radiance *= mix(1.0, hlSkyGain, min(sWet * 1.6, 1.0));
       if (sPool > 0.02) { vec4 got = hlReflect(vSp, reflect(normalize(vSp - cameraPosition), vec3(0.0, 1.0, 0.0))); radiance = mix(radiance, got.rgb, got.a * sPool); }
     #endif`);
   let n = THREE.ShaderChunk.normal_fragment_maps;
