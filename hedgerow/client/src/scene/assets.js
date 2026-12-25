@@ -14,7 +14,29 @@ const big = []; // textures worth shrinking on weaker machines: { t, full }
 export function preload(name) {
   if (models.has(name)) return;
   models.set(name, null);
-  jobs.push(new GLTFLoader().loadAsync(`${base}models/${name}.glb`).then((g) => models.set(name, g)));
+  jobs.push(new GLTFLoader().loadAsync(`${base}models/${name}.glb`).then(async (g) => { await trim(g.scene); models.set(name, g); }));
+}
+// Textures packed inside models arrive decoded, 16 MB each at 2048. Halve the big ones on machines that will not
+// start on full-size textures, freeing the originals.
+let sizeKnown;
+const firstSize = new Promise((r) => { sizeKnown = r; });
+/** Call once, before ready(): how large model textures may be on this machine (1 or 0.5). */
+export const startSize = (k) => sizeKnown(k);
+async function trim(scene) {
+  const k = await firstSize, all = new Set();
+  scene.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const v of Object.values(m)) if (v?.isTexture) all.add(v); });
+  const done = new Map(); // several textures can share one image
+  for (const t of all) {
+    const full = t.image;
+    if (!(full instanceof ImageBitmap)) continue;
+    if (!done.has(full)) {
+      let img = full;
+      if (k < 1 && Math.min(full.width, full.height) >= 1024) try { img = await createImageBitmap(full, { resizeWidth: full.width * k, resizeHeight: full.height * k, resizeQuality: 'medium', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); } catch { /* keep the full size */ }
+      done.set(full, img);
+    }
+    if (done.get(full) !== full) { t.source = new THREE.Source(done.get(full)); t.needsUpdate = true; }
+  }
+  for (const [full, img] of done) if (img !== full) full.close();
 }
 /** The loaded gltf ({ scene, animations }). Clone before use (SkeletonUtils.clone for skinned meshes). */
 export const model = (name) => models.get(name);

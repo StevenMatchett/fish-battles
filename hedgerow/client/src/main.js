@@ -16,7 +16,7 @@ import { sfx, unlock, listen } from './audio.js';
 import { World } from './scene/world.js'; // before other scene modules: installs the shared lighting model
 import { Post } from './scene/post.js';
 import { Quality } from './scene/post_quality.js';
-import { ready, textureSize } from './scene/assets.js';
+import { ready, startSize, textureSize } from './scene/assets.js';
 import { People } from './scene/people.js';
 import { ViewModel } from './scene/viewmodel.js';
 import { Fx } from './scene/fx.js';
@@ -31,14 +31,15 @@ renderer.autoClear = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.06, 220);
 camera.rotation.order = 'YXZ';
+// graphics quality: menu setting, or ?gfx=low|medium|high for testing
+const quality = new Quality(renderer, new URLSearchParams(location.search).get('gfx') || settings.quality);
+startSize(quality.p.tex); // models wait for this before they finish loading
 await ready();
 const world = new World(scene, renderer);
 const people = new People(scene);
 const vm = new ViewModel();
 const fx = new Fx(scene);
-// graphics quality: menu setting, or ?gfx=low|medium|high for testing
 const post = new Post(renderer, scene, camera);
-const quality = new Quality(renderer, new URLSearchParams(location.search).get('gfx') || settings.quality);
 let gfx = settings.quality;
 function applyQuality() { post.setQuality(quality.p); world.setQuality(quality.p); return textureSize(quality.p.tex); }
 await applyQuality(); // before the first draw, so no texture is uploaded twice
