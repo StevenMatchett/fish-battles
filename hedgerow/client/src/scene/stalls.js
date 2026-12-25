@@ -107,6 +107,15 @@ function mark(key) {
   })());
 }
 
+/** A hand lantern left burning, so a stall can be found in an unlit room. */
+function lantern(k, x, y, z) {
+  k.lathe('metalDark', [[0.055, 0], [0.06, 0.03], [0.045, 0.045], [0, 0.045]], 12, x, y, z, { tint: 1.2 }); k.lathe('flame', [[0.034, 0.05], [0.042, 0.09], [0.036, 0.14], [0.02, 0.155]], 12, x, y, z);
+  k.lathe('metalDark', [[0.045, 0.152], [0.035, 0.175], [0.018, 0.19], [0, 0.2]], 12, x, y, z, { tint: 1.2 });
+  for (const e of [-1, 1]) k.tube('metalDark', [[x + e * 0.052, y + 0.03, z], [x + e * 0.056, y + 0.1, z], [x + e * 0.04, y + 0.165, z]], 0.004, 4);
+  k.tube('metalDark', [[x - 0.045, y + 0.16, z], [x - 0.03, y + 0.24, z], [x + 0.03, y + 0.24, z], [x + 0.045, y + 0.16, z]], 0.003, 4);
+}
+const LIGHT = { ammo: [0.62, 0, 0.1], vest: [0.4, 0, 0.12], forge: [0.42, 0, 0.3], wasp: [0.64, 0, 0.1], knocker: [0.64, 0, 0.1], warden: [0, 0, 0.32], anvil: [0, 0, 0.32], heron: [0.12, 1.365, -0.12] };
+
 const BUILD = { ammo, vest, forge, bell, wasp: crateTop, knocker: crateTop, warden: trestle, anvil: trestle, heron: wallRack };
 const cache = {};
 /** The last child is always the floating marker (world.js bobs it). */
@@ -114,7 +123,7 @@ export function makeStall(s) {
   const g = new THREE.Group();
   g.position.set(s.x, s.y, s.z);
   g.rotation.y = s.yaw || 0;
-  const { parts, top } = (cache[s.key] ||= (() => { const k = new Kit(); k.single = true; const y = BUILD[s.key](k); return { parts: k.finish(null), top: y }; })());
+  const { parts, top } = (cache[s.key] ||= (() => { const k = new Kit(); k.single = true; const y = BUILD[s.key](k); if (LIGHT[s.key]) lantern(k, ...LIGHT[s.key]); return { parts: k.finish(null), top: y }; })());
   g.add(parts.clone());
   if (top) {
     const gun = makeGun(s.key);

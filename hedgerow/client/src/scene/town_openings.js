@@ -23,7 +23,8 @@ function casement(k) {
   for (const y of [0.35, 0.65]) k.box('trim', 0.84, 0.025, 0.026, 0.5, y, 0, { c: 0.004 });
   k.box('metalDark', 0.02, 0.5, 0.012, 0.95, 0.5, 0.026, { c: 0.003 });
 }
-export function openingProtos(k) { k.proto('shutter', shutter); k.proto('casement', casement, { near: 38, cast: false }); }
+export function openingProtos(k) { k.proto('shutter', shutter, { far: (q) => { q.box('trim', 1, 1, 0.035, 0.5, 0.5, 0, { c: 0, tint: 0.72 }); for (const x of [0.05, 0.95]) q.box('trim', 0.1, 1, 0.012, x, 0.5, -0.02, { c: 0, hide: '+z+y-y' }); for (const y of [0.04, 0.5, 0.96]) q.box('trim', 0.82, 0.08, 0.012, 0.5, y, -0.02, { c: 0, hide: '+z+x-x' }); } });
+  k.proto('casement', casement, { near: 26, cast: false }); }
 
 /** Broken pane: teeth of glass left round the edge of a w x h light at x0,y0. */
 function teeth(k, x0, y0, w, h, z) {
@@ -142,8 +143,8 @@ export function openings(k) {
     if (b.kind === 'hall') continue;
     const paint = paintOf(b);
     for (const s of sides(b)) for (const o of s.ops) k.at(o.x, o.y, o.z, o.rot, () => {
-      surround(k, o, b);
-      if (o.type === 'window') windowParts(k, o, s, b, paint); else doorLeaf(k, o, s, b, paint);
+      k.lod(13, () => surround(k, o, b));
+      k.lod(13, () => { if (o.type === 'window') windowParts(k, o, s, b, paint); else doorLeaf(k, o, s, b, paint); });
     });
   }
 }
