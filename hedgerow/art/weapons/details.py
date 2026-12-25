@@ -122,9 +122,9 @@ def receiver_k(c):
     z, y = c.p[:, 2], c.p[:, 1]; s = _side(c, 0.55); right = c.n[:, 0] > 0
     P = [(-0.092, 0.006), (-0.092, 0.062), (0.052, 0.062), (0.09, 0.046), (0.1, 0.014), (0.05, 0.002)]; d = dist_poly(z, y, P); open_ = np.where(right, np.maximum(np.abs(z + 0.035) - 0.046, np.abs(y - 0.054) - 0.0145) > 0, True)
     _groove(c, s * open_, d, 0.00035, 2e-4, 0.55); _groove(c, s * open_, d - 0.0028, 0.0002, 1.4e-4, 0.45)
-    # scrollwork in the rear corner: overlapping spirals
-    for z0, y0, r0, sg in ((0.062, 0.03, 0.0125, 1), (0.042, 0.018, 0.009, -1), (0.081, 0.018, 0.008, -1), (0.038, 0.043, 0.009, -1)):
-        u, v = z - z0, y - y0; r = np.hypot(u, v); t = np.arctan2(v, u) * sg; q = ((r / 0.0031 - t / (2 * math.pi)) % 1 - 0.5) * 0.0031; _groove(c, s * (r < r0) * (d > 0.004), q, 0.00028, 1.6e-4, 0.6)
+    # hand-cut fan of short strokes in the rear corner
+    u, v = z - 0.094, y - 0.012; r = np.hypot(u, v); t = np.arctan2(v, -u); k = (t / 0.11) % 1 - 0.5
+    fan = s * (d > 0.0045) * ss(0.012, 0.0135, r) * ss(0.036 + 0.004 * np.cos(np.floor(t / 0.11) * math.pi), 0.033 + 0.004 * np.cos(np.floor(t / 0.11) * math.pi), r) * (t > 0) * (t < 1.7); _groove(c, fan, k * 0.11 * r, 0.00022, 1.5e-4, 0.5)
 
 
 def stock_k(c): _panel(c, [(0.13, 0.024), (0.175, 0.021), (0.205, 0.012), (0.2, -0.018), (0.17, -0.019), (0.135, -0.004)]); _roundel(c, 0.31, -0.02, 0.009)
