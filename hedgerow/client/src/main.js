@@ -16,7 +16,7 @@ import { sfx, unlock, listen } from './audio.js';
 import { World } from './scene/world.js'; // before other scene modules: installs the shared lighting model
 import { Post } from './scene/post.js';
 import { Quality } from './scene/post_quality.js';
-import { ready } from './scene/assets.js';
+import { ready, textureSize } from './scene/assets.js';
 import { People } from './scene/people.js';
 import { ViewModel } from './scene/viewmodel.js';
 import { Fx } from './scene/fx.js';
@@ -40,8 +40,8 @@ const fx = new Fx(scene);
 const post = new Post(renderer, scene, camera);
 const quality = new Quality(renderer, new URLSearchParams(location.search).get('gfx') || settings.quality);
 let gfx = settings.quality;
-function applyQuality() { post.setQuality(quality.p); world.setQuality(quality.p); }
-applyQuality();
+function applyQuality() { post.setQuality(quality.p); world.setQuality(quality.p); return textureSize(quality.p.tex); }
+await applyQuality(); // before the first draw, so no texture is uploaded twice
 const hud = new Hud($('hud'));
 
 // ---------------------------------------------------------------- my own body and hands

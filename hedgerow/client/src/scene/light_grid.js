@@ -18,8 +18,8 @@ export async function loadGrid(url) {
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping;
     t.needsUpdate = true;
-    L.uGrid.value = t;
-    L.uGridOn.value = 1;
+    L.hlGrid.value = t;
+    L.hlGridOn.value = 1;
   } catch (err) { data = null; console.warn('light grid unavailable:', err.message); }
 }
 const cell = (v, o, n) => Math.max(0, Math.min(n - 1, Math.floor((v - o) / GRID.s)));

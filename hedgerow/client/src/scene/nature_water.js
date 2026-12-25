@@ -36,6 +36,7 @@ export class Water {
       uShore: { value: shoreMap() }, uScum: { value: TEX.scum }, uWaveN: { value: TEX.waterN }, uMirror: { value: null }, uMirrorOn: { value: 0 }, uMirrorM: { value: new THREE.Matrix4() }, uGlint: { value: 1 }, uGain: { value: 1 }, uEdge: { value: 1 }, uRipple: { value: 0.15 },
     };
     const mat = this.mat = new THREE.MeshStandardMaterial({ metalness: 0, transparent: true, depthWrite: true });
+    mat.defines = { ...mat.defines, HL_REFLECT: '' }; // what is on screen, from the last picture (light_chunks.js), when the mirror is off
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U, this.u);
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vP;\nvoid main() { vP = position;');
@@ -76,6 +77,12 @@ export class Water {
           #include <lights_fragment_end>
           reflectedLight.directSpecular *= uGlint;`)
         .replace('#include <lights_fragment_maps>', /* glsl */`#include <lights_fragment_maps>
+          #if defined(HL_REFLECT) && defined(USE_FOG)
+          if (uMirrorOn < 1.0) {
+            vec3 rw = reflect(-view, normalize(vec3(tilt.x * 0.45, 1.0, tilt.y * 0.45))); rw.y = max(rw.y, 0.02);
+            vec4 got = hlReflect(vP, normalize(rw)); radiance = mix(radiance, got.rgb, got.a * (1.0 - uMirrorOn) * (1.0 - cover * 0.8));
+          }
+          #endif
           if (uMirrorOn > 0.0) {
             vec4 mp = uMirrorM * vec4(vP, 1.0); vec2 muv = mp.xy / mp.w;
             muv += tilt * vec2(0.34, 0.75) * clamp(9.0 / (far + 3.0), 0.25, 1.6);

@@ -125,7 +125,7 @@ const COMPOSITE = /* glsl */`${COMMON}${DEPTH}
       vec2 st = vUv / uHalf - 0.5, b = floor(st), f = st - b; float ao = 0.0, w = 0.0; vec4 m = vec4(0.0);
       for (int i = 0; i < 4; i++) { vec2 o = vec2(i & 1, i >> 1), uv = (b + o + 0.5) * uHalf; float dz = uAO > 0.0 ? texture2D(tAO, uv).g : z, k = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * exp(-abs(dz - z) / (0.03 * z + 0.02)) + 1e-5;
         if (uAO > 0.0) ao += texture2D(tAO, uv).r * k; if (uMarch > 0.0) m += texture2D(tMarch, uv) * k; w += k; }
-      if (uAO > 0.0) { ao = clamp(ao / w, 0.0, 1.0); ao = pow(ao, 1.35 * uAO); ao = mix(ao, 1.0, smoothstep(0.35, 1.6, luma(c)) * 0.6); c *= mix(vec3(ao), pow(vec3(ao), vec3(0.88, 0.97, 1.04)), 0.6); }
+      if (uAO > 0.0) { ao = clamp(ao / w, 0.0, 1.0); ao = pow(ao, 1.15 * uAO); ao = mix(ao, 1.0, smoothstep(0.35, 1.6, luma(c)) * 0.6); c *= mix(vec3(ao), pow(vec3(ao), vec3(0.88, 0.97, 1.04)), 0.6); }
       if (uMarch > 0.0) { m /= w; c = c * m.a + m.rgb; }
     }
     if (uHands > 0.5) { vec4 h = hands(vUv); c = c * (1.0 - h.a) + h.rgb; }
@@ -137,8 +137,8 @@ const COMPOSITE = /* glsl */`${COMMON}${DEPTH}
     c = mix(vec3(l), c, mix(0.9, 0.86, uNight));
     vec3 cool = mix(vec3(0.94, 0.995, 1.07), vec3(0.88, 1.0, 1.13), uNight), warm = vec3(1.045, 1.005, 0.94);
     c *= mix(cool, warm, smoothstep(0.08, 0.72, l));
-    c = c + (1.0 - c) * mix(vec3(0.0045, 0.0055, 0.0075), vec3(0.003, 0.0052, 0.0085), uNight);
-    vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); g = mix(g, g * g * (3.0 - 2.0 * g), 0.16);
+    c = c + (1.0 - c) * mix(vec3(0.0025, 0.0032, 0.0048), vec3(0.003, 0.0052, 0.0085), uNight);
+    vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); g = mix(g, g * g * (3.0 - 2.0 * g), 0.26);
     gl_FragColor = vec4(g, luma(g));
   }`;
 
@@ -182,7 +182,7 @@ export class Post {
     this.m = {
       ao: mat(AO, { ...view, uPx: this.half, uSteps: v(6), uProj: v(1) }),
       aoBlur: mat(AO_BLUR, { tMap: v(null), uPx: this.half }),
-      march: mat(MARCH, { ...view, uGrid: L.uGrid, uGridOn: L.uGridOn, tShadow: v(null), uShadowM: v(new THREE.Matrix4()), uCam: v(new THREE.Matrix4()), uShadowOn: v(0), uSteps: v(8), uNight: this.night, uTime: this.time, uSun: L.uSunDir, uSunCol: v(new THREE.Color()), uLampCol: v(new THREE.Color()), uAmb: v(new THREE.Color()) }),
+      march: mat(MARCH, { ...view, hlGrid: L.hlGrid, hlGridOn: L.hlGridOn, tShadow: v(null), uShadowM: v(new THREE.Matrix4()), uCam: v(new THREE.Matrix4()), uShadowOn: v(0), uSteps: v(8), uNight: this.night, uTime: this.time, uSun: L.hlSunDir, uSunCol: v(new THREE.Color()), uLampCol: v(new THREE.Color()), uAmb: v(new THREE.Color()) }),
       marchBlur: mat(MARCH_BLUR, { tMap: v(null), tAO: v(null), uPx: this.half }),
       down: mat(DOWN, { tMap: v(null), tHands: v(null), uPx: v(new THREE.Vector2()), uFirst: v(0), uHands: v(0), uExposure: this.exposure }),
       up: mat(UP, { tMap: v(null), uPx: v(new THREE.Vector2()), uMix: v(0.6) }, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, transparent: true }),
@@ -203,7 +203,7 @@ export class Post {
     const p = this.p, dpr = Math.min(devicePixelRatio || 1, p.maxDpr);
     const w = Math.max(2, Math.round((cw * dpr * p.scale) / 2) * 2), h = Math.max(2, Math.round((ch * dpr * p.scale) / 2) * 2);
     if (w === this.w && h === this.h && this.cw === cw) return false;
-    Object.assign(this, { w, h, cw });
+    Object.assign(this, { w, h, cw, drawn: false });
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(cw, ch, false);
     for (const t of Object.values(this.t)) for (const q of [t].flat()) { q.depthTexture?.dispose(); q.dispose(); }
@@ -237,10 +237,14 @@ export class Post {
     const auto = r.autoClear;
     r.autoClear = false;
     this.time.value = o.time % 1000; this.night.value = o.night ? 1 : 0; this.exposure.value = o.exposure;
+    // reflections look back at the last frame; only multisampled targets may be read while they are drawn to
+    L.hlPrevOn.value = p.msaa && this.drawn ? 1 : 0; L.hlPrev.value = p.msaa ? t.scene.texture : null; L.hlPrevZ.value = p.msaa ? t.scene.depthTexture : null;
+    L.hlClip.value.set(c.near, c.far);
     r.setRenderTarget(t.scene);
     r.clear();
     r.render(this.scene, c);
 
+    L.hlPrevM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.drawn = true;
     this.clip.value.set(c.near, c.far);
     const ty = Math.tan((c.fov * Math.PI) / 360) / c.zoom;
     this.tan.value.set(ty * c.aspect, ty);

@@ -2,7 +2,7 @@
 //   material(key)  shared MeshStandardMaterial, vertex colours on (a darkening/AO tint, and the paint colour for `trim`)
 //   scaleOf(key)   metres covered by one repeat of the texture; UVs are world metres / scale
 //   fitOf(key)     true: stretch one repeat over each face instead (crates)
-// Rain-wet ground and puddles belong to the lighting (light_chunks.js), which works on top of this.
+// Puddles in the paving are here too (`puddle`); how wet the town is and what they reflect come from light_chunks.js (hlWet, hlReflect).
 // Textures are made by art/materials/make.py: surf_<key>_c (albedo), _n (normal), _o (AO, roughness, metalness).
 import * as THREE from 'three';
 import { boxes, decor } from '@shared/map.js';
@@ -15,13 +15,14 @@ import { texture } from './assets.js';
 //   breakup  cover the repeat by blending in a second, turned copy (only for loose stuff without joints)
 //   loose  instanced pieces of it (field stones, filled bags) are scaled every which way, so they take the
 //          texture from world space instead of their stretched UVs
+//   puddle rain stands in the hollows of it
 //   under  render: the masonry that shows where it has fallen off
 //   fit, normal (strength), glass }]
 const MATS = {
   cream: [3.2, { vary: 1, dirt: 1, under: 'stone' }], rose: [3.2, { tex: 'cream', vary: 1, dirt: 1, under: 'brick' }],
   plaster: [3.2, { tex: 'cream', vary: 0.7, dirt: 0.35, normal: 0.6 }],
   brick: [2, { vary: 1, dirt: 0.8 }], stone: [3.2, { vary: 0.9, dirt: 0.8, loose: true }], limestone: [1.5, { vary: 0.7, dirt: 0.7 }], concrete: [2.4, { vary: 0.8, dirt: 0.9 }],
-  flag: [3, { vary: 0.7, dirt: 0.6 }], cobble: [4, { vary: 1.1, dirt: 1 }],
+  flag: [3, { vary: 0.7, dirt: 0.6 }], cobble: [4, { vary: 1.1, dirt: 1, puddle: true }],
   grass: [4, { vary: 1, dirt: 0.5, breakup: true }], mud: [4, { vary: 1, dirt: 0.6, breakup: true }], dirt: [2.5, { vary: 1, dirt: 0.5, breakup: true }],
   planks: [2, { vary: 0.9, dirt: 0.5 }], barn: [1.5, { vary: 1.1, dirt: 0.8 }], timber: [1, { vary: 0.8, dirt: 0.6 }], trim: [1, { vary: 0.5, dirt: 0.6 }], cart: [1, { vary: 0.7, dirt: 0.6 }],
   crate: [1, { fit: true, vary: 0.8, dirt: 0.7 }],
@@ -81,7 +82,7 @@ const shared = { uSMacro: { value: texture('surf_macro.webp') }, uSPlan: { value
 
 // ---------------------------------------------------------------- shader
 // One addition to the standard material for every key; strengths are uniforms, so the whole town needs only
-// four programs (plain, `breakup` ground, `loose` pieces, render that has fallen off).
+// five programs (plain, paving with puddles, `breakup` ground, `loose` pieces, render that has fallen off).
 const HEAD = `
 varying vec3 vSp; varying vec3 vSn;
 uniform sampler2D uSMacro, uSPlan; uniform float uSVary, uSDirt;
@@ -91,7 +92,7 @@ uniform sampler2D uSUC, uSUN; uniform float uSUS;
 #ifdef SURF_LOOSE
 varying vec3 vSo; uniform float uSScale; vec2 sLu, sDx, sDy;
 #endif
-float sWet = 0.0, sRough = 0.0, sLoss = 0.0, sTurn = 0.0;
+float sWet = 0.0, sRough = 0.0, sLoss = 0.0, sTurn = 0.0, sPool = 0.0;
 float sRamp(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
 `;
 const COLOUR = `
@@ -159,6 +160,14 @@ diffuseColor *= sampledDiffuseColor;
     c = mix(c, vec3(0.030, 0.040, 0.014) * (0.5 + sB.b * 1.2), low * smoothstep(0.35, 0.6, sB.b * 0.6 + sB.g * 0.4) * 0.75);
     sWet = max(sWet, low * 0.8);
   }
+  #ifdef SURF_POOL
+  { // the one source of standing water: a clear pool, a damp margin round it, and a sheen on all paving in the wet
+    float lie = hlWet * 0.13 + sA.r * 0.72 + sA.b * 0.13 + sB.g * 0.15, p = sOut * step(0.9, sN.y), damp = p * smoothstep(0.57, 0.64, lie);
+    sPool = p * smoothstep(0.640, 0.650, lie);
+    sWet = max(sWet, max(sPool, max(damp * 0.6, p * hlWet * 0.35)));
+    c *= 1.0 - 0.38 * damp - 0.22 * sPool;
+  }
+  #endif
   diffuseColor.rgb = max(c, vec3(0.0));
 }
 `;
@@ -181,14 +190,19 @@ function patch(shader, own, kind) {
   let f = swap(shader.fragmentShader, '#include <common>', `#include <common>${HEAD}`);
   f = swap(f, '#include <map_fragment>', COLOUR);
   f = swap(f, '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-    roughnessFactor = mix(roughnessFactor + sRough, 0.95, sLoss); roughnessFactor = clamp(mix(roughnessFactor, 0.14, sWet), 0.05, 1.0);`);
+    roughnessFactor = mix(roughnessFactor + sRough, 0.95, sLoss); roughnessFactor = clamp(mix(roughnessFactor, 0.14, sWet), 0.05, 1.0);
+    roughnessFactor = mix(roughnessFactor, 0.03, sPool);`);
+  if (kind === 'SURF_POOL') f = swap(f, '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+    #if defined(HL_REFLECT) && defined(USE_FOG)
+      if (sPool > 0.02) { vec4 got = hlReflect(vSp, reflect(normalize(vSp - cameraPosition), vec3(0.0, 1.0, 0.0))); radiance = mix(radiance, got.rgb, got.a * sPool); }
+    #endif`);
   let n = THREE.ShaderChunk.normal_fragment_maps;
   const sample = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;';
   n = swap(n, sample, `${sample}
     ${kind === 'SURF_LOOSE' ? 'mapN = textureGrad(normalMap, sLu, sDx, sDy).xyz * 2.0 - 1.0;' : ''}
     ${kind === 'SURF_BREAK' ? 'vec3 turned = texture2D(normalMap, 0.37 - vNormalMapUv * 0.83).xyz * 2.0 - 1.0; mapN = mix(mapN, vec3(-turned.xy, turned.z), sTurn);' : ''}
     ${own.uSUN ? 'mapN = mix(mapN, texture2D(uSUN, sUv / uSUS).xyz * 2.0 - 1.0, sLoss);' : ''}
-    mapN.xy *= 1.0 - 0.75 * sWet;`);
+    mapN.xy *= (1.0 - 0.75 * sWet) * (1.0 - sPool);`);
   shader.fragmentShader = swap(f, '#include <normal_fragment_maps>', n);
 }
 
@@ -203,8 +217,9 @@ export function material(key) {
   if (o.glass) Object.assign(m, { transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 });
   const own = { uSVary: { value: o.vary }, uSDirt: { value: o.dirt }, uSScale: { value: MATS[key][0] } };
   if (o.under) Object.assign(own, { uSUC: { value: map(o.under, 'c') }, uSUN: { value: map(o.under, 'n') }, uSUS: { value: MATS[o.under][0] } });
-  const kind = o.under ? 'SURF_UNDER' : o.breakup ? 'SURF_BREAK' : o.loose ? 'SURF_LOOSE' : '';
+  const kind = o.under ? 'SURF_UNDER' : o.breakup ? 'SURF_BREAK' : o.loose ? 'SURF_LOOSE' : o.puddle ? 'SURF_POOL' : '';
   if (kind) m.defines = { ...m.defines, [kind]: '' };
+  if (o.puddle) m.defines.HL_REFLECT = '';
   m.onBeforeCompile = (s) => patch(s, own, kind);
   m.customProgramCacheKey = () => `surface ${kind}`;
   return m;
