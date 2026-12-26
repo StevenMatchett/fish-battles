@@ -106,7 +106,7 @@ function tree(x, z) {
 }
 
 function ground() {
-  const { x: X, z: Z } = BOUNDS, OX = X + 12, OZ = Z + 11; // land runs on past the hedges, out to the fields
+  const { x: X, z: Z } = BOUNDS, OX = X + 14, OZ = Z + 11; // land runs on past the hedges, out to the fields
   box(-OX, BED_Y - 1, -OZ, OX, BED_Y, OZ, 'mud');
   // west bank, its quay beside the inlet, and the south bank; then the same turned half a circle
   for (flip of [false, true]) {
@@ -242,8 +242,8 @@ function bank(east) {
   hedge(-29.5, -27, -28.5, -18); hedge(-29.5, -12.6, -28.5, -2.4); hedge(-29.5, 4, -28.5, 13.4); hedge(-29.5, 19, -28.5, 27);
   hedge(-31.8, -1.2, -31, 2.2); hedge(-31.8, -17.4, -31, -14); hedge(-31.8, 14.6, -31, 18);
   tree(-33.8, -22); tree(-34, 22.6); tree(-25.4, -23.4); tree(-26.4, 15.4); tree(3, 25); tree(-14.2, 24.6);
-  for (const [x, z] of [[-16.6, -13], [-16.6, 3.7], [-14.2, 11.6], [-2, 12.6], [-27.6, 3.4], [3.8, 17.6]]) { box(x - 0.07, 0, z - 0.07, x + 0.07, 3.4, z + 0.07, 'iron'); deco('lamp', x, 3.4, z); lamp(x, 3.4, z); }
-  lamp(-21, 2.4, -7); lamp(-21, 2.4, 8.4);
+  for (const [x, z] of [[-16.6, -13], [-16.6, 3.7], [-14.2, 11.6], [1.4, 12.6], [-27.6, 3.4], [3.6, 19]]) { box(x - 0.07, 0, z - 0.07, x + 0.07, 3.4, z + 0.07, 'iron'); deco('lamp', x, 3.4, z); lamp(x, 3.4, z); }
+  lamp(-21, 2.4, -7); lamp(-21, 2.4, 8.4); lamp(-7, 2.8, 21);
 
   for (const [x, z] of [[-34.6, -10], [-34.6, -7], [-34.6, -4], [-34.6, 0.5], [-34.6, 5], [-34.6, 8], [-34.6, 11], [-32.6, -8.4], [-32.6, -5.4], [-32.8, 0.5], [-32.6, 6.4], [-32.6, 9.6]]) SPAWNS.team[team].push({ x: S(x), z: S(z), yaw: east ? Math.PI / 2 : -Math.PI / 2 });
   const dm = (x, z, yaw) => ({ x: S(x), z: S(z), yaw: yaw + (east ? Math.PI : 0) });

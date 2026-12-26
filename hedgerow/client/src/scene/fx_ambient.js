@@ -96,7 +96,7 @@ export class Ambient {
     for (let tries = 0; tries < 6; tries++) {
       const a = R(0, 6.28), d = R(4, 30);
       const canal = night && Math.random() < 0.6;
-      const x = canal ? R(-11, 11) : c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
+      const x = canal ? R(-13.5, 13.5) : c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
       if (Math.abs(x) > BOUNDS.x || Math.abs(z) > BOUNDS.z) continue;
       const f = floorUnder(x, 0.5, z, 0.05), wet = f < -1;
       if (canal && !wet) continue;

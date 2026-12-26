@@ -299,14 +299,16 @@ export function plankBridge(k, b) {
 export function stoneBridge(k, b) {
   // flagged deck, and an arch ring on each face over the water
   const X = (b.x1 - b.x0) / 2, Z = (b.z1 - b.z0) / 2;
-  for (let z = -Z; z < Z - 0.05;) { const d = Math.min(R.r(0.42, 0.62), Z - z); for (let x = -X; x < X - 0.05;) { let w = R.r(0.5, 0.95); if (X - x - w < 0.3) w = X - x; k.box('flag', w - 0.014, 0.08, d - 0.014, x + w / 2, -0.03 + R.r(-0.004, 0.004), z + d / 2, { c: 0.016, jag: 0.005, hide: '-y', tint: vary(0.82, 0.2) }); x += w; } z += d; }
-  k.box('stone', 2 * X, 0.3, 2 * Z, 0, -0.35, 0, { c: 0, tint: 0.4, hide: '+y' }); k.box('stone', 2 * X, 0.06, 2 * Z, 0, -0.08, 0, { c: 0, tint: 0.3 });
-  for (const s of [-1, 1]) k.at(s * (X + 0.3), 0, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
-    const n = 26, R0 = Z - 0.12, arch = (t, o = 0) => { const a = Math.PI * t; return [-Math.cos(a) * (R0 + o), -1.5 + Math.sin(a) * (0.86 + o)]; };
-    const pts = [[-Z - 0.2, -1.5]]; for (let i = 0; i <= n; i++) pts.push(arch(i / n)); pts.push([Z + 0.2, -1.5], [Z + 0.2, 0.04], [-Z - 0.2, 0.04]);
-    k.prism('stone', pts, -0.02, 0.28, { tint: 0.75 });
-    for (let i = 0; i < 25; i++) { const a = arch(i / 25 + 0.002), c = arch((i + 1) / 25 - 0.002), d = arch((i + 1) / 25 - 0.002, 0.3), e = arch(i / 25 + 0.002, 0.3), key = i === 12; k.prism('limestone', [a, c, d, e], key ? -0.09 : -0.055, 0.3, { tint: vary(mul(STONE, i < 3 || i > 21 ? 0.55 : 0.86), 0.12) }); }
-    for (let i = 0; i < 9; i++) k.box('limestone', (2 * Z + 0.4) / 9 - 0.008, 0.12, 0.14, ((i + 0.5) / 9 - 0.5) * (2 * Z + 0.4), 0.0, -0.03, { c: 0.03, tint: vary(0.85) });
+  k.at((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2, 0, () => {
+    for (let z = -Z; z < Z - 0.05;) { const d = Math.min(R.r(0.42, 0.62), Z - z); for (let x = -X; x < X - 0.05;) { let w = R.r(0.5, 0.95); if (X - x - w < 0.3) w = X - x; k.box('flag', w - 0.014, 0.08, d - 0.014, x + w / 2, -0.03 + R.r(-0.004, 0.004), z + d / 2, { c: 0.016, jag: 0.005, hide: '-y', tint: vary(0.82, 0.2) }); x += w; } z += d; }
+    k.box('stone', 2 * X, 0.3, 2 * Z, 0, -0.35, 0, { c: 0, tint: 0.4, hide: '+y' }); k.box('stone', 2 * X, 0.06, 2 * Z, 0, -0.08, 0, { c: 0, tint: 0.3 });
+    for (const s of [-1, 1]) k.at(s * (X + 0.3), 0, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
+      const n = 26, R0 = Z - 0.12, arch = (t, o = 0) => { const a = Math.PI * t; return [-Math.cos(a) * (R0 + o), -1.5 + Math.sin(a) * (0.86 + o)]; };
+      const pts = [[-Z - 0.2, -1.5]]; for (let i = 0; i <= n; i++) pts.push(arch(i / n)); pts.push([Z + 0.2, -1.5], [Z + 0.2, 0.04], [-Z - 0.2, 0.04]);
+      k.prism('stone', pts, -0.02, 0.28, { tint: 0.75 });
+      for (let i = 0; i < 25; i++) { const a = arch(i / 25 + 0.002), c = arch((i + 1) / 25 - 0.002), d = arch((i + 1) / 25 - 0.002, 0.3), e = arch(i / 25 + 0.002, 0.3), key = i === 12; k.prism('limestone', [a, c, d, e], key ? -0.09 : -0.055, 0.3, { tint: vary(mul(STONE, i < 3 || i > 21 ? 0.55 : 0.86), 0.12) }); }
+      for (let i = 0; i < 9; i++) k.box('limestone', (2 * Z + 0.4) / 9 - 0.008, 0.12, 0.14, ((i + 0.5) / 9 - 0.5) * (2 * Z + 0.4), 0.0, -0.03, { c: 0.03, tint: vary(0.85) });
+    });
   });
 }
 export function millWheel(k, d) {

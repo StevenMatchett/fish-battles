@@ -4,8 +4,8 @@
 const { chromium } = require('playwright');
 const [,, url, out, when = 'day', list] = process.argv;
 const VIEWS = {
-  street: [-34, 0, 2.5, -1.57, 0], canal: [-13.5, 0, 12, -0.9, -0.1], square: [-13, 0, 21, -1.0, 0.02], chapel: [0, 0, -7, -0.6, 0.12],
-  bridge: [0, 0, 2, 0, -0.05], mill: [-14, 0, -15, 0.35, 0.05], inside: [-18, 0, -3, 0.9, 0], upstairs: [-19, 3, -4, -1.2, -0.05], barn: [-18, 0, 24, 1.2, 0], yard: [-38, 0, -14, -2.3, 0], wall: [-15.1, 0, -8.5, 1.57, 0], ground: [-13.5, 0, 0, -2.4, -0.9],
+  street: [-30, 0, 1.2, -1.57, 0], canal: [-14.4, 0, 13, -0.75, -0.08], market: [-6, 0, 3.4, -1.0, 0.02], chapel: [-2.5, 0, -13.2, -0.75, 0.12], island: [-15, 0, 3.4, -1.45, 0],
+  bridge: [2, 0, -6, 0, -0.03], mill: [-14.8, 0, -13, 0.25, 0.08], inside: [-18, 0, -3.4, 0.9, 0], upstairs: [-18, 3, -5, -1.3, -0.1], barn: [-18, 0, 24.6, 1.0, 0], boats: [-7, 0, 16.4, 3.14, 0], yard: [-34, 0, -9, -2.3, 0], court: [3, 0, 18, 2.6, 0], wall: [-16.1, 0, -8, 1.57, 0]
 };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

@@ -46,7 +46,7 @@ function solidBox(k, b) {
       if (home) return shell(k, b, home);
       if (b.y0 < -1 ) return P.steps(k, b, false);
       if (near(w, 4.8)) return P.stoneBridge(k, b);
-      if (near(w, 0.3) && d > 7) return P.parapet(k, b);
+      if (near(b.y0, -0.5)) return P.parapet(k, b);
       if (near(w, 3.2) && near(d, 3.2)) return P.fountain(k, b, boxes.find((q) => near(q.x0, b.x0 + 1.2) && near(q.z0, b.z0 + 1.2) && near(q.y1, 2.4)));
       if (near(b.y0, 0.7)) return; // the fountain's column, drawn with its basin
       if (near(h, 0.8)) return P.parapet(k, b);

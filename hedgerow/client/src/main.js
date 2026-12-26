@@ -515,9 +515,9 @@ let groanT = 3;
 
 function placeCamera(dt, t) {
   if (state.screen !== 'game' || !state.me) {
-    // menus: drift round the market square
-    camera.position.set(Math.sin(t * 0.05) * 5 - 13.5, 5.4, 24 + Math.cos(t * 0.05) * 3);
-    camera.rotation.set(-0.1, -0.35 + Math.sin(t * 0.07) * 0.25, 0);
+    // menus: drift over the quay, looking across the water to the market
+    camera.position.set(Math.sin(t * 0.05) * 2 - 12.5, 5.2, 13 + Math.cos(t * 0.05) * 1.5);
+    camera.rotation.set(-0.12, -0.75 + Math.sin(t * 0.07) * 0.25, 0);
     return 62;
   }
   const b = me.body;

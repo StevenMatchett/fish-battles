@@ -56,8 +56,11 @@ function weather(x, y, z, nx, nz, b) {
 
 const FLAT = new Set(['cream', 'rose', 'brick', 'barn', 'plaster', 'grass', 'cobble', 'mud', 'dirt', 'flag', 'planks']);
 const FACES = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
+const CORNERS = [[0.5, 0.5], [0.03, 0.03], [0.97, 0.97], [0.03, 0.97], [0.97, 0.03]];
+/** For big ground cells: close enough together that a strip between paving and a wall can't slip through. */
+const DENSE = [0.03, 0.22, 0.41, 0.59, 0.78, 0.97].flatMap((a) => [0.03, 0.22, 0.41, 0.59, 0.78, 0.97].map((b) => [a, b]));
 /** One box's visible faces, cut into cells so occlusion and dirt have somewhere to live. */
-export function surface(k, b, { key = () => b.m, tess = 0.5, tint = () => 1, faces } = {}) {
+export function surface(k, b, { key = () => b.m, tess = 0.5, tint = () => 1, faces, samples = CORNERS } = {}) {
   const keep = k.far; k.far = 0; // walls and ground are the same at any distance
   const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
   for (const [ax, s] of FACES) {
@@ -74,7 +77,7 @@ export function surface(k, b, { key = () => b.m, tess = 0.5, tint = () => 1, fac
     const hid = (u, v) => { const a = pt(u, v); a[ax] += s * 0.004; const q = solidAt(...a, b); return q && ((FLAT.has(q.m) && (q.m !== 'planks' || (q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1 && q.y1 - q.y0 < 0.25))) || (q.m === 'stone' && b.m === 'stone')); };
     k.grid(K, np, nq, pt, {
       off: 0, flipped: (ax === 2 ? 1 : -1) * s < 0, uv: (u, v, a) => [a[p], a[q]], tintOf: (u, v, a) => tint(a, nor),
-      keep: (i, j) => ![[0.5, 0.5], [0.03, 0.03], [0.97, 0.97], [0.03, 0.97], [0.97, 0.03]].every(([a, c]) => hid((i + a) / np, (j + c) / nq)),
+      keep: (i, j) => !samples.every(([a, c]) => hid((i + a) / np, (j + c) / nq)),
     });
   }  k.far = keep;
 }
@@ -100,7 +103,7 @@ export function shell(k, box, b) {
 export function groundBox(k, b) {
   const thin = b.y1 - b.y0 < 0.05 || b.y1 < 0;
   surface(k, b, {
-    faces: thin ? '+y' : '+y+x-x+z-z', tess: (n) => (n[1] ? (b.m === 'mud' ? 2 : 0.7) : 0.5), key: (n) => (n[1] ? b.m : 'stone'),
+    samples: DENSE, faces: thin ? '+y' : '+y+x-x+z-z', tess: (n) => (n[1] ? (b.m === 'mud' ? 2 : 0.7) : 0.5), key: (n) => (n[1] ? b.m : 'stone'),
     tint: (a, n) => {
       const g = noise3(a[0] * 0.35, 1, a[2] * 0.35) * 0.6 + noise3(a[0] * 1.1, 4, a[2] * 1.1) * 0.4;
       if (n[1]) return 0.8 + 0.3 * g;

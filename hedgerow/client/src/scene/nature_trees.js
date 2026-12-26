@@ -1,6 +1,6 @@
 // Trees: branching trunks grown from a seed, with sprays of leaves on the twigs.
 import * as THREE from 'three';
-import { decor } from '@shared/map.js';
+import { decor, BOUNDS } from '@shared/map.js';
 import { TEX, LEAF, Cards, leafMaterial, leafDepth, random } from './nature_foliage.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -114,7 +114,7 @@ export function buildTrees(group) {
   const clear = (x, z) => !(z < 0 && x > -14 && x < -2) && !(z > 0 && x > 2 && x < 14);
   const ring = (dist, step, jitter, lo, hi) => {
     for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
-      const X = 44 + dist, Z = 32 + dist, L = Math.hypot((bx - ax) * X, (bz - az) * Z), n = Math.round(L / step);
+      const X = BOUNDS.x + 3 + dist, Z = BOUNDS.z + 3 + dist, L = Math.hypot((bx - ax) * X, (bz - az) * Z), n = Math.round(L / step);
       for (let i = 0; i < n; i++) { const t = (i + R(-0.35, 0.35)) / n, x = (ax + (bx - ax) * t) * X + R(-jitter, jitter), z = (az + (bz - az) * t) * Z + R(-jitter, jitter), s = R(lo, hi); if (clear(x, z)) put(far[Math.floor(R(0, 3))], x, -0.05, z, s, s * R(0.9, 1.15)); }
     }
   };
