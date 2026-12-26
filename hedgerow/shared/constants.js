@@ -42,15 +42,16 @@ export const MELEE = { dmg: 75, range: 2.1, cooldown: 0.8 };
 export const GRENADE = { fuse: 3, throw: 15, up: 3.2, radius: 6.5, dmg: 170, max: 2, cooldown: 1 };
 
 // ---------------------------------------------------------------- weapons
-// rate: shots/s · spread: radians hip / ads · kick: recoil in radians · zoom: fov divisor in ads
+// rate: shots/s · spread: radians hip / ads · zoom: fov divisor in ads
+// kick: how far a shot throws the view up, in radians · pull: which way a long burst walks, as a share of kick (+ right)
 // near/far: damage falls off linearly from dmg at `near` to dmg * floor at `far`
 export const WEAPONS = {
-  warden: { name: 'Warden', kind: 'Battle rifle', auto: false, rate: 5.5, dmg: 42, head: 2, mag: 10, reserve: 70, reload: 2.1, spread: [0.04, 0.0025], kick: 0.017, near: 35, far: 80, floor: 0.75, zoom: 1.45, adsTime: 0.22, move: 0.97, sound: 'rifle' },
-  wasp: { name: 'Wasp', kind: 'Submachine gun', auto: true, rate: 11, dmg: 23, head: 1.5, mag: 32, reserve: 160, reload: 1.9, spread: [0.032, 0.009], kick: 0.0085, near: 12, far: 38, floor: 0.5, zoom: 1.25, adsTime: 0.17, move: 1.06, sound: 'smg' },
-  anvil: { name: 'Anvil', kind: 'Light machine gun', auto: true, rate: 8.5, dmg: 31, head: 1.5, mag: 75, reserve: 225, reload: 4.2, spread: [0.06, 0.006], kick: 0.011, near: 30, far: 70, floor: 0.7, zoom: 1.35, adsTime: 0.34, move: 0.86, sound: 'lmg' },
-  knocker: { name: 'Knocker', kind: 'Pump shotgun', auto: false, rate: 1.35, dmg: 19, pellets: 9, head: 1.25, mag: 6, reserve: 36, reload: 2.6, spread: [0.055, 0.042], kick: 0.04, near: 9, far: 26, floor: 0.15, zoom: 1.15, adsTime: 0.2, move: 1, sound: 'shotgun' },
-  heron: { name: 'Heron', kind: 'Scoped bolt-action', auto: false, rate: 0.85, dmg: 88, head: 2.5, mag: 5, reserve: 35, reload: 2.9, spread: [0.1, 0.0004], kick: 0.045, near: 80, far: 120, floor: 0.9, zoom: 4, adsTime: 0.32, move: 0.94, scope: true, sound: 'sniper' },
-  pip: { name: 'Pip', kind: 'Sidearm', auto: false, rate: 6.5, dmg: 27, head: 1.7, mag: 9, reserve: 63, reload: 1.4, spread: [0.028, 0.007], kick: 0.013, near: 14, far: 40, floor: 0.5, zoom: 1.2, adsTime: 0.13, move: 1.08, sound: 'pistol' },
+  warden: { name: 'Warden', kind: 'Battle rifle', auto: false, rate: 5.5, dmg: 42, head: 2, mag: 10, reserve: 70, reload: 2.1, spread: [0.04, 0.0025], kick: 0.031, pull: 0.12, near: 35, far: 80, floor: 0.75, zoom: 1.45, adsTime: 0.22, move: 0.97, sound: 'rifle' },
+  wasp: { name: 'Wasp', kind: 'Submachine gun', auto: true, rate: 11, dmg: 23, head: 1.5, mag: 32, reserve: 160, reload: 1.9, spread: [0.032, 0.009], kick: 0.0125, pull: 0.3, near: 12, far: 38, floor: 0.5, zoom: 1.25, adsTime: 0.17, move: 1.06, sound: 'smg' },
+  anvil: { name: 'Anvil', kind: 'Light machine gun', auto: true, rate: 8.5, dmg: 31, head: 1.5, mag: 75, reserve: 225, reload: 4.2, spread: [0.06, 0.006], kick: 0.0165, pull: -0.28, near: 30, far: 70, floor: 0.7, zoom: 1.35, adsTime: 0.34, move: 0.86, sound: 'lmg' },
+  knocker: { name: 'Knocker', kind: 'Pump shotgun', auto: false, rate: 1.35, dmg: 19, pellets: 9, head: 1.25, mag: 6, reserve: 36, reload: 2.6, spread: [0.055, 0.042], kick: 0.075, pull: 0.15, near: 9, far: 26, floor: 0.15, zoom: 1.15, adsTime: 0.2, move: 1, sound: 'shotgun' },
+  heron: { name: 'Heron', kind: 'Scoped bolt-action', auto: false, rate: 0.85, dmg: 88, head: 2.5, mag: 5, reserve: 35, reload: 2.9, spread: [0.1, 0.0004], kick: 0.08, pull: 0.12, near: 80, far: 120, floor: 0.9, zoom: 4, adsTime: 0.32, move: 0.94, scope: true, sound: 'sniper' },
+  pip: { name: 'Pip', kind: 'Sidearm', auto: false, rate: 6.5, dmg: 27, head: 1.7, mag: 9, reserve: 63, reload: 1.4, spread: [0.028, 0.007], kick: 0.026, pull: -0.12, near: 14, far: 40, floor: 0.5, zoom: 1.2, adsTime: 0.13, move: 1.08, sound: 'pistol' },
 };
 export const WEAPON_KEYS = Object.keys(WEAPONS);
 export const SWAP_TIME = 0.45;

@@ -56,7 +56,7 @@ hud.onClass = (i) => { if (!me.alive && !me.down) { sfx('click'); menus.pickClas
 // ---------------------------------------------------------------- my own body and hands
 const me = {
   body: makeBody(), corr: -1, alive: false, ads: 0, adsOn: false, lean: 0, sprint: false, camY: 0, roll: 0,
-  guns: [], cur: 0, fireAt: 0, swapT: 0, reloadT: 0, meleeT: 0, nadeT: 0, seq: Math.floor(Math.random() * 1e6), recoil: 0, sentAt: 0, step: 0, lastShot: -1e9, shake: 0, blockFire: false,
+  guns: [], cur: 0, fireAt: 0, swapT: 0, reloadT: 0, meleeT: 0, nadeT: 0, seq: Math.floor(Math.random() * 1e6), recoil: 0, recoilX: 0, push: 0, pushX: 0, burst: 0, jolt: 0, joltV: 0, joltX: 0, sentAt: 0, step: 0, lastShot: -1e9, shake: 0, blockFire: false,
 };
 const keys = new Set();
 const mouse = { dx: 0, dy: 0, fire: false, aim: false };
@@ -216,7 +216,7 @@ function onEvent(e) {
   switch (e.k) {
     case 'spawn':
       me.body = makeBody(e.x, e.y, e.z, e.yaw);
-      Object.assign(me, { corr: e.corr, alive: true, down: false, ads: 0, adsOn: false, lean: 0, cur: 0, swapT: 0.2, reloadT: 0, camY: e.y, recoil: 0, fireAt: 0, lastShot: -1e9 });
+      Object.assign(me, { corr: e.corr, alive: true, down: false, ads: 0, adsOn: false, lean: 0, cur: 0, swapT: 0.2, reloadT: 0, camY: e.y, recoil: 0, recoilX: 0, push: 0, pushX: 0, burst: 0, jolt: 0, joltV: 0, fireAt: 0, lastShot: -1e9 });
       hud.killedBy = '';
       break;
     case 'corr':
@@ -414,6 +414,7 @@ function control(dt) {
   // look
   const zoom = 1 + (w.zoom - 1) * me.ads;
   const k = 0.0021 * settings.sens * (1 + (settings.adsSens - 1) * me.ads) / (w.scope ? zoom : 1 + (zoom - 1) * 0.5);
+  const pitch0 = b.pitch;
   b.yaw = (b.yaw - mouse.dx * k) % (Math.PI * 2);
   b.pitch = Math.max(-1.5, Math.min(1.5, b.pitch - mouse.dy * k * (settings.invert ? -1 : 1)));
 
@@ -456,14 +457,30 @@ function control(dt) {
     g.ammo += n; g.reserve -= n;
     me.reloadT = 0;
   }
-  // recoil settles back most of the way
-  const back = me.recoil * Math.min(1, dt * 7);
-  me.recoil -= back;
-  b.pitch -= back * 0.75;
+  recoil(dt, w, b.pitch - pitch0);
 
   if (mouse.fire || me.trigger) shoot(w);
   me.trigger = false;
   if (performance.now() - me.sentAt > 32) sendMove();
+}
+
+/**
+ * Recoil. A shot shoves the view up over a few frames (push -> aim); it stays up while you keep firing, so a burst
+ * climbs and has to be held down, then sinks most of the way back. What you pull down yourself is not taken twice.
+ */
+function recoil(dt, w, look) {
+  const b = me.body, go = 1 - Math.exp(-dt * 34), up = me.push * go, side = me.pushX * go;
+  me.push -= up; me.pushX -= side;
+  b.pitch = Math.min(1.5, b.pitch + up); b.yaw += side;
+  me.recoil += up; me.recoilX += side;
+  if (look < 0) me.recoil = Math.max(0, me.recoil + look);
+  if (performance.now() - me.lastShot > Math.min(260, 1250 / w.rate)) {
+    const k = 1 - Math.exp(-dt * 7.5), back = me.recoil * k, backX = me.recoilX * k;
+    me.recoil -= back; me.recoilX -= backX;
+    b.pitch -= back * 0.8; b.yaw -= backX * 0.8;
+  }
+  // the jolt is only seen, never aimed: a stiff spring on the camera
+  for (let left = dt; left > 1e-5; left -= 1 / 120) { const h = Math.min(left, 1 / 120); me.joltV += (-900 * me.jolt - 34 * me.joltV) * h; me.jolt += me.joltV * h; }
 }
 
 function sendMove() {
@@ -480,6 +497,7 @@ function shoot(w) {
   if (g.ammo <= 0) { if (me.trigger) { sfx('empty'); reload(); } return; }
   if (me.sprint) return;
   me.fireAt = Math.max(me.fireAt + 1000 / w.rate, now + 1000 / w.rate - 20);
+  const was = me.lastShot;
   me.lastShot = now;
   g.ammo--;
   const b = me.body, e = eyeOf(b), seq = me.seq++;
@@ -497,13 +515,17 @@ function shoot(w) {
     fx.tracer(muzzle, at);
     if (wall && bt === t) fx.impact(at, 1, n);
   }
-  vm.fire(w.kick * 42);
+  vm.fire();
   fx.glow(muzzle, 9);
   sfx('shot', null, w.sound);
-  const kick = w.kick * (1 - 0.3 * me.ads) * STANCES[b.stance].spread;
-  b.pitch = Math.min(1.5, b.pitch + kick);
-  me.recoil += kick;
-  b.yaw += (Math.random() - 0.5) * kick * 0.7;
+  me.burst = now - was < 1000 / w.rate + 160 ? me.burst + 1 : 0;
+  // the first round of a burst kicks hardest; lying down or crouching steadies it, and thumbs get some help
+  const hold = STANCES[b.stance].spread * (1 - 0.18 * me.ads) * (touch.on ? 0.7 : 1);
+  const kick = w.kick * hold * (me.burst ? 0.82 : 1) * (0.9 + Math.random() * 0.2);
+  me.push += kick;
+  me.pushX -= kick * (w.pull * Math.sin(Math.min(me.burst, 24) * 0.42 + 0.5) + (Math.random() - 0.5) * 0.5);
+  me.joltV += Math.min(1.5, w.kick * 26) * (1 - 0.35 * me.ads) / (w.scope && me.ads > 0.85 ? 2 : 1);
+  me.joltX = Math.random() < 0.5 ? -1 : 1;
   if (g.ammo === 0) setTimeout(() => { if (gun() === g || gun()?.ammo === 0) reload(); }, 250);
 }
 
@@ -541,7 +563,7 @@ function placeCamera(dt, t) {
   const j = me.shake * 0.02;
   camera.position.set(eye.x, eye.y + (me.camY - b.y), eye.z);
   me.roll += (-(eye.side / PLAYER.lean) * PLAYER.leanRoll + (me.down ? 0.5 : 0) - me.roll) * Math.min(1, dt * 14);
-  camera.rotation.set(b.pitch + (Math.random() - 0.5) * j, b.yaw + (Math.random() - 0.5) * j, me.roll);
+  camera.rotation.set(b.pitch + me.jolt + (Math.random() - 0.5) * j, b.yaw + (Math.random() - 0.5) * j, me.roll + me.jolt * me.joltX * 0.6);
   const w = WEAPONS[gun()?.key || 'pip'], e = me.ads * me.ads * (3 - 2 * me.ads);
   const zoom = w.scope ? (me.ads > 0.85 ? w.zoom : 1 + 0.3 * e) : 1 + (w.zoom - 1) * e;
   return (2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) / zoom) * 180) / Math.PI + (me.sprint ? 4 : 0);

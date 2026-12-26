@@ -88,11 +88,11 @@ export class ViewModel {
     this.guns[key].visible = true;
   }
 
-  fire(k) {
+  fire() {
     const g = this.guns[this.key], f = g?.userData.feel;
     if (!f) return;
     const r = () => Math.random() * 2 - 1, a = this.adsK || 0;
-    this.back.v += f.back * (1 - 0.25 * a); this.rise.v += f.rise * (1 - 0.72 * a); this.twist.v += f.twist * (0.7 + 0.5 * Math.random()) * (Math.random() < 0.75 ? 1 : -1) * (1 - 0.6 * a); this.side.v += r() * f.side * (1 - 0.8 * a);
+    this.back.v += f.back * (1 - 0.25 * a); this.rise.v += f.rise * (1 - 0.66 * a); this.twist.v += f.twist * (0.7 + 0.5 * Math.random()) * (Math.random() < 0.75 ? 1 : -1) * (1 - 0.6 * a); this.side.v += r() * f.side * (1 - 0.8 * a);
     this.flashT = 0.05; this.flash.rotation.z = Math.random() * 6.3; cell(this.flash.material.map, (Math.random() * 4) | 0); this.flashS = f.flash * (0.8 + Math.random() * 0.45); this.flames.rotation.z = Math.random() * 3;
     this.cycle = 0; this.ejected = false; this.pull = 0.09;
     this.puff(g);
