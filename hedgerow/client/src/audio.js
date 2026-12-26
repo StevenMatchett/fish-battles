@@ -1,4 +1,4 @@
-// Sound. Every take is synthesised offline (art/fx/make_sounds.py) into one bank; this file places
+// Sound. Every take is mixed offline (art/fx/make_sounds.py), mostly from recordings, into one bank; this file places
 // them: distance, delay, walls in the way, and the echo of the street or the room you're standing in.
 import { fileUrl } from './url.js';
 import { settings, state } from './state.js';
@@ -14,9 +14,9 @@ const fetchFile = (f) => (files[f] ||= fetch(fileUrl(`snd/${f}`)).then((r) => r.
 const decode = async (f) => ctx.decodeAudioData((await fetchFile(f)).slice(0));
 if (typeof window !== 'undefined') { fetchFile('fx_bank.mp3').catch(() => { delete files['fx_bank.mp3']; }); }
 
-/** Where the marker click really landed after decoding, as an offset for the whole table. */
+/** Where the marker click really landed after decoding, as an offset for the whole table. The takes start at 0.3 s: look no further than 0.2. */
 function findMark(buf) {
-  const d = buf.getChannelData(0), n = Math.min(d.length, buf.sampleRate * 0.13);
+  const d = buf.getChannelData(0), n = Math.min(d.length, buf.sampleRate * 0.2);
   let best = 0, at = 0;
   for (let i = 0; i < n; i++) if (Math.abs(d[i]) > best) { best = Math.abs(d[i]); at = i; }
   return at / buf.sampleRate - MARK;
@@ -188,7 +188,7 @@ const SOUNDS = {
   click() { play('click', { gain: 0.26, send: 0, exact: 1 }); },
   // asked for by the effects
   strike(at, kind, range) { const s = STRUCK[kind] || 'soft'; play(`strike_${s}`, { at, range, gain: 0.5, near: 3, send: 0.2, late: 1 }); },
-  ricochet(at, a, range) { play('ricochet', { at, range, gain: 0.34, near: 5, wait: 0.012, rate: 0.85 + Math.random() * 0.35, send: 0.5, late: 1 }); },
+  ricochet(at, a, range) { play('ricochet', { at, range, gain: 0.2, near: 5, wait: 0.012, rate: 0.85 + Math.random() * 0.35, send: 0.5, late: 1 }); },
   whizz(at, miss, range) { play('whizz', { at, range, gain: 0.62 * (1 - miss / 3.4), near: 4, rate: 0.85 + Math.random() * 0.35, send: 0.12 }); },
   plip(at, a, range) { play('plip', { at, range, gain: 0.5, near: 4, send: 0.2, late: 1 }); },
   clink(at, k = 1, range) { play('clink', { at, range, gain: 0.5 * k, near: 3, send: 0.2 }); },
