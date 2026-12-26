@@ -6,8 +6,8 @@ import { boxes, decor, BOUNDS, BED_Y, SPAWNS } from '@shared/map.js';
 export const PAPER = { paper: '#d5cbb0', ink: '#26261f', soft: 'rgba(38,38,31,0.5)', faint: 'rgba(38,38,31,0.17)', water: '#a3b4b2', shore: '#2c4a50', green: '#8c9570', roof: '#c2b18f', road: '#e3dbc4' };
 export const NIGHT_PAPER = { paper: '#1b2422', ink: '#c9d2c3', soft: 'rgba(201,210,195,0.5)', faint: 'rgba(201,210,195,0.13)', water: '#0f1a20', shore: '#7fa6ae', green: '#37452f', roof: '#3a4039', road: '#263029' };
 export const PLACES = [
-  ['Mill', -17, -25], ['Market', -5.6, 13], ['Barn', -22, 25.5], ['Row house', -21.5, -6.7], ['South house', -21.5, 12],
-  ['Bakery', 17, 25], ['Chapel', 5.5, -14.5], ['East barn', 22, -25.5], ['Terrace', 21.5, 6.7], ['North house', 21.5, -12],
+  ['Market', 0, 0], ['Mill', -17, -23], ['Row house', -21.5, -7], ['South house', -21.5, 8.5], ['Barn', -21.5, 22.3], ['Boat barn', -7, 21.3],
+  ['Bakery', 17, 23], ['Terrace', 21.5, 7], ['North house', 21.5, -8.5], ['East barn', 21.5, -22.3], ['Chapel', 7, -21.3],
 ];
 
 const dry = (b) => b.y0 <= BED_Y && Math.abs(b.y1) < 0.05; // the banks: everything else is canal
@@ -74,17 +74,18 @@ export function drawSurvey(k = 16, c = PAPER, { ground = true, labels = false } 
   // grass tufts, kept off roads, water and roofs
   const roofs = decor.filter((e) => e.type === 'gable').map((e) => ({ x0: e.x - e.w / 2, x1: e.x + e.w / 2, z0: e.z - e.d / 2, z1: e.z + e.d / 2, ridge: e.ridge }));
   const inside = (list, x, z, m = 0) => list.some((b) => x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m);
+  const inlets = [{ x0: -11.5, x1: -4.5, z0: -BOUNDS.z, z1: -12 }, { x0: 4.5, x1: 11.5, z0: 12, z1: BOUNDS.z }];
   stroke(c.soft, thin); g.beginPath();
   for (let i = 0; i < 520; i++) {
     const x = (rnd() * 2 - 1) * BOUNDS.x, z = (rnd() * 2 - 1) * BOUNDS.z;
-    if ((Math.abs(x) < 16.5) || inside(roads, x, z, 0.5) || inside(roofs, x, z, 0.6)) continue;
+    if ((Math.abs(x) < 13.5 && Math.abs(z) < 12.5) || inside(inlets, x, z, 0.5) || inside(roads, x, z, 0.5) || inside(roofs, x, z, 0.6)) continue;
     for (const [a, h] of [[-0.3, 0.34], [0, 0.5], [0.3, 0.34]]) { g.moveTo(x + a * 0.5, z); g.lineTo(x + a, z - h); }
   }
   g.stroke();
 
   // survey grid, every 8 m
   stroke(c.faint, thin); g.beginPath();
-  for (let x = -40; x <= 40; x += 8) { g.moveTo(x, -BOUNDS.z); g.lineTo(x, BOUNDS.z); }
+  for (let x = -32; x <= 32; x += 8) { g.moveTo(x, -BOUNDS.z); g.lineTo(x, BOUNDS.z); }
   for (let z = -24; z <= 24; z += 8) { g.moveTo(-BOUNDS.x, z); g.lineTo(BOUNDS.x, z); }
   g.stroke();
 
@@ -162,7 +163,7 @@ export function drawSurvey(k = 16, c = PAPER, { ground = true, labels = false } 
   return canvas;
 }
 
-/** Grease-pencil marks for a mode, as an SVG to lay over the sheet (same 88 x 64 m frame). */
+/** Grease-pencil marks for a mode, as an SVG to lay over the sheet (same frame as the drawing). */
 export function overlayMarks(mode) {
   const { x: X, z: Z } = BOUNDS, out = [];
   // a loop drawn by hand: it overshoots where it started
@@ -173,11 +174,11 @@ export function overlayMarks(mode) {
   };
   const blue = '#23558a', red = '#b3301f';
   if (mode === 'tdm') {
-    ring(-39, 0.5, 4, 11.5, blue); ring(39, -0.5, 4, 11.5, red);
-    arrow(-34, 2.6, -14, 2.8, blue); arrow(34, -2.6, 14, -2.8, red); arrow(-34, -10, -18, -18.8, blue); arrow(34, 10, 18, 18.8, red);
+    ring(-33, 0.5, 2.6, 11.5, blue); ring(33, -0.5, 2.6, 11.5, red);
+    for (const [s, col] of [[1, blue], [-1, red]]) for (const [a, b, c, d] of [[-29, 2.6, -14, 3], [-30, -13, -13, -16], [-30, 14, -13, 14]]) arrow(a * s, b * s, c * s, d * s, col);
   } else if (mode === 'night') {
-    for (const { x, z } of SPAWNS.tide) if (Math.abs(z) > 3) arrow(x, z, x + (x < 0 ? -5.5 : 5.5), z + (z < 0 ? 1.4 : -1.4), red);
-    ring(-5.6, 13, 6.5, 6.8, blue);
+    for (const [x, z, u, v] of [[-10, -9, -15, -7.5], [-10, 9, -10, 14], [-6, 10, -6, 6], [6, 22, 1.4, 21.5]]) for (const s of [1, -1]) arrow(x * s, z * s, u * s, v * s, red);
+    ring(0, 0, 5.6, 5.8, blue);
   } else for (const { x, z } of SPAWNS.dm) out.push(`<path d="M${x - 1} ${z - 0.9}L${x + 1} ${z + 1}M${x + 0.9} ${z - 1}L${x - 1} ${z + 0.9}" stroke="${red}"/>`);
   return `<svg viewBox="${-X} ${-Z} ${X * 2} ${Z * 2}" fill="none" stroke-width="0.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${out.join('')}</svg>`;
 }

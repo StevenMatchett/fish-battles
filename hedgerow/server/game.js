@@ -96,7 +96,7 @@ export class Game {
     const foes = [...this.players.values()].filter((q) => q.alive && !this.friendly(p, q));
     const mates = [...this.players.values()].filter((q) => q !== p && q.alive);
     const near = (s, list) => list.reduce((m, q) => Math.min(m, Math.hypot(q.body.x - s.x, q.body.z - s.z)), 99);
-    let list = this.night ? SPAWNS.dm.filter((s) => Math.abs(s.x) > 18 && Math.abs(s.x) < 32) : this.teams ? SPAWNS.team[p.team] : SPAWN_OK;
+    let list = this.night ? SPAWNS.night : this.teams ? SPAWNS.team[p.team] : SPAWN_OK;
     if (this.teams && list.every((s) => near(s, foes) < 14)) list = SPAWNS.team[1 - p.team]; // home yard overrun: swap ends
     let best = list[0], bs = -Infinity;
     for (const s of list) {

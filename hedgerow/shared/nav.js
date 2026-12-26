@@ -1,6 +1,6 @@
 // Walkable grid built from the map's boxes (all storeys), and shortest-path fields over it.
 // Built once per process, on the server only.
-import { BED_Y, BOUNDS, SPAWNS, boxes } from './map.js';
+import { BED_Y, BOUNDS, SPAWNS, boxes, decor } from './map.js';
 import { overlaps, floorUnder } from './physics.js';
 import { PLAYER } from './constants.js';
 
@@ -67,21 +67,25 @@ function build() {
   const inc = Array.from({ length: n0 }, () => []); // reverse links
   for (let a = 0; a < n0; a++) for (let k = 0; k < 8; k++) if (out[a * 8 + k] >= 0) inc[out[a * 8 + k]].push(a, k < 4 ? 5 : 7);
 
-  /** Node nearest to a point, preferring its own storey. ok: only nodes marked in this array. */
+  /**
+   * Node nearest to a point, preferring its own storey. Floors too high to step up to only count when there is nothing
+   * else: at the foot of the canal wall the closest cell is the quay overhead. ok: only nodes marked in this array.
+   */
   function nodeAt(x, y, z, ok = null) {
     const i = Math.floor((x + BOUNDS.x) / C), j = Math.floor((z + BOUNDS.z) / C);
-    let best = -1, bd = Infinity;
+    let best = -1, bd = Infinity, over = -1, od = Infinity;
     for (let ring = 0; ring <= 3 && best < 0; ring++) {
       for (let jj = j - ring; jj <= j + ring; jj++) for (let ii = i - ring; ii <= i + ring; ii++) {
         if (ii < 0 || jj < 0 || ii >= GX || jj >= GZ) continue;
         for (const n of cells[jj * GX + ii]) {
           if (ok && !ok[n]) continue;
           const d = (X[n] - x) ** 2 + (Z[n] - z) ** 2 + (Y[n] - y) ** 2 * 6;
-          if (Math.abs(Y[n] - y) < 1.6 && d < bd) { bd = d; best = n; }
+          if (Math.abs(Y[n] - y) >= 1.6) continue;
+          if (Y[n] - y > PLAYER.step + 0.03) { if (d < od) { od = d; over = n; } } else if (d < bd) { bd = d; best = n; }
         }
       }
     }
-    return best;
+    return best < 0 ? over : best;
   }
 
   /** Distance (in tenths of a metre) from every node to the nearest target node. */
@@ -124,12 +128,26 @@ function build() {
     return cur;
   }
 
-  // Landmarks bots wander between, spread evenly over everything both teams can reach.
-  const home = field([nodeAt(SPAWNS.team[0][0].x, 0, SPAWNS.team[0][0].z)]);
+  /** Marks everything that can be walked to from these nodes. */
+  const spread = (todo) => {
+    const on = new Uint8Array(n0);
+    for (const n of todo) on[n] = 1;
+    while (todo.length) { const a = todo.pop(); for (let k = 0; k < 8; k++) { const b = out[a * 8 + k]; if (b >= 0 && !on[b]) { on[b] = 1; todo.push(b); } } }
+    return on;
+  };
+  // Landmarks bots wander between, spread evenly over everything both teams can walk to and back from.
+  const yard = nodeAt(SPAWNS.team[0][0].x, 0, SPAWNS.team[0][0].z), home = field([yard]), there = spread([yard]);
   const marks = [];
   for (let a = 0; a < n0; a += 7) {
-    if (home[a] === 65535 || Y[a] < -0.1 || Math.abs(X[a]) > 34 || (Y[a] > 0.1 && Y[a] < 2.9)) continue;
+    if (home[a] === 65535 || !there[a] || Y[a] < -0.1 || Math.abs(X[a]) > 34 || (Y[a] > 0.1 && Y[a] < 2.9)) continue;
     if (marks.every((m) => (X[m] - X[a]) ** 2 + (Z[m] - Z[a]) ** 2 + (Y[m] - Y[a]) ** 2 * 9 > 64)) marks.push(a);
+  }
+  // Upstairs windows a rifle can be fired from: the node behind each, and the way it faces.
+  const posts = [];
+  for (const d of decor) {
+    if (d.type !== 'window' || d.y < 3) continue;
+    const ox = -Math.sin(d.rot), oz = -Math.cos(d.rot), n = nodeAt(d.x - ox * 0.9, 3, d.z - oz * 0.9);
+    if (n >= 0 && there[n] && home[n] < 65535 && Math.hypot(X[n] - d.x, Z[n] - d.z) < 1.6) posts.push({ n, yaw: Math.atan2(-ox, -oz) });
   }
   const markFields = new Map();
   const markField = (i) => {
@@ -138,8 +156,6 @@ function build() {
     return f;
   };
   // Everywhere the Drowned can walk to from the canal. Somebody squeezed against a crate is nearest to the top of it.
-  const tide = new Uint8Array(n0), todo = SPAWNS.tide.map((s) => nodeAt(s.x, BED_Y, s.z)).filter((n) => n >= 0);
-  for (const n of todo) tide[n] = 1;
-  while (todo.length) { const a = todo.pop(); for (let k = 0; k < 8; k++) { const b = out[a * 8 + k]; if (b >= 0 && !tide[b]) { tide[b] = 1; todo.push(b); } } }
-  return { tide, X, Y, Z, out, n: n0, nodeAt, field, ahead, marks, markField, reach: home };
+  const tide = spread(SPAWNS.tide.map((s) => nodeAt(s.x, BED_Y, s.z)).filter((n) => n >= 0));
+  return { posts, tide, X, Y, Z, out, n: n0, nodeAt, field, ahead, marks, markField, reach: home };
 }
