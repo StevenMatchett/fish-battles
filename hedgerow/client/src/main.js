@@ -22,6 +22,8 @@ import { watchShaders } from './scene/lite.js';
 import { People } from './scene/people.js';
 import { ViewModel } from './scene/viewmodel.js';
 import { Fx } from './scene/fx.js';
+import { warm } from './scene/warm.js';
+import { perf } from './ui/perf.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -46,6 +48,7 @@ const post = new Post(renderer, scene, camera);
 let gfx = settings.quality;
 function applyQuality() { post.setQuality(quality.p); world.setQuality(quality.p); return textureSize(quality.p.tex); }
 await applyQuality(); // before the first draw, so no texture is uploaded twice
+await warm({ scene, camera, world, people, vm, fx, post }).catch((e) => console.error('warm-up failed', e)); // the game still runs, with hitches
 const hud = new Hud($('hud'));
 
 // ---------------------------------------------------------------- my own body and hands
@@ -521,6 +524,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), t = now / 1000;
   last = now;
+  const began = performance.now();
   if (gfx !== settings.quality) { gfx = settings.quality; quality.set(gfx); applyQuality(); } else if (quality.tick(raw)) applyQuality();
   resize();
   const inGame = state.screen === 'game' && !!state.me;
@@ -555,6 +559,7 @@ function frame(now) {
   post.render({ ...world.frameInfo(), dt, time: t, vm: hands ? vm : null, ads: hands && !WEAPONS[g.key].scope && settings.aimBlur ? me.ads : 0 });
   // ---- end render ----
   if (inGame) overlay(g);
+  perf(now, raw * 1000, performance.now() - began, quality, post);
 }
 
 function overlay(g) {

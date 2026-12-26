@@ -153,7 +153,7 @@ export class Menus {
     this.show(h('div.screen.pause', {}, h('div.cols', {},
       h('section.panel', {}, h('h2', {}, canPause() ? 'Paused' : 'Menu'), btn('.primary.big', 'Back to the fight', () => this.net.resume()),
         slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
-        check('Invert mouse', 'invert'), check('Toggle aim (instead of hold)', 'toggleAds'), check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'),
+        check('Invert mouse', 'invert'), check('Toggle aim (instead of hold)', 'toggleAds'), check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'), check('Show performance (F3)', 'perf'),
         btn('.ghost', 'Leave match', () => this.net.leave())),
       h('section.panel', {}, h('h2', {}, 'Class', h('small', {}, night ? 'when you next return' : 'from your next spawn')),
         h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === myInfo()?.cls, (c) => { this.pickClass(c); setTimeout(() => this.open === 'pause' && this.pause(), 120); }))),

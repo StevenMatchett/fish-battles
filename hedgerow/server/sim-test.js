@@ -53,6 +53,17 @@ for (const s of STATIONS) check(`station ${s.key}`, s.x, s.y, s.z);
   assert(eyeOf(b).x < x0 - 0.4, 'Q leans left');
   assert(STANCES[0].speed < PLAYER.sprint);
 }
+// ---------------------------------------------------------------- the Drowned find you wherever you can stand
+{
+  const mad = [];
+  for (const [x, y, z] of [[-11.83, 0.03, -17.75], [2.69, 0, -5.19]]) { // the first: squeezed against something, once a place of perfect safety
+    const g = new Game({ all() {}, to() {}, over() {} }, { mode: 'night', score: 0, difficulty: 'normal' }), p = g.addPlayer(0, { name: 'p', team: 0, cls: 0, bot: false }) || g.players.get(0);
+    let hits = 0; g.hurt = () => { hits++; };
+    for (let i = 0; i < 70 * TICK_RATE && !hits; i++) { Object.assign(p.body, { x, y, z, vx: 0, vz: 0 }); g.tick(DT); }
+    if (!hits) mad.push(`${x},${z}`);
+  }
+  assert(!mad.length, `the Drowned never reach a player at ${mad.join(' and ')}`);
+}
 // ---------------------------------------------------------------- shooting: corner peeks, headshots, friendly fire
 {
   const duel = (mode) => {
