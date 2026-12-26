@@ -2,7 +2,7 @@
 // LITE is decided once, at load: ?lite=1 or ?lite=0, else a phone or tablet, else a machine where a shader failed before.
 import { prefs } from '../state.js';
 
-const asked = new URLSearchParams(location.search).get('lite');
+const asked = new URLSearchParams((globalThis.location?.search || "")).get('lite');
 const handheld = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 export const LITE = asked !== null ? asked !== '0' : handheld || prefs.get('lite', false);
 

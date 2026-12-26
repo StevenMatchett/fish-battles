@@ -39,7 +39,7 @@ const modeButton = (k, sel, o) => h(`button.mode${sel ? '.sel' : ''}`, { 'aria-p
 // The typed half of the briefing sheet. Numbers come from the mode table, so they stay true.
 const ORDERS = {
   dm: () => ['Every soldier for themselves', 'There are no sides today. The crosses mark places you may find yourself standing.', [['Win', `${MODES.dm.score} kills`], ['Time', `${MODES.dm.minutes} minutes`]]],
-  tdm: () => [`${TEAMS[0].name} against ${TEAMS[1].name}`, 'Both sides start behind the hedges and meet at the canal. Three bridges cross it.', [['Win', `${MODES.tdm.score} kills`], ['Time', `${MODES.tdm.minutes} minutes`]]],
+  tdm: () => [`${TEAMS[0].name} against ${TEAMS[1].name}`, 'Both sides start behind the hedges and meet at the market, an island in the canal. Four bridges reach it, or you can wade.', [['Win', `${MODES.tdm.score} kills`], ['Time', `${MODES.tdm.minutes} minutes`]]],
   night: () => ['Hold until morning, every night', 'The Drowned climb out of the canal where the arrows point. Earn scrap, spend it at the stalls, and never leave anyone lying.', [['Win', 'There is no winning'], ['Time', 'As long as you last']]],
 };
 function fillSheet(sheet, mode) {
@@ -48,7 +48,7 @@ function fillSheet(sheet, mode) {
   sheet.querySelector('.orders').replaceChildren(h('h2', {}, title), h('p', {}, text), h('dl', {}, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))));
 }
 const briefing = () => h('section.sheet.briefing', { 'aria-label': 'Briefing' },
-  h('div.sheet-map', {}, h('img', { src: fileUrl('ui/saint-merle.webp'), alt: 'Survey map of Saint-Merle: two banks joined by three bridges', width: 1408, height: 1024 }), h('div.marks')),
+  h('div.sheet-map', {}, h('img', { src: fileUrl('ui/saint-merle.webp'), alt: 'Survey map of Saint-Merle: a market island in the canal, with houses on both banks', width: 1152, height: 864 }), h('div.marks')),
   h('div.orders', { 'aria-live': 'polite' }));
 
 

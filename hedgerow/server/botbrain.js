@@ -28,11 +28,12 @@ export class BotBrain {
     this.stuck = 0;
     this.fieldT = 0;
     this.seq = 0;
+    this.post = null; // upstairs window being held, and for how much longer
   }
 
   tick(dt, game, p) {
     if (!p) return;
-    if (!p.alive) { this.target = null; this.flow = null; this.goal = -1; return; }
+    if (!p.alive) { this.target = null; this.flow = null; this.goal = -1; this.post = null; return; }
     const b = p.body;
     if (p.down) { stepBody(b, { x: 0, z: 0 }, 0, false, 0, dt); return; }
     this.think -= dt;
@@ -89,6 +90,9 @@ export class BotBrain {
         const side = stance === STAND ? this.strafe : this.strafe * 0.4;
         wish = { x: f.x * push + r.x * side, z: f.z * push + r.z * side };
         if (stance !== STAND || !this.strafe) lean = this.lean;
+        if (this.post && this.goal === 'post' && this.flow[game.nav.nodeAt(b.x, b.y, b.z)] < 10) { // at a window: stay up and stay put
+          wish = { x: 0, z: 0 }; stance = STAND; lean = 0;
+        }
       }
       if (!visible && this.lost > 0.35) wish = this.follow(game, p, dt, tb);
 
@@ -201,7 +205,19 @@ export class BotBrain {
       if (boss || (game.prep <= 0 && !game.drowned.size)) return { x: 0, z: 0 };
     }
     const at = nav.nodeAt(b.x, b.y, b.z);
+    if (this.post && this.goal !== 'post') this.post = null; // a fight led us away
+    if (this.post && this.flow[at] < 8) { // watch the street for a while, then move on
+      this.lookYaw = this.post.yaw + Math.sin(game.time * 0.7 + p.slot) * 0.6; this.look = 1;
+      if ((this.post.t -= dt) > 0) return { x: 0, z: 0 };
+      this.post = null; this.goal = -1;
+    }
+    if (this.post && this.flow[at] < 65535 && (this.goalT -= dt) > 0) return this.step(game, p);
     if (typeof this.goal !== 'number' || this.goal < 0 || !this.flow || this.flow[at] < 15 || (this.goalT -= dt) <= 0) {
+      this.post = null;
+      if (!game.night && nav.posts.length && random() < 0.16) {
+        const w = nav.posts[Math.floor(random() * nav.posts.length)];
+        if (dist({ x: nav.X[w.n], y: 3, z: nav.Z[w.n] }, b) < 32) { this.post = { yaw: w.yaw, t: rand(5, 12) }; this.goal = 'post'; this.goalT = 25; this.sprintNow = true; this.flow = nav.field([w.n]); return this.step(game, p); }
+      }
       this.goal = Math.floor(random() * nav.marks.length);
       this.goalT = 25;
       if (!game.night && random() < 0.5) { // lean towards the action

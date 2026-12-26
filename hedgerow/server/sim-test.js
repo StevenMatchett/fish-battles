@@ -30,13 +30,13 @@ const check = (what, x, y, z) => {
   assert(n >= 0 && nav.reach[n] < 65535, `${what} at ${x},${z} can't get to the west yard`);
   assert(nav.field([n])[home] < 65535, `${what} at ${x},${z} can't be reached`);
 };
-for (const s of [...SPAWNS.team[0], ...SPAWNS.team[1], ...SPAWNS.dm]) check('spawn', s.x, 0, s.z);
+for (const s of [...SPAWNS.team[0], ...SPAWNS.team[1], ...SPAWNS.dm, ...SPAWNS.night]) check('spawn', s.x, 0, s.z);
 for (const s of SPAWNS.tide) check('tide spawn', s.x, BED_Y, s.z);
 for (const s of STATIONS) check(`station ${s.key}`, s.x, s.y, s.z);
 
 // ---------------------------------------------------------------- movement: stances, lean, sprint
 {
-  const b = makeBody(-38, 0, 0, 0);
+  const b = makeBody(-34.6, 0, -2, 0);
   const run = (speed, n, lean = 0) => { for (let i = 0; i < n; i++) stepBody(b, { x: 0, z: -1 }, speed, false, lean, DT); };
   run(0, 20);
   assert(b.ground && Math.abs(b.y) < 0.03, 'stands on the ground');
@@ -70,8 +70,8 @@ for (const s of STATIONS) check(`station ${s.key}`, s.x, s.y, s.z);
     const g = new Game({ all() {}, to() {}, over() {} }, { mode, score: 5, difficulty: 'normal' });
     const [a, b] = [0, 1].map((s) => g.addPlayer(s, { name: `p${s}`, team: 0, cls: 0, bot: false }));
     for (const p of [a, b]) { p.shield = 0; p.credit = 1; p.ads = true; }
-    Object.assign(a.body, { x: -38, y: 0, z: 2, yaw: 0, stance: 0 });
-    Object.assign(b.body, { x: -38, y: 0, z: -3, yaw: Math.PI, stance: 0 });
+    Object.assign(a.body, { x: -34.6, y: 0, z: 2, yaw: 0, stance: 0 });
+    Object.assign(b.body, { x: -34.6, y: 0, z: -3, yaw: Math.PI, stance: 0 });
     return [g, a, b];
   };
   let [g, a, b] = duel('dm');

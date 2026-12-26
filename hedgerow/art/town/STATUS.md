@@ -3,6 +3,12 @@
 Branch: `claude/hedgerow-town`. Saint-Merle is an original town: its layout, buildings and shop names are our own.
 Everything is modelled in code at load time (no GLBs, no downloads), from `hedgerow/shared/map.js`.
 
+## Changing the layout (hedgerow/shared/map.js)
+1. `node hedgerow/server/sim-test.js` checks that everything can be reached and plays whole matches.
+2. Move what is tied to places: quay edges, wires and signs (`town_dressing.js`), `WET` (`nature_water.js`), `PATHS` (`nature_ground.js`),
+   the menu camera (`main.js`), names and marks (`ui/survey.js`), views (`tools/shot.cjs`).
+3. Re-bake the light grid (`art/sky/build.sh`) and the menu map (`art/ui/bake.cjs`).
+
 ## Files (hedgerow/client/src/scene/)
 - `town.js` maps each solid box to the object that fills it, then adds the rest
 - `town_kit.js` geometry kit: bevelled boxes, lathes, tubes, instancing, stand-in materials, level of detail (`lod`, `close`, proto `far`/`near`)

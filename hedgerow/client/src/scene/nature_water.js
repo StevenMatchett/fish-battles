@@ -26,7 +26,9 @@ const LOOK = {
   day: { body: 0x23281a, rough: 0.09, glint: 0.05, mirror: 0.5, edge: 0.6, ripple: 0.13 },
   night: { body: 0x070a09, rough: 0.07, glint: 0.55, mirror: 0.85, edge: 0.8, ripple: 0.17 },
 };
-const REACHES = [[-13, -90, -4, -3], [-12, -4, 12, 4], [4, 3, 13, 90]].map(([a, b, c, d]) => new THREE.Box3(new THREE.Vector3(a, WATER_Y - 0.1, b), new THREE.Vector3(c, WATER_Y, d)));
+// stretches of open water: x0, z0, x1, z1
+const WET = [[-11.5, -90, -4.5, -12], [-13.5, -12, 13.5, -7], [-13.5, -7, -7, 7], [7, -7, 13.5, 7], [-13.5, 7, 13.5, 12], [4.5, 12, 11.5, 90]];
+const REACHES = WET.map(([a, b, c, d]) => new THREE.Box3(new THREE.Vector3(a, WATER_Y - 0.1, b), new THREE.Vector3(c, WATER_Y, d)));
 export class Water {
   /** hide: objects left out of the mirror image (grass, loose leaves). */
   constructor(group, hide) {
@@ -107,7 +109,7 @@ export class Water {
     if (camera.isReflection || !camera.isPerspectiveCamera) return;
     this.onCamera?.(camera);
     this.pos.setFromMatrixPosition(camera.matrixWorld);
-    const z = this.pos.z, c = Math.max(0, Math.min(Math.abs(this.pos.x - (z < -3.5 ? -8 : z > 3.5 ? 8 : 0)) - 3.5, Math.hypot(Math.max(0, Math.abs(this.pos.x) - 11.5), Math.max(0, Math.abs(z) - 3.5))));
+    const { x, z } = this.pos, c = Math.min(...WET.map(([a, b, p, q]) => Math.hypot(Math.max(0, a - x, x - p), Math.max(0, b - z, z - q))));
     // nothing to do when no stretch of the canal is in view
     this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!REACHES.some((b) => this.frustum.intersectsBox(b))) { this.fresh = false; return; }

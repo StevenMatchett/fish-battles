@@ -1,6 +1,7 @@
 # 🌿 Hedgerow — first-person shooter
 
-A class-based browser FPS set in **Saint-Merle**, an invented Normandy market town split by a canal.
+A class-based browser FPS set in **Saint-Merle**, an invented Normandy market town built round a market island in a canal.
+The town and its layout are our own: three lanes, four bridges to the island, a way through every building, and a canal bed you can wade.
 Everything in it (town, militias, weapons, monsters) is original to this game. Up to 12 players;
 bots fill the rest.
 
