@@ -10,8 +10,9 @@ import { Rig, V, turn, mix, ease, clamp } from './rig.js';
 preload('soldier');
 const srgb = { srgb: true, repeat: false }, data = { repeat: false };
 const T = {
-  kit: texture('sol_kit_c.webp', srgb), kitN: texture('sol_kit_n.webp', data), kitO: texture('sol_kit_orm.webp', data), kitM: texture('sol_kit_m.webp', data),
-  m: texture('sol_skin_m.webp', srgb), f: texture('sol_skin_f.webp', srgb), skinN: texture('sol_skin_n.webp', data), skinO: texture('sol_skin_rm.webp', data), weave: texture('sol_weave.webp'),
+  kit: texture('sol_kit_c.webp', srgb), kitM: texture('sol_kit_m.webp', data),
+  m: texture('sol_skin_m.webp', srgb), f: texture('sol_skin_f.webp', srgb), skinO: texture('sol_skin_rm.webp', data),
+  ...(!LITE && { kitN: texture('sol_kit_n.webp', data), kitO: texture('sol_kit_orm.webp', data), skinN: texture('sol_skin_n.webp', data), weave: texture('sol_weave.webp') }),
 };
 for (const k in T) if (k !== 'weave') T[k].flipY = false;
 

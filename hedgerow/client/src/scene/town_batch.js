@@ -28,6 +28,7 @@ export class Chunks extends THREE.BatchedMesh {
     });
     for (const c of chunks) { c.tris = c.draws.reduce((a, d) => a + d[2] / 3, 0); c.items = c.geos = null; }
     this.casts = chunks.some((c) => c.shadow); this.castShadow = this.casts; this.receiveShadow = true;
+    this._indirectTexture.needsUpdate = true; // sent once whatever happens; after that only when the list changes
   }
   /** Is chunk c drawn from `at` (null: into a shadow map)? */
   wants(c, at) {
@@ -40,12 +41,13 @@ export class Chunks extends THREE.BatchedMesh {
     const at = scene ? eye.setFromMatrixPosition(camera.matrixWorld) : last, bytes = geometry.index.array.BYTES_PER_ELEMENT;
     frustum.setFromProjectionMatrix(mat4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const ids = this._indirectTexture.image.data, starts = this._multiDrawStarts, counts = this._multiDrawCounts;
-    let n = 0;
+    let n = 0, changed = false;
     for (const c of this.chunks) {
       if (!this.wants(c, at) || !frustum.intersectsSphere(c.sphere)) continue;
-      for (const d of c.draws) { ids[n] = d[0]; starts[n] = d[1] * bytes; counts[n] = d[2]; n++; }
+      for (const d of c.draws) { if (ids[n] !== d[0]) { ids[n] = d[0]; changed = true; } starts[n] = d[1] * bytes; counts[n] = d[2]; n++; }
     }
-    this._multiDrawCount = n; this._indirectTexture.needsUpdate = true;
+    this._multiDrawCount = n;
+    if (changed) this._indirectTexture.needsUpdate = true; // the same pieces as last time: nothing to send
   }
 }
 /** Surface shaders place their patterns by world position: teach them about batched pieces too. */
