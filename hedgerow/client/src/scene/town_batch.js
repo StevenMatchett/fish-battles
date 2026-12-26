@@ -18,12 +18,14 @@ export class Chunks extends THREE.BatchedMesh {
     for (const c of chunks) count += c.items.length;
     super(count, v, n, material);
     this.name = name; this.chunks = chunks; this.frustumCulled = false; this.sortObjects = false; this.matrixAutoUpdate = false;
+    // The tints are one more texture, and some chips stop at 16 in all: leave them out where every piece is plain.
+    const tinted = chunks.some((c) => c.items.some(([, , t]) => t && t.some((v) => v !== 1)));
     const ids = new Map(), white = new THREE.Color(1, 1, 1), tint = new THREE.Color();
     for (const g of geos) ids.set(g, this.addGeometry(g));
     for (const c of chunks) c.draws = c.items.map(([gi, m, t]) => {
       const id = this.addInstance(ids.get(c.geos[gi])), range = this.getGeometryRangeAt(ids.get(c.geos[gi]));
       if (m) this.setMatrixAt(id, m);
-      this.setColorAt(id, t ? tint.setRGB(...t) : white);
+      if (tinted) this.setColorAt(id, t ? tint.setRGB(...t) : white);
       return [id, range.start, range.count];
     });
     for (const c of chunks) { c.tris = c.draws.reduce((a, d) => a + d[2] / 3, 0); c.items = c.geos = null; }

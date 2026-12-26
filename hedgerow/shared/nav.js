@@ -1,6 +1,6 @@
 // Walkable grid built from the map's boxes (all storeys), and shortest-path fields over it.
 // Built once per process, on the server only.
-import { BOUNDS, SPAWNS, boxes } from './map.js';
+import { BED_Y, BOUNDS, SPAWNS, boxes } from './map.js';
 import { overlaps, floorUnder } from './physics.js';
 import { PLAYER } from './constants.js';
 
@@ -67,14 +67,15 @@ function build() {
   const inc = Array.from({ length: n0 }, () => []); // reverse links
   for (let a = 0; a < n0; a++) for (let k = 0; k < 8; k++) if (out[a * 8 + k] >= 0) inc[out[a * 8 + k]].push(a, k < 4 ? 5 : 7);
 
-  /** Node nearest to a point, preferring its own storey. */
-  function nodeAt(x, y, z) {
+  /** Node nearest to a point, preferring its own storey. ok: only nodes marked in this array. */
+  function nodeAt(x, y, z, ok = null) {
     const i = Math.floor((x + BOUNDS.x) / C), j = Math.floor((z + BOUNDS.z) / C);
     let best = -1, bd = Infinity;
     for (let ring = 0; ring <= 3 && best < 0; ring++) {
       for (let jj = j - ring; jj <= j + ring; jj++) for (let ii = i - ring; ii <= i + ring; ii++) {
         if (ii < 0 || jj < 0 || ii >= GX || jj >= GZ) continue;
         for (const n of cells[jj * GX + ii]) {
+          if (ok && !ok[n]) continue;
           const d = (X[n] - x) ** 2 + (Z[n] - z) ** 2 + (Y[n] - y) ** 2 * 6;
           if (Math.abs(Y[n] - y) < 1.6 && d < bd) { bd = d; best = n; }
         }
@@ -136,5 +137,9 @@ function build() {
     if (!f) markFields.set(i, f = field([marks[i]]));
     return f;
   };
-  return { X, Y, Z, out, n: n0, nodeAt, field, ahead, marks, markField, reach: home };
+  // Everywhere the Drowned can walk to from the canal. Somebody squeezed against a crate is nearest to the top of it.
+  const tide = new Uint8Array(n0), todo = SPAWNS.tide.map((s) => nodeAt(s.x, BED_Y, s.z)).filter((n) => n >= 0);
+  for (const n of todo) tide[n] = 1;
+  while (todo.length) { const a = todo.pop(); for (let k = 0; k < 8; k++) { const b = out[a * 8 + k]; if (b >= 0 && !tide[b]) { tide[b] = 1; todo.push(b); } } }
+  return { tide, X, Y, Z, out, n: n0, nodeAt, field, ahead, marks, markField, reach: home };
 }

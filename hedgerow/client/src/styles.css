@@ -97,6 +97,8 @@ h3 { font: 700 1.1rem/1.2 var(--body); padding: 0 0 0.35rem 0.75rem; box-shadow:
 .loading { min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 1rem; background: var(--slate); padding: 1.5rem; --done: 0; } .loading h1 { font-size: clamp(3rem, 9vw, 6.4rem); }
 .loading-map { width: min(34rem, 88vw, 78vh); aspect-ratio: 88 / 64; background: #d5cbb0 url('/ui/paper.webp') 0 0 / 512px; box-shadow: 0 1rem 2.6rem rgba(0, 0, 0, 0.55); position: relative; } .loading-map i { position: absolute; inset: 3.5%; background: url('/ui/saint-merle.webp') 0 0 / 100% 100%; mix-blend-mode: multiply; clip-path: inset(0 calc(100% - var(--done) * 100%) 0 0); transition: clip-path 0.4s ease-out; }
 .loading-bar { width: min(34rem, 88vw, 78vh); height: 3px; background: var(--line); } .loading-bar i { display: block; height: 100%; background: var(--red-hi); transform-origin: 0 0; transform: scaleX(var(--done)); transition: transform 0.4s ease-out; } .loading-note { color: var(--dim); font-size: 1.05rem; }
+.perf { position: fixed; left: 1rem; top: 2.6rem; max-width: 17rem; z-index: 30; padding: 0.4rem 0.7rem; background: rgba(16, 19, 14, 0.85); color: #f2ead2; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; pointer-events: none; }
+.perf[hidden] { display: none; }
 #toasts { position: fixed; left: 50%; bottom: 26%; transform: translateX(-50%); z-index: 20; display: grid; gap: 0.4rem; justify-items: center; pointer-events: none; } #toasts div { background: rgba(16, 19, 14, 0.9); padding: 0.45rem 1rem; font-weight: 700; animation: rise 0.18s ease-out; } @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
 /* ---------------------------------------------------------------- HUD */

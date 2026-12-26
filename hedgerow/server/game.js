@@ -451,7 +451,7 @@ export class Game {
     if (this.drowned.size && (this.fieldT <= 0 || !this.flow)) {
       this.fieldT = 0.4;
       const t = [];
-      for (const p of this.players.values()) if (canUse(p)) t.push(this.nav.nodeAt(p.body.x, p.body.y, p.body.z));
+      for (const p of this.players.values()) if (canUse(p)) t.push(this.nav.nodeAt(p.body.x, p.body.y, p.body.z, this.nav.tide));
       this.flow = this.nav.field(t);
     }
     for (const z of this.drowned.values()) this.tickDrowned(z, dt);
