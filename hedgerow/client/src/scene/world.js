@@ -1,4 +1,5 @@
 // Puts the scene together: town, nature, stalls, sky, sun/moon, street lamps, day and night.
+import { fileUrl } from '../url.js';
 import { L } from './light_chunks.js'; // first: it changes how every material below is lit
 import * as THREE from 'three';
 import { lamps, STATIONS } from '@shared/map.js';
@@ -14,7 +15,7 @@ import { LAMP_LIFT } from './light_const.js';
 
 const clouds = { day: texture('sky_day.webp'), night: texture('sky_night.webp') };
 for (const t of Object.values(clouds)) { t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.format = THREE.RedFormat; /* grey: a quarter of the memory */ t.minFilter = THREE.LinearFilter; }
-const grid = loadGrid(`${import.meta.env.BASE_URL}tex/sky_volume.bin`);
+const grid = loadGrid(fileUrl('tex/sky_volume.bin'));
 
 const LAMP = new THREE.Color(1, 0.68, 0.38).multiplyScalar(24); // irradiance a metre away
 const TOWN_R = 56; // half-size of the whole-town shadow map

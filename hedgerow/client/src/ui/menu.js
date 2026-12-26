@@ -1,4 +1,5 @@
 // Full-screen menus: join, lobby, pause/settings, match results.
+import { fileUrl } from '../url.js';
 import { MODES, DIFFICULTY, CLASSES, WEAPONS, TEAMS, MAX_PLAYERS, ROOM_CODE_LENGTH } from '@shared/constants.js';
 import { h, fmtTime } from './dom.js';
 import { state, prefs, settings, saveSettings, isHost, myInfo, canPause } from '../state.js';
@@ -10,7 +11,6 @@ import './loading.js';
 const NAMES = ['Sgt. Biscuit', 'Hedge Hopper', 'Muddy Boots', 'Tin Hat', 'Old Clogs', 'Lucky Seven', 'Night Owl', 'Quick Tea'];
 const btn = (cls, label, fn, o = {}) => h(`button.btn${cls}`, { onclick: () => { sfx('click'); fn(); }, ...o }, label);
 const bar = (label, v) => h('div.stat', {}, h('span', {}, label), h('i', {}, h('b', { style: { width: `${Math.round(Math.max(0.04, Math.min(1, v)) * 100)}%` } })));
-const base = import.meta.env.BASE_URL;
 
 export function classCard(i, sel, onPick) {
   const c = CLASSES[i], w = WEAPONS[c.primary];
@@ -43,7 +43,7 @@ function fillSheet(sheet, mode) {
   sheet.querySelector('.orders').replaceChildren(h('h2', {}, title), h('p', {}, text), h('dl', {}, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))));
 }
 const briefing = () => h('section.sheet.briefing', { 'aria-label': 'Briefing' },
-  h('div.sheet-map', {}, h('img', { src: `${base}ui/saint-merle.webp`, alt: 'Survey map of Saint-Merle: two banks joined by three bridges', width: 1408, height: 1024 }), h('div.marks')),
+  h('div.sheet-map', {}, h('img', { src: fileUrl('ui/saint-merle.webp'), alt: 'Survey map of Saint-Merle: two banks joined by three bridges', width: 1408, height: 1024 }), h('div.marks')),
   h('div.orders', { 'aria-live': 'polite' }));
 
 

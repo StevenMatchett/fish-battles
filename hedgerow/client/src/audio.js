@@ -1,16 +1,16 @@
 // Sound. Every take is synthesised offline (art/fx/make_sounds.py) into one bank; this file places
 // them: distance, delay, walls in the way, and the echo of the street or the room you're standing in.
+import { fileUrl } from './url.js';
 import { settings, state } from './state.js';
 import { WEAPONS } from '@shared/constants.js';
 import { rayWorld } from '@shared/physics.js';
 import { groundAt } from './scene/fx_surface.js';
 import { BANK, MARK, ROOMS } from './audio_sprite.js';
 
-const base = import.meta.env.BASE_URL + 'snd/';
 let ctx = null, master = null, muffle = null, street = null, room = null, bank = null, bankAt = 0;
 const ear = { x: 0, y: 1.6, z: 0, yaw: 0, indoor: 0, look: 0 };
 const files = {};
-const fetchFile = (f) => (files[f] ||= fetch(base + f).then((r) => r.arrayBuffer()));
+const fetchFile = (f) => (files[f] ||= fetch(fileUrl(`snd/${f}`)).then((r) => r.arrayBuffer()));
 const decode = async (f) => ctx.decodeAudioData((await fetchFile(f)).slice(0));
 if (typeof window !== 'undefined') { fetchFile('fx_bank.mp3').catch(() => { delete files['fx_bank.mp3']; }); }
 

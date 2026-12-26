@@ -7,6 +7,7 @@
 // Env: PORT, TIME_SCALE (testing), DATA_DIR (Fish Battles highscores).
 import http from 'node:http';
 import fs from 'node:fs';
+import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,9 +48,10 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-// Compressible assets are gzipped once and kept in memory (the GLB models shrink ~3x).
+// Compressible assets go out as the Brotli copy made at build time; without one they are gzipped once and kept in memory.
 const GZIP_EXT = new Set(['.html', '.js', '.css', '.json', '.glb', '.svg', '.map', '.txt']);
-const gzCache = new Map(); // file -> { mtimeMs, buf }
+const gzCache = new Map(); // file -> { mtimeMs, buf: Promise<Buffer> }
+const gzip = promisify(zlib.gzip);
 
 function sendText(res, code, text, headers = {}) {
   res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
@@ -74,24 +76,39 @@ function sendFile(req, res, file, st, versioned = false) {
     'X-Content-Type-Options': 'nosniff',
     Vary: 'Accept-Encoding',
   };
-  if (GZIP_EXT.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && st.size < 32 * 1024 * 1024) {
-    let c = gzCache.get(file);
-    if (!c || c.mtimeMs !== st.mtimeMs) {
-      try {
-        c = { mtimeMs: st.mtimeMs, buf: zlib.gzipSync(fs.readFileSync(file), { level: 6 }) };
-        gzCache.set(file, c);
-      } catch {
-        c = null;
-      }
-    }
-    if (c) {
-      res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': c.buf.length });
-      return res.end(req.method === 'HEAD' ? undefined : c.buf);
-    }
-  }
-  res.writeHead(200, { ...headers, 'Content-Length': st.size });
+  const accepts = req.headers['accept-encoding'] || '';
+  const plain = () => stream(req, res, file, { ...headers, 'Content-Length': st.size });
+  if (!GZIP_EXT.has(ext)) return plain();
+  const gzipped = () => {
+    if (!/\bgzip\b/.test(accepts) || st.size >= 32 * 1024 * 1024) return plain();
+    gzipOnce(file, st.mtimeMs).then((buf) => {
+      res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': buf.length });
+      res.end(req.method === 'HEAD' ? undefined : buf);
+    }, plain);
+  };
+  if (!/\bbr\b/.test(accepts)) return gzipped();
+  // tools/precompress.js leaves a Brotli copy beside each built file; one older than the file itself is stale
+  fs.stat(`${file}.br`, (err, br) => {
+    if (err || br.mtimeMs < st.mtimeMs) return gzipped();
+    stream(req, res, `${file}.br`, { ...headers, 'Content-Encoding': 'br', 'Content-Length': br.size });
+  });
+}
+
+function stream(req, res, file, headers) {
+  res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end();
   fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+}
+
+/** Compress off the main thread, so matches keep ticking, and once however many ask at the same time. */
+function gzipOnce(file, mtimeMs) {
+  let c = gzCache.get(file);
+  if (!c || c.mtimeMs !== mtimeMs) {
+    const buf = fs.promises.readFile(file).then((raw) => gzip(raw, { level: 6 }));
+    gzCache.set(file, (c = { mtimeMs, buf }));
+    buf.catch(() => { if (gzCache.get(file) === c) gzCache.delete(file); });
+  }
+  return c.buf;
 }
 
 /** Serve `rel` from directory `dir`; unknown extension-less paths fall back to dir/index.html. */

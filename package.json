@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Browser party games for remote game nights, served from one Node process: Fish Battles (co-op tank defense), Thirty-One (bar-room card game), Reef Guardians (co-op tower defense), Reef Siege (first-person co-op tower defense) and Hedgerow (first-person shooter).",
   "scripts": {
-    "build": "vite build --config fish-battles/vite.config.js && vite build --config thirty-one/vite.config.js && vite build --config reef-guardians/vite.config.js && vite build --config reef-siege/vite.config.js && vite build --config hedgerow/vite.config.js",
+    "build": "vite build --config fish-battles/vite.config.js && vite build --config thirty-one/vite.config.js && vite build --config reef-guardians/vite.config.js && vite build --config reef-siege/vite.config.js && vite build --config hedgerow/vite.config.js && node tools/precompress.js",
     "start": "node server.js",
     "dev:fish": "concurrently -k -n server,client -c cyan,magenta \"node --watch server.js\" \"vite --config fish-battles/vite.config.js\"",
     "dev:31": "concurrently -k -n server,client -c cyan,magenta \"node --watch server.js\" \"vite --config thirty-one/vite.config.js\"",

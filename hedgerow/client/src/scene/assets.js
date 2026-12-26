@@ -2,9 +2,9 @@
 // Call these at module load; main.js awaits ready() before building the scene, so by the time any
 // constructor runs, model(name) is there.
 import * as THREE from 'three';
+import { fileUrl } from '../url.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const base = import.meta.env.BASE_URL;
 const jobs = [];
 const models = new Map();
 const texLoader = new THREE.TextureLoader();
@@ -14,7 +14,7 @@ const big = []; // textures worth shrinking on weaker machines: { t, full }
 export function preload(name) {
   if (models.has(name)) return;
   models.set(name, null);
-  jobs.push(new GLTFLoader().loadAsync(`${base}models/${name}.glb`).then(async (g) => { await trim(g.scene); models.set(name, g); }));
+  jobs.push(new GLTFLoader().loadAsync(fileUrl(`models/${name}.glb`)).then(async (g) => { await trim(g.scene); models.set(name, g); }));
 }
 // Textures packed inside models arrive decoded, 16 MB each at 2048. Halve the big ones on machines that will not
 // start on full-size textures, freeing the originals.
@@ -45,7 +45,7 @@ export const model = (name) => models.get(name);
 export function texture(file, { srgb = false, repeat = true } = {}) {
   let done;
   jobs.push(new Promise((r) => { done = r; }));
-  const t = texLoader.load(`${base}tex/${file}`, () => { if (Math.min(t.image.width, t.image.height) >= 1024) big.push({ t, full: t.image, flip: t.flipY }); done(); }, undefined, () => { console.error(`texture ${file} failed to load`); done(); });
+  const t = texLoader.load(fileUrl(`tex/${file}`), () => { if (Math.min(t.image.width, t.image.height) >= 1024) big.push({ t, full: t.image, flip: t.flipY }); done(); }, undefined, () => { console.error(`texture ${file} failed to load`); done(); });
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
