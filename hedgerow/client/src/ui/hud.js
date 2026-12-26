@@ -5,6 +5,7 @@ import { BOUNDS, STATIONS } from '@shared/map.js';
 import { h, fmtTime } from './dom.js';
 import { state, settings, myInfo, nameOf, isMate } from '../state.js';
 import { scoreTable } from './menu.js';
+import { touch } from './touch.js';
 import { icon, stanceIcon } from './icons.js';
 import { drawSurvey, PAPER, NIGHT_PAPER, PLACES } from './survey.js';
 
@@ -279,12 +280,12 @@ export class Hud {
     const secs = me.dn ? snap.p.find((p) => p[0] === state.you)?.[14] ?? 0 : Math.ceil(me.rs);
     this.build(this.dead, 'dead', `${me.dn}|${me.rs < 0}|${secs}|${me.nc}|${this.killedBy}`, () => {
       if (me.dn) {
-        return [h('h2', {}, "You're down"), h('p', {}, 'A teammate can reach you and hold F to get you up.'),
+        return [h('h2', {}, "You're down"), h('p', {}, touch.on ? 'A teammate can reach you and get you up.' : 'A teammate can reach you and hold F to get you up.'),
           h('div.bleed', { style: { '--n': secs / NIGHT.bleedOut } }, h('i')), h('p.count-in', {}, `${secs} seconds left`)];
       }
       return [h('h2', {}, me.rs < 0 ? 'Lost to the tide' : 'You fell'), this.killedBy ? h('p', {}, this.killedBy) : null,
         h('p.count-in', {}, me.rs < 0 ? 'You return when this night is over' : `Back in ${secs}`),
-        h('div.deadclasses', {}, CLASSES.map((c, i) => h(`span${i === me.nc ? '.sel' : ''}`, {}, h('kbd', {}, String(i + 1)), icon(c.primary), h('b', {}, c.name))))];
+        h('div.deadclasses', {}, CLASSES.map((c, i) => h(`span${i === me.nc ? '.sel' : ''}`, { onclick: () => this.onClass?.(i) }, h('kbd', {}, String(i + 1)), icon(c.primary), h('b', {}, c.name))))];
     });
   }
 
@@ -295,10 +296,10 @@ export class Hud {
     if (text) this.build(this.prompt, 'pr', `${text}|${purse}`, () => { // with no text the old words stay while the card fades
       if (offer) {
         const cost = Number(text.match(/(\d+)\s*$/)?.[1] ?? SHOP[offer].cost), short = cost - purse;
-        return [h('kbd', {}, 'F'), icon(offer), h('span', {}, SHOP[offer].name), h(`b.cost${short > 0 ? '.short' : ''}`, {}, icon('scrap'), String(cost)), short > 0 ? h('small', {}, `${short} more needed`) : null];
+        return [touch.on ? null : h('kbd', {}, 'F'), icon(offer), h('span', {}, SHOP[offer].name), h(`b.cost${short > 0 ? '.short' : ''}`, {}, icon('scrap'), String(cost)), short > 0 ? h('small', {}, `${short} more needed`) : null];
       }
       const hold = text.match(/^Hold F (.*)$/);
-      return hold ? [h('span', {}, 'Hold'), h('kbd', {}, 'F'), icon('revive'), h('span', {}, hold[1])] : [h('span', {}, text)];
+      return hold ? [h('span', {}, 'Hold'), h('kbd', {}, touch.on ? 'the button' : 'F'), icon('revive'), h('span', {}, hold[1])] : [h('span', {}, text)];
     });
     this.prompt.style.setProperty('--p', `${progress * 100}%`);
     this.prompt.classList.toggle('on', !!text);

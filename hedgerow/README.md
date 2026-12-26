@@ -32,6 +32,9 @@ npm run bots:hedgerow -- ws://localhost:3000/hedgerow/ws tdm 3 5   # fake humans
 | `F` | Buy; hold to revive |
 | `Tab` · `Esc` | Scoreboard · menu, settings and class |
 
+On a phone or tablet the same actions are on screen: the left thumb moves (push further up to sprint), the right thumb
+looks and shoots, and aim and lean are tapped on and off. Play with the phone on its side.
+
 Crouch isn't on `Ctrl` because `Ctrl+W` closes the browser tab and pages can't prevent that.
 Aim and lean can be switched from hold to toggle in the menu.
 

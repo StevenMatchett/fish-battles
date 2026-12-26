@@ -24,6 +24,7 @@ import { ViewModel } from './scene/viewmodel.js';
 import { Fx } from './scene/fx.js';
 import { warm } from './scene/warm.js';
 import { perf } from './ui/perf.js';
+import { TouchPads, touch } from './ui/touch.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -50,6 +51,7 @@ function applyQuality() { post.setQuality(quality.p); world.setQuality(quality.p
 await applyQuality(); // before the first draw, so no texture is uploaded twice
 await warm({ scene, camera, world, people, vm, fx, post }).catch((e) => console.error('warm-up failed', e)); // the game still runs, with hitches
 const hud = new Hud($('hud'));
+hud.onClass = (i) => { if (!me.alive && !me.down) { sfx('click'); menus.pickClass(i); } };
 
 // ---------------------------------------------------------------- my own body and hands
 const me = {
@@ -299,9 +301,18 @@ function grab() {
   if (state.screen !== 'game') return;
   menus.hide();
   if (state.paused) send({ t: 'pause', on: false });
+  if (touch.on) { fullscreen(); return; } // nothing to grab
   // refused (no click yet, or too soon after Esc): the next click on the game grabs the mouse
   try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* same */ }
 }
+/** Phones: hide the address bar and lie on one side, where the browser allows it. */
+async function fullscreen() {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+    await screen.orientation?.lock?.('landscape');
+  } catch { /* iPhones, and tablets that may stand either way */ }
+}
+function openMenu() { releaseAll(); menus.pause(); if (canPause()) send({ t: 'pause', on: true }); }
 canvas.addEventListener('mousedown', (e) => {
   unlock();
   if (!locked()) { grab(); return; }
@@ -315,23 +326,29 @@ window.addEventListener('wheel', (e) => { if (playing() && locked() && e.deltaY)
 document.addEventListener('pointerlockchange', () => {
   if (locked()) return;
   releaseAll();
-  if (state.screen === 'game' && !menus.open) { menus.pause(); if (canPause()) send({ t: 'pause', on: true }); }
+  if (state.screen === 'game' && !menus.open) openMenu();
 });
+// a phone put away or a call coming in
+document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on && state.screen === 'game' && !menus.open) openMenu(); });
 window.addEventListener('blur', releaseAll);
-function releaseAll() { keys.clear(); mouse.fire = mouse.aim = false; if (me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); } }
+function releaseAll() { pads.release(); keys.clear(); mouse.fire = mouse.aim = false; if (me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); } }
 
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game' || e.target instanceof HTMLInputElement) return;
   if (menus.open === 'pause') { if (e.code === 'Escape' && !e.repeat) grab(); return; }
   if (['Tab', 'Space', 'KeyF', 'Quote', 'Slash', 'AltLeft'].includes(e.code)) e.preventDefault();
-  if (e.code === 'Escape' && !locked()) { menus.pause(); if (canPause()) send({ t: 'pause', on: true }); return; }
+  if (e.code === 'Escape' && !locked()) { openMenu(); return; }
   if (e.repeat || e.ctrlKey || e.metaKey) return;
-  keys.add(e.code);
-  if (e.code === 'Tab') hud.scoreboard(true);
-  const n = Number(e.code.replace('Digit', ''));
+  press(e.code);
+});
+/** A key went down, or the touch button that stands for it. */
+function press(code) {
+  keys.add(code);
+  if (code === 'Tab') hud.scoreboard(true);
+  const n = Number(code.replace('Digit', ''));
   if (!me.alive) { if (n >= 1 && n <= CLASSES.length && !me.down) { sfx('click'); menus.pickClass(n - 1); } return; }
   const b = me.body;
-  switch (e.code) {
+  switch (code) {
     case 'KeyC': setStance(b, b.stance === CROUCH ? STAND : CROUCH); break;
     case 'KeyZ': case 'KeyX': setStance(b, b.stance === PRONE ? STAND : PRONE) || setStance(b, CROUCH); break;
     case 'Space': if (b.stance !== STAND) { setStance(b, STAND) || setStance(b, CROUCH); keys.delete('Space'); } break;
@@ -345,11 +362,20 @@ window.addEventListener('keydown', (e) => {
     case 'Digit2': select(1); break;
     default: break;
   }
-});
-window.addEventListener('keyup', (e) => {
-  keys.delete(e.code);
-  if (e.code === 'Tab') hud.scoreboard(false);
-  if (e.code === 'KeyF' && me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); }
+}
+function release(code) {
+  keys.delete(code);
+  if (code === 'Tab') hud.scoreboard(false);
+  if (code === 'KeyF' && me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); }
+}
+window.addEventListener('keyup', (e) => release(e.code));
+const pads = new TouchPads($('hud'), {
+  press, release, menu: openMenu,
+  fire(on) { mouse.fire = on; if (on) me.trigger = true; },
+  aim() { me.adsOn = !me.adsOn; },
+  look(dx, dy) { const k = 3.2 * settings.touchSens; mouse.dx += dx * k; mouse.dy += dy * k; },
+  swap() { select(1 - me.cur); },
+  board(on) { hud.scoreboard(on); },
 });
 
 const gun = () => me.guns[me.cur];
@@ -393,18 +419,20 @@ function control(dt) {
 
   const held = (...c) => c.some((q) => keys.has(q));
   let f = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0), s = (held('KeyD', 'ArrowRight') ? 1 : 0) - (held('KeyA', 'ArrowLeft') ? 1 : 0);
+  f += touch.f; s += touch.s;
   if (me.reviving) f = s = 0;
-  const shift = held('ShiftLeft', 'ShiftRight');
+  const shift = held('ShiftLeft', 'ShiftRight') || (touch.run && !mouse.fire && !me.trigger && !me.adsOn); // no third finger to let go of sprint with
   const firing = mouse.fire && performance.now() - me.lastShot < 250;
   if (shift && f > 0 && b.stance !== STAND) setStance(b, STAND);
   me.sprint = shift && f > 0 && b.stance === STAND && !firing;
-  const aim = (settings.toggleAds ? me.adsOn : mouse.aim) && !me.sprint && me.reloadT <= 0 && me.swapT <= 0;
+  const aim = (me.adsOn || (!settings.toggleAds && mouse.aim)) && !me.sprint && me.reloadT <= 0 && me.swapT <= 0;
   me.ads = Math.max(0, Math.min(1, me.ads + (aim ? dt : -dt * 1.3) / w.adsTime));
-  if (!settings.toggleLean) me.lean = (held('KeyE') ? 1 : 0) - (held('KeyQ') ? 1 : 0);
+  if (me.sprint) touch.lean = 0;
+  if (touch.on || !settings.toggleLean) me.lean = Math.max(-1, Math.min(1, (held('KeyE') ? 1 : 0) - (held('KeyQ') ? 1 : 0) + touch.lean));
   const lean = me.sprint ? 0 : me.lean;
   if (me.sprint) me.lean = 0;
 
-  const l = Math.hypot(f, s) || 1;
+  const l = Math.max(1, Math.hypot(f, s)); // half a push on the stick is half the speed
   const wish = { x: (-Math.sin(b.yaw) * f + Math.cos(b.yaw) * s) / l, z: (-Math.cos(b.yaw) * f - Math.sin(b.yaw) * s) / l };
   const c = CLASSES[myInfo()?.cls ?? 0];
   const speed = (me.sprint ? PLAYER.sprint : STANCES[b.stance].speed) * (c.speed || 1) * w.move * (1 - 0.35 * me.ads);
@@ -572,7 +600,8 @@ function overlay(g) {
   else if (near) {
     const s = STATIONS[near.buy].key, cost = s === 'forge' ? SHOP.forge.cost * (state.me.fg + 1) : SHOP[s].cost, bell = state.snap.n[4];
     hud.prompts(s === 'forge' && state.me.fg >= NIGHT.forgeMax ? 'Your weapons are as good as they get' : s === 'bell' && bell > 0 ? `The bell is still swinging (${bell}s)` : `F  ${SHOP[s].icon} ${SHOP[s].name}  ·  ⚙ ${cost}`);
-  } else hud.prompts(!locked() && !menus.open ? 'Click to take control' : '');
+  } else hud.prompts(!locked() && !touch.on && !menus.open ? 'Click to take control' : '');
+  pads.frame({ alive: me.alive, aiming: me.adsOn, stance: me.body.stance, near: !!near, spare: me.guns[1 - me.cur]?.key });
 
   const tags = [];
   for (const p of drawn.p) {

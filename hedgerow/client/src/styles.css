@@ -169,3 +169,23 @@ h3 { font: 700 1.1rem/1.2 var(--body); padding: 0 0 0.35rem 0.75rem; box-shadow:
   .same .screen > * { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-timing-function: steps(1) !important; transition: none !important; } .hurt.pulse, .marks path, #toasts div, .feed div { animation: none; } .marker.on, .marker.kill.on { animation: hold 0.4s steps(1); } }
+
+/* Touch: a stick under the left thumb, look and shoot under the right; map, health and ammo move out from under them. */
+.touchpads { display: none; } .touch .touchpads { display: block; position: absolute; inset: 0; pointer-events: auto; touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; --u: clamp(2.6rem, 13vh, 4.2rem); --l: calc(env(safe-area-inset-left) + 0.9rem); --r: calc(env(safe-area-inset-right) + 0.9rem); --b: calc(env(safe-area-inset-bottom) + 0.9rem); }
+.pad { position: absolute; display: grid; place-items: center; width: var(--u); height: var(--u); padding: 0; border: 0; border-radius: 50%; background: rgba(14, 17, 12, 0.42); box-shadow: inset 0 0 0 1.5px rgba(247, 242, 227, 0.4); color: #f7f2e3; opacity: 0.85; touch-action: none; } .pad[hidden], .stick[hidden] { display: none; } .pad svg { width: 54%; height: 54%; pointer-events: none; }
+.pad.sel { background: rgba(247, 242, 227, 0.85); color: #14170f; } .pad.down { background: rgba(194, 59, 38, 0.8); color: #fff; } .pad.none { opacity: 0.35; }
+.pad-fire { width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); right: calc(var(--r) + var(--u) * 1.15); bottom: calc(var(--b) + var(--u) * 0.75); background: rgba(194, 59, 38, 0.45); }
+.pad-aim { width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); right: var(--r); bottom: calc(var(--b) + var(--u) * 2.35); }
+.pad-jump { right: var(--r); bottom: calc(var(--b) + var(--u) * 1.15); } .pad-crouch { right: var(--r); bottom: var(--b); } .pad-prone { right: calc(var(--r) + var(--u) * 2.9); bottom: var(--b); }
+.pad-reload { right: calc(var(--r) + var(--u) * 2.9); bottom: calc(var(--b) + var(--u) * 1.15); } .pad-swap { right: calc(var(--r) + var(--u) * 2.9); bottom: calc(var(--b) + var(--u) * 2.3); } .pad-nade { right: calc(var(--r) + var(--u) * 1.5); bottom: calc(var(--b) + var(--u) * 2.5); } .pad-melee { right: calc(var(--r) + var(--u) * 4.05); bottom: var(--b); }
+.pad-left { left: var(--l); bottom: calc(var(--b) + var(--u) * 2.2); } .pad-right { left: calc(var(--l) + var(--u) * 1.15); bottom: calc(var(--b) + var(--u) * 2.2); }
+.pad-use { left: 50%; top: 72%; transform: translate(-50%, 0); width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); background: rgba(194, 59, 38, 0.75); }
+.pad-pause, .pad-board { top: calc(env(safe-area-inset-top) + 0.5rem); width: 2.7rem; height: 2.7rem; } .pad-pause { right: var(--r); } .pad-board { right: calc(var(--r) + 3.1rem); }
+.idle .pad:not(.pad-pause, .pad-board), .idle .stick { display: none; }
+.stick { position: absolute; width: 104px; height: 104px; margin: -52px; border-radius: 50%; background: rgba(14, 17, 12, 0.3); box-shadow: inset 0 0 0 2px rgba(247, 242, 227, 0.4); pointer-events: none; } .stick i { position: absolute; inset: 29px; border-radius: 50%; background: rgba(247, 242, 227, 0.75); } .stick.run { box-shadow: inset 0 0 0 3px #e0a93a; }
+.turn { display: none; } @media (orientation: portrait) { .touch .turn { display: grid; place-items: center; position: absolute; inset: 0; margin: 0; padding: 2rem; text-align: center; font-size: 1.5rem; background: rgba(14, 17, 12, 0.92); z-index: 2; } }
+.touch #screens { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.touch .bl { bottom: auto; top: calc(env(safe-area-inset-top) + 0.6em); left: calc(env(safe-area-inset-left) + 0.9rem); width: 9.5em; } .touch .map { width: 9.5em; height: 6.6em; } .touch .hp-text { display: none; } .touch .vitals { grid-template-columns: 2em 1fr; opacity: 1; }
+.touch .br { right: auto; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 0.4em); transform: translateX(-50%); display: flex; align-items: flex-end; } .touch .arms { padding: 0.3em 0.8em; background: var(--shade); opacity: 1; } .touch .gun-line, .touch .mag { display: none; } .touch .rounds { font-size: 2.2em; } .touch .reserve { font-size: 1.3em; }
+.touch .feed { top: calc(env(safe-area-inset-top) + 3.7rem); right: calc(env(safe-area-inset-right) + 0.9rem); font-size: 0.85em; } .touch .net { left: calc(env(safe-area-inset-left) + 0.9rem + 10.5em); } .touch .prompt { top: 60%; } .touch .perf { left: 13rem; }
+.touch .deadclasses > span { pointer-events: auto; } .touch .deadclasses kbd { display: none; } .touch .dead { pointer-events: none; padding-bottom: 1rem; }

@@ -1,4 +1,5 @@
 // Full-screen menus: join, lobby, pause/settings, match results.
+import { touch } from './touch.js';
 import { fileUrl } from '../url.js';
 import { MODES, DIFFICULTY, CLASSES, WEAPONS, TEAMS, MAX_PLAYERS, ROOM_CODE_LENGTH } from '@shared/constants.js';
 import { h, fmtTime } from './dom.js';
@@ -28,7 +29,11 @@ export const CONTROLS = [
   ['Q / E', 'Lean left / right'], ['C', 'Crouch'], ['Z or X', 'Prone'], ['Space', 'Jump, or stand up'], ['R', 'Reload'],
   ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Buy, or hold to revive'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
 ];
-const controlsList = () => h('div.controls', {}, CONTROLS.map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v))));
+const TOUCH_CONTROLS = [
+  ['Left thumb', 'Move'], ['Push further up', 'Sprint'], ['Right thumb', 'Look'], ['Hold Fire', 'Shoot, and drag to look'], ['Aim, lean', 'Tap on, tap off'],
+  ['Double arrow', 'Jump, or stand up'], ['Button by a stall', 'Buy, or hold to revive'],
+];
+const controlsList = () => h('div.controls', {}, (touch.on ? TOUCH_CONTROLS : CONTROLS).map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v))));
 const modeButton = (k, sel, o) => h(`button.mode${sel ? '.sel' : ''}`, { 'aria-pressed': String(sel), ...o }, icon(k), h('span', {}, h('b', {}, MODES[k].name), h('small', {}, MODES[k].blurb)));
 
 // The typed half of the briefing sheet. Numbers come from the mode table, so they stay true.
@@ -152,8 +157,8 @@ export class Menus {
     const night = state.options.mode === 'night';
     this.show(h('div.screen.pause', {}, h('div.cols', {},
       h('section.panel', {}, h('h2', {}, canPause() ? 'Paused' : 'Menu'), btn('.primary.big', 'Back to the fight', () => this.net.resume()),
-        slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
-        check('Invert mouse', 'invert'), check('Toggle aim (instead of hold)', 'toggleAds'), check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'), check('Show performance (F3)', 'perf'),
+        touch.on ? slider('Touch sensitivity', 'touchSens', 0.3, 3, 0.05) : slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
+        check(touch.on ? 'Invert look' : 'Invert mouse', 'invert'), touch.on ? null : check('Toggle aim (instead of hold)', 'toggleAds'), touch.on ? null : check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'), check('Show performance (F3)', 'perf'),
         btn('.ghost', 'Leave match', () => this.net.leave())),
       h('section.panel', {}, h('h2', {}, 'Class', h('small', {}, night ? 'when you next return' : 'from your next spawn')),
         h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === myInfo()?.cls, (c) => { this.pickClass(c); setTimeout(() => this.open === 'pause' && this.pause(), 120); }))),
