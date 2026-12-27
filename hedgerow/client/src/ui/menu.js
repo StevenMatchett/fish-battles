@@ -64,11 +64,16 @@ export class Menus {
     // The lobby and pause menu redraw whenever anything changes: keep the scroll position and the focused control.
     const same = this.shown === this.open, top = this.el.scrollTop, list = () => [...this.el.querySelectorAll('button, input, select')];
     const at = same ? list().indexOf(document.activeElement) : -1, visible = at >= 0 && document.activeElement.matches(':focus-visible');
+    // the lobby's name box is the same element every time, so a redraw never eats what you are typing
+    const caret = same && this.caret, typing = caret ? this.nameBox : null;
+    this.caret = null;
     this.el.classList.toggle('same', same);
     this.el.replaceChildren(...nodes);
     this.el.classList.remove('hidden');
     this.el.scrollTop = same ? top : 0;
-    if (at >= 0) list()[at]?.focus({ focusVisible: visible, preventScroll: true });
+    const back = typing || (at >= 0 && list()[at]);
+    if (back) back.focus({ focusVisible: visible, preventScroll: true });
+    if (typing) typing.setSelectionRange(...caret);
     this.shown = this.open;
   }
   hide() { this.el.classList.add('hidden'); this.el.replaceChildren(); this.open = this.shown = ''; }
@@ -78,6 +83,7 @@ export class Menus {
     this.open = 'join';
     const code = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, ROOM_CODE_LENGTH);
     const name = h('input.input', { type: 'text', maxlength: 16, placeholder: 'Your name', value: prefs.get('name', NAMES[Math.floor(Math.random() * NAMES.length)]), spellcheck: false, 'aria-label': 'Your name' });
+    name.addEventListener('input', () => { if (name.value.trim()) prefs.set('name', name.value.trim()); });
     const room = h('input.input.code', { type: 'text', maxlength: ROOM_CODE_LENGTH, placeholder: 'CODE', value: code, spellcheck: false, 'aria-label': 'Room code' });
     const go = (extra) => {
       const n = name.value.trim() || NAMES[0];
@@ -109,6 +115,36 @@ export class Menus {
   }
 
   // ---------------------------------------------------------------- lobby
+  /** The match a host set up last time, to start the next room from: { mode, difficulty, score }. */
+  lastMatch(mode) {
+    const m = prefs.get('match', {}), k = mode || m.mode;
+    return { mode: k, difficulty: m.difficulty, score: m.scores?.[k] };
+  }
+  setMatch(o) {
+    const m = prefs.get('match', {}), mode = o.mode || state.options.mode;
+    if (o.score) m.scores = { ...m.scores, [mode]: o.score };
+    prefs.set('match', { ...m, mode, difficulty: o.difficulty || state.options.difficulty });
+    this.net.send({ t: 'set_options', ...o, ...(o.mode ? { score: m.scores?.[mode] } : {}) });
+  }
+  nameField() {
+    const box = this.nameBox ||= h('input.input', { type: 'text', maxlength: 16, placeholder: 'Your name', spellcheck: false, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': 'Your name',
+      oninput: () => this.renameSoon(600),
+      // not at once: the redraw that follows would pull a button out from under the click that left the box
+      onblur: () => { if (box.isConnected) this.renameSoon(350); },
+      onkeydown: (e) => { if (e.key === 'Enter') { this.rename(); box.blur(); } } });
+    // noted now: building the new page lifts the box out of the old one, and the focus goes with it
+    this.caret = document.activeElement === box ? [box.selectionStart, box.selectionEnd] : null;
+    if (!this.renaming && !this.caret) box.value = myInfo()?.name ?? '';
+    return h('label.field', {}, h('span', {}, 'Your name'), box);
+  }
+  renameSoon(ms) { clearTimeout(this.renaming); this.renaming = setTimeout(() => this.rename(), ms); }
+  /** Send the name in the box, if it is a new one. An empty box changes nothing. */
+  rename() {
+    clearTimeout(this.renaming); this.renaming = 0;
+    const n = this.nameBox?.value.trim();
+    if (state.screen !== 'lobby') return;
+    if (n && n !== myInfo()?.name) { prefs.set('name', n); this.net.send({ t: 'set_name', name: n }); } else if (!n && document.activeElement !== this.nameBox) this.nameBox.value = myInfo()?.name ?? '';
+  }
   lobby() {
     this.open = 'lobby';
     const host = isHost(), o = state.options, me = myInfo();
@@ -125,19 +161,20 @@ export class Menus {
     const copy = btn('', 'Copy invite link', () => navigator.clipboard?.writeText(link).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = link; }));
     const bots = (n) => this.net.send({ t: 'add_bots', count: n }), full = { disabled: all.length >= MAX_PLAYERS };
     this.show(h('div.screen.lobby', {},
-      h('header', {}, h('h1', {}, 'Hedgerow'), h('div.row', {}, h('span.roomlabel', {}, 'Room'), h('span.roomcode', {}, state.room), copy, btn('.ghost', 'Leave', () => this.net.leave()))),
+      h('header', {}, h('h1', {}, 'Hedgerow'), h('div.row', {}, h('span.roomlabel', {}, 'Room'), h('span.roomcode', {}, state.room), copy, btn('.ghost', 'Leave', () => { this.rename(); this.net.leave(); }))),
       h('div.cols', {},
         h('section.panel.match', {},
+          this.nameField(),
           h('h2', {}, 'Match'),
-          h('div.modes', {}, Object.keys(MODES).map((k) => modeButton(k, k === o.mode, { disabled: !host, onclick: () => { sfx('click'); this.net.send({ t: 'set_options', mode: k }); } }))),
-          MODES[o.mode].scores[0] ? h('div.option', {}, h('span', {}, 'Kills to win'), pick(MODES[o.mode].scores.map((s) => [s, String(s)]), o.score, (score) => this.net.send({ t: 'set_options', score }))) : null,
+          h('div.modes', {}, Object.keys(MODES).map((k) => modeButton(k, k === o.mode, { disabled: !host, onclick: () => { sfx('click'); this.setMatch({ mode: k }); } }))),
+          MODES[o.mode].scores[0] ? h('div.option', {}, h('span', {}, 'Kills to win'), pick(MODES[o.mode].scores.map((s) => [s, String(s)]), o.score, (score) => this.setMatch({ score }))) : null,
           h('div.option', {}, h('span', {}, o.mode === 'night' ? 'Difficulty' : 'Bot skill'),
-            pick(Object.entries(DIFFICULTY).map(([k, d]) => [k, d.name]), o.difficulty, (difficulty) => this.net.send({ t: 'set_options', difficulty })))),
+            pick(Object.entries(DIFFICULTY).map(([k, d]) => [k, d.name]), o.difficulty, (difficulty) => this.setMatch({ difficulty })))),
         h('section.sheet.roll', {}, h('h2', {}, 'Roll call', h('small', {}, `${all.length} of ${MAX_PLAYERS}`)),
           h('div.rosters', {}, rosters),
           host ? h('div.row', {}, btn('', 'Add a bot', () => bots(1), full), btn('', 'Fill with bots', () => bots(Math.max(1, (o.mode === 'night' ? 4 : 8) - all.length)), full)) : null),
         h('section.panel.kit-panel', {}, h('h2', {}, 'Your class'), h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === me?.cls, (c) => this.pickClass(c)))),
-          host ? btn('.primary.big', 'Start match', () => this.net.send({ t: 'start' })) : h('p.wait', {}, 'Waiting for the host to start…')),
+          host ? btn('.primary.big', 'Start match', () => { this.rename(); this.net.send({ t: 'start' }); }) : h('p.wait', {}, 'Waiting for the host to start…')),
       )));
   }
   pickClass(c) { this.cls = c; prefs.set('cls', c); this.net.send({ t: 'set_class', cls: c }); }

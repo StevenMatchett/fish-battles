@@ -73,12 +73,12 @@ function toast(message) {
 }
 
 // ---------------------------------------------------------------- connection + rooms
-let pending = null; // what to do after joining: { solo?: mode }
+let pending = null; // what to do after joining: { solo?: mode, created: a room of your own }
 const net = {
   send,
   join(o) {
     unlock();
-    pending = { solo: o.solo };
+    pending = { solo: o.solo, created: !o.room };
     prefs.del('session');
     connect({ t: 'join', name: o.name, cls: o.cls, room: o.room });
   },
@@ -107,6 +107,7 @@ on('net:open', () => {
   // a dropped connection picks its seat back up
   const s = prefs.get('session', null);
   if (state.you >= 0 && s) send({ t: 'join', name: prefs.get('name', ''), room: s.room, token: s.token });
+  if (state.you >= 0 && s && state.screen === 'lobby') send({ t: 'set_name', name: prefs.get('name', '') }); // renamed while it was down
 });
 on('net:close', () => { if (!conn.wantOpen && state.screen !== 'join') toJoin(); });
 
@@ -117,8 +118,8 @@ on('net:msg', (m) => {
       state.room = m.room;
       prefs.set('session', { room: m.room, token: m.token });
       history.replaceState(null, '', `${import.meta.env.BASE_URL}?room=${m.room}`);
+      if (pending?.created) send({ t: 'set_options', ...menus.lastMatch(pending.solo) });
       if (pending?.solo) {
-        send({ t: 'set_options', mode: pending.solo });
         send({ t: 'add_bots', count: pending.solo === 'night' ? 3 : 7 });
         send({ t: 'start' });
         grab();
