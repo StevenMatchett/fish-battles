@@ -1,5 +1,5 @@
 // Central client state + a tiny event bus + localStorage prefs.
-import { DEFAULT_OPTIONS } from '@shared/constants.js';
+import { DEFAULT_OPTIONS, MODES } from '@shared/constants.js';
 
 const listeners = new Map();
 export function on(evt, fn) {
@@ -31,7 +31,10 @@ export const isHost = () => state.you >= 0 && state.you === state.hostSlot;
 export const myInfo = () => state.players.get(state.you) || null;
 export const nameOf = (slot) => state.players.get(slot)?.name ?? 'Someone';
 export const canPause = () => [...state.players.values()].filter((p) => !p.bot).length === 1;
-export const isMate = (slot) => slot === state.you || state.options.mode === 'night'
+/** Everyone against the Drowned. */
+export const isCoop = () => !!MODES[state.options.mode]?.coop;
+export const isStory = () => state.options.mode === 'story';
+export const isMate = (slot) => slot === state.you || isCoop()
   || (state.options.mode === 'tdm' && state.players.get(slot)?.team === myInfo()?.team);
 
 const LS = 'hedgerow.';

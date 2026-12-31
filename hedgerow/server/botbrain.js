@@ -155,7 +155,8 @@ export class BotBrain {
       if (cos < 0.35 && !hears) return;
       // lying in the grass far away is hard to spot
       if (tb.stance === PRONE && d > 30 && !loud && random() < 0.85) return;
-      const s = d * (cos < 0.35 ? 1.6 : 1) * (t === this.target ? 0.7 : 1) * (t.key === 'eel' ? 0.75 : 1);
+      if (t.asleep && d > 14) return;
+      const s = d * (cos < 0.35 ? 1.6 : 1) * (t === this.target ? 0.7 : 1) * (t.key === 'eel' ? 0.75 : t.key === 'lamplighter' ? 0.5 : t.key === 'elver' ? 0.8 : 1);
       if (s >= bs) return;
       if (!canSee(eye, { x: tb.x, y: ty, z: tb.z }) && !canSee(eye, t.key ? { x: tb.x, y: tb.y + 0.8, z: tb.z } : eyeOf(tb))) return;
       bs = s; best = t;
@@ -198,6 +199,12 @@ export class BotBrain {
         const s = STATIONS[shop.i];
         if (dist(s, b) < NIGHT.useRange - 0.5 && Math.abs(s.y - b.y) < 1) { game.buy(p, shop.i); return { x: 0, z: 0 }; }
         return this.errand(game, p, dt, `s${shop.i}`, s);
+      }
+      const post = game.orders(p);
+      if (post) {
+        if (dist(post, b) < post.r && Math.abs(post.y - b.y) < 1.2) { if (post.work) game.work(p); return { x: 0, z: 0 }; }
+        this.sprintNow = dist(post, b) > 9;
+        return this.errand(game, p, dt, post.key, post);
       }
       // otherwise stay near a human, if there is one
       const boss = [...game.players.values()].find((q) => !q.bot && canUse(q));
@@ -249,8 +256,8 @@ export class BotBrain {
     if (g.ammo + g.reserve > 0 && game.prep < 2 && game.drowned.size > 3) return null;
     const find = (key) => {
       let i = -1, bd = Infinity;
-      STATIONS.forEach((s, k) => { if (s.key === key && dist(s, p.body) < bd) { bd = dist(s, p.body); i = k; } });
-      return { i };
+      STATIONS.forEach((s, k) => { if (s.key === key && game.inReach(s) && dist(s, p.body) < bd) { bd = dist(s, p.body); i = k; } });
+      return i < 0 ? null : { i };
     };
     if (g.reserve < w.reserve * 0.35 && p.scrap >= 250) return find('ammo');
     if (p.armor <= 10 && p.scrap >= 900) return find('vest');

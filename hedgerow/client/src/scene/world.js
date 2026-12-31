@@ -2,7 +2,8 @@
 import { fileUrl } from '../url.js';
 import { L } from './light_chunks.js'; // first: it changes how every material below is lit
 import * as THREE from 'three';
-import { lamps, STATIONS } from '@shared/map.js';
+import { lamps, STATIONS, MAP } from '@shared/map.js';
+import { Weir } from './weir.js';
 import { rayWorld } from '@shared/physics.js';
 import { texture } from './assets.js';
 import { buildTown } from './town.js';
@@ -12,13 +13,14 @@ import { Sky, LOOK } from './sky.js';
 import { loadGrid, lightAt } from './light_grid.js';
 import { PRESETS } from './post_quality.js';
 import { LAMP_LIFT } from './light_const.js';
+import { SITE } from './site.js';
 
 const clouds = { day: texture('sky_day.webp'), night: texture('sky_night.webp') };
 for (const t of Object.values(clouds)) { t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.format = THREE.RedFormat; /* grey: a quarter of the memory */ t.minFilter = THREE.LinearFilter; }
-const grid = loadGrid(fileUrl('tex/sky_volume.bin'));
+const grid = loadGrid(fileUrl(SITE.volume));
 
 const LAMP = new THREE.Color(1, 0.68, 0.38).multiplyScalar(24); // irradiance a metre away
-const TOWN_R = 56; // half-size of the whole-town shadow map
+const TOWN_R = SITE.shadowR; // half-size of the whole-town shadow map
 const STEP = 3; // metres walked before the nearby still shadows are redrawn
 const BASIS = new THREE.Matrix4(), RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
 
@@ -47,6 +49,7 @@ export class World {
     this.fixed.add(this.town);
     scene.add(this.fixed);
     this.nature = new Nature(this.fixed);
+    if (MAP.id === 'weir') this.weir = new Weir(this); // gates and waterworks of the campaign
     this.sky = new Sky(clouds);
     scene.add(this.sky.mesh);
     scene.fog = new THREE.Fog(0x9aa4ac, 1, 200); // switches the haze in light_chunks.js on; its numbers live there

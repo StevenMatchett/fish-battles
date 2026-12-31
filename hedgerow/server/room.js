@@ -4,6 +4,7 @@
 import { WebSocket } from 'ws';
 import { MAX_PLAYERS, MODES, DIFFICULTY, CLASSES, DEFAULT_OPTIONS, BOT_NAMES, RECONNECT_GRACE, TICK_RATE } from '../shared/constants.js';
 import { Game } from './game.js';
+import { Campaign } from './campaign.js';
 import { BotBrain } from './botbrain.js';
 import { clamp, isNum, makeToken, sanitizeName, pick } from './util.js';
 
@@ -132,7 +133,7 @@ export class Room {
       else if (g.alive) { g.corr++; this.events.push([p.slot, { k: 'spawn', x: g.body.x, y: g.body.y, z: g.body.z, yaw: g.body.yaw, corr: g.corr, cls: g.cls }]); }
     } else if (this.gameoverMsg) this.send(p, this.gameoverMsg);
   }
-  _enter(p) { this.game.addPlayer(p.slot, p); }
+  _enter(p) { this.game.bind(); this.game.addPlayer(p.slot, p); }
 
   onDisconnect(p, ws) {
     if (p.ws !== ws) return;
@@ -186,6 +187,7 @@ export class Room {
     const g = this.phase === 'playing' ? this.game : null;
     const me = g?.players.get(p.slot);
     const act = me && !this.paused;
+    if (act) g.bind();
     switch (msg.t) {
       // ---- the match (most frequent first)
       case 'mv': if (act) g.move(p.slot, msg); break;
@@ -198,6 +200,11 @@ export class Room {
       case 'revive': if (act) g.setRevive(me, !!msg.on); break;
       case 'buy': {
         const err = act && Number.isInteger(msg.i) ? g.buy(me, msg.i) : null;
+        if (err) this.toast(p, err);
+        break;
+      }
+      case 'work': {
+        const err = act ? g.work?.(me) : null;
         if (err) this.toast(p, err);
         break;
       }
@@ -280,11 +287,11 @@ export class Room {
         mover.team = 1 - big;
       }
     }
-    if (this.options.mode !== 'night' && this.playerCount === 1) this.addBots(1);
+    if (!MODES[this.options.mode].coop && this.playerCount === 1) this.addBots(1);
     this.gameoverMsg = null;
     this.brains.clear();
     this.events.length = 0;
-    this.game = new Game({
+    this.game = new (this.options.mode === 'story' ? Campaign : Game)({
       all: (ev) => this.events.push([-1, ev]),
       to: (slot, ev) => this.events.push([slot, ev]),
       over: (result) => { this.result = result; },
@@ -298,7 +305,7 @@ export class Room {
   endGame(result) {
     this.lastResult = result;
     this.gameoverMsg = { t: 'gameover', ...result };
-    console.log(`[room ${this.code}] game over: ${result.mode} ${result.mode === 'night' ? `wave ${result.wave}` : result.scores.join('-')} after ${result.time}s`);
+    console.log(`[room ${this.code}] game over: ${result.mode} ${result.mode === 'story' ? (result.won ? 'won' : `lost at holdout ${result.wave}`) : result.mode === 'night' ? `wave ${result.wave}` : result.scores.join('-')} after ${result.time}s`);
     this.setPhase('gameover');
     this.broadcast(this.gameoverMsg);
   }
@@ -320,6 +327,7 @@ export class Room {
     if (!this.headless && this.humansConnected === 0) return; // nobody watching: freeze
     const g = this.game;
     if (!g || this.phase !== 'playing' || this.paused) return;
+    g.bind();
     for (const p of this.list) {
       if (!p.bot) continue;
       let b = this.brains.get(p.slot);

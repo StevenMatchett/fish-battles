@@ -35,6 +35,7 @@
       </script>
     </div>
     <div id="toasts" role="status"></div>
+    <script>try { globalThis.HEDGEROW_MAP = new URLSearchParams(location.search).get('map') || sessionStorage.getItem('hedgerow.map'); } catch { /* the usual map */ } // see src/travel.js</script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

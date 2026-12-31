@@ -1,9 +1,10 @@
 // In-match overlay: crosshair, ammo, health, scores, kill feed, compass, survey minimap, prompts,
 // scope and death screen. Quiet by default: panels dim when nothing about them has changed for a while.
 import { WEAPONS, MARK as MARKS, MARK_KINDS, DROWNED, DROWNED_KEYS, CLASSES, TEAMS, MODES, SHOP, NIGHT, STANCES, GRENADE } from '@shared/constants.js';
-import { BOUNDS, STATIONS } from '@shared/map.js';
+import { MAP, BOUNDS, STATIONS } from '@shared/map.js';
 import { h, fmtTime } from './dom.js';
-import { state, settings, myInfo, nameOf, isMate } from '../state.js';
+import { state, settings, myInfo, nameOf, isMate, isCoop, isStory } from '../state.js';
+import { Story } from './story.js';
 import { scoreTable } from './menu.js';
 import { touch } from './touch.js';
 import { icon, stanceIcon } from './icons.js';
@@ -16,7 +17,7 @@ const colorOf = (slot) => {
   if (state.options.mode === 'tdm') return TEAMS[state.players.get(slot)?.team ?? 0].color;
   return isMate(slot) ? MATE : FOE;
 };
-const isNight = () => state.options.mode === 'night';
+const isNight = isCoop;
 const TAU = Math.PI * 2;
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
@@ -63,6 +64,7 @@ export class Hud {
     el.append(this.drain, this.scope, this.hurt, this.curtain, this.dirs, this.names, this.marksBox, cross, this.marker, this.confirm, this.chamber,
       h('div.topbar', {}, this.top, this.compass), this.feed, this.banner, this.prompt,
       h('div.bl', {}, this.map, this.vitals), h('div.br', {}, this.scrap, this.arms), this.board, this.dead, this.reel, this.net);
+    this.story = new Story(this);
     this.tags = new Map();
     this.marks = new Map(); // slot -> { x, y, z, ty, id, foe, until, node }: one per player
     this.pings = new Map(); // slot -> time an enemy last fired
@@ -89,7 +91,7 @@ export class Hud {
     this.banner.className = 'banner'; this.confirm.className = 'confirm'; this.pings.clear(); this.board.classList.add('hidden');
     this.el.classList.remove('boarded');
     this.marksBox.replaceChildren(); this.marks.clear(); this.film('');
-    this.cache = {}; this.woke = {};
+    this.cache = {}; this.woke = {}; this.story.reset();
     this.el.classList.toggle('night', isNight());
     this.restart(this.curtain, 'curtain on'); // covers the cut from menu to match
   }
@@ -141,8 +143,13 @@ export class Hud {
       if (off(px, py, 3)) continue;
       g.beginPath(); g.moveTo(px, py - r); g.lineTo(px + r, py); g.lineTo(px, py + r); g.lineTo(px - r, py); g.closePath(); seal('#e2b85c');
     }
+    const c = isStory() && state.snap?.c;
+    if (c) { // the stronghold you are after
+      const st = MAP.STAGES?.[c[0]], d = st?.devices?.[c[6]] || st?.device;
+      if (d) { const m = 9 * s, [dx, dy] = to(d.x, d.z), px = Math.max(m, Math.min(W - m, dx)), py = Math.max(m, Math.min(H - m, dy)); g.beginPath(); g.arc(px, py, 5.6 * s, 0, TAU); g.strokeStyle = halo; g.lineWidth = 4.4 * s; g.stroke(); g.strokeStyle = '#ffcf4a'; g.lineWidth = 2.2 * s; g.stroke(); }
+    }
     const now = performance.now(), mateC = state.options.mode === 'tdm' ? ['#1f5f9e', '#b55312'][myInfo()?.team ?? 0] : '#a9dba6';
-    for (const z of tide) if (Math.hypot(z.x - view.x, z.z - view.z) < 26) dot(z.x, z.z, red, z.kind === 2 ? 4 : 2.5);
+    for (const z of tide) if (Math.hypot(z.x - view.x, z.z - view.z) < 26) dot(z.x, z.z, red, DROWNED[DROWNED_KEYS[z.kind]].scale > 1.2 ? 4 : 2.5);
     for (const p of players) {
       if (p.slot === state.you || !p.alive) continue;
       if (!isMate(p.slot)) {
@@ -259,6 +266,8 @@ export class Hud {
   }
 
   scoreline(snap, night) {
+    this.top.classList.toggle('hidden', isStory()); // the campaign has its own panel
+    if (isStory()) return;
     if (night) {
       const [wave, prep, left, stun] = snap.n;
       this.build(this.top, 'top', `n|${wave}|${prep}|${left}|${stun > 0}`, () => (prep > 0
@@ -290,7 +299,7 @@ export class Hud {
           h('div.bleed', { style: { '--n': secs / NIGHT.bleedOut } }, h('i')), h('p.count-in', {}, `${secs} seconds left`)];
       }
       return [h('h2', {}, me.rs < 0 ? 'Lost to the tide' : 'You fell'), this.killedBy ? h('p', {}, this.killedBy) : null,
-        h('p.count-in', {}, me.rs < 0 ? 'You return when this night is over' : `Back in ${secs}`),
+        h('p.count-in', {}, me.rs < 0 ? isStory() ? 'You return when this stronghold is won, or lost' : 'You return when this night is over' : `Back in ${secs}`),
         h('div.deadclasses', {}, CLASSES.map((c, i) => h(`span${i === me.nc ? '.sel' : ''}`, { onclick: () => this.onClass?.(i) }, h('kbd', {}, String(i + 1)), icon(c.primary), h('b', {}, c.name))))];
     });
   }
@@ -346,6 +355,7 @@ export class Hud {
         const cost = Number(text.match(/(\d+)\s*$/)?.[1] ?? SHOP[offer].cost), short = cost - purse;
         return [touch.on ? null : h('kbd', {}, 'F'), icon(offer), h('span', {}, SHOP[offer].name), h(`b.cost${short > 0 ? '.short' : ''}`, {}, icon('scrap'), String(cost)), short > 0 ? h('small', {}, `${short} more needed`) : null];
       }
+      const act = text.match(/^F (\S.*)$/); if (act) return [touch.on ? null : h('kbd', {}, 'F'), h('span', {}, act[1])];
       const hold = text.match(/^Hold F (.*)$/);
       return hold ? [h('span', {}, 'Hold'), h('kbd', {}, touch.on ? 'the button' : 'F'), icon('revive'), h('span', {}, hold[1])] : [h('span', {}, text)];
     });

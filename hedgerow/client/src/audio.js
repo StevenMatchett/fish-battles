@@ -140,6 +140,23 @@ const RELOAD = {
 const UNDER = { stone: 'stone', plaster: 'stone', brick: 'stone', wood: 'wood', metal: 'metal', dirt: 'dirt', grass: 'grass', cloth: 'dirt', straw: 'grass', leaf: 'grass' };
 const STRUCK = { stone: 'stone', brick: 'stone', plaster: 'plaster', wood: 'wood', metal: 'metal' };
 
+/** A breath of filtered noise: seconds, centre frequency, level, how narrow, delay. */
+let hiss = null;
+function noise(d, f, level, q = 1, wait = 0) {
+  if (!hiss) { hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const a = hiss.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+  const t = ctx.currentTime + wait, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = hiss; s.loop = true; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + Math.min(0.03, d / 4)); g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+  s.connect(b).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + d + 0.02);
+}
+/** A gliding note: [[at, Hz], ...]. */
+function tone(path, d, level, type, ceiling) {
+  const t = ctx.currentTime, o = ctx.createOscillator(), b = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = type; b.type = 'lowpass'; b.frequency.value = ceiling; o.frequency.setValueAtTime(path[0][1], t); for (const [at, f] of path.slice(1)) o.frequency.linearRampToValueAtTime(f, t + at);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+  o.connect(b).connect(g).connect(master); o.start(t); o.stop(t + d + 0.02);
+}
+
 const SOUNDS = {
   shot(at, kind = 'rifle', range) {
     const g = LOUD[kind] || 0.8, big = HEAVY.has(kind);
@@ -193,6 +210,18 @@ const SOUNDS = {
       o.connect(g).connect(master); o.start(t); o.stop(t + 0.18);
     }
   },
+  // ---- the campaign
+  paper() { noise(0.16, 3200, 0.10, 0.5); noise(0.12, 4600, 0.07, 0.6, 0.11); },
+  /** The field telephone: a click and a second of line noise under the first words. */
+  line() { play('click', { gain: 0.3, rate: 0.7, send: 0 }); noise(1.3, 1700, 0.035, 1.6, 0.02); noise(0.05, 2600, 0.12, 1, 0.3); noise(0.04, 2300, 0.1, 1, 0.62); },
+  call() { noise(0.06, 1500, 0.07, 1.2); },
+  winch() { for (let i = 0; i < 9; i++) play(i % 2 ? 'bolt_open' : 'bolt_close', { wait: i * 0.21, gain: 0.34, rate: 0.55, send: 0.4 }); },
+  gate() { play('bolt_open', { gain: 0.6, rate: 0.4, send: 0.6 }); tone([[0, 210], [0.5, 262], [1.1, 188]], 1.2, 0.035, 'sawtooth', 700); play('boom', { wait: 1.3, gain: 0.22, rate: 0.55, dull: 500, send: 0.5 }); },
+  pump() { for (let i = 0; i < 12; i++) play('boom', { wait: 0.2 + i * (0.5 - i * 0.02), gain: 0.16, rate: 0.7 + i * 0.02, dull: 420, send: 0.3 }); noise(4, 500, 0.05, 0.7, 0.4); },
+  shut() { play('boom', { gain: 0.5, rate: 0.42, dull: 700, send: 0.8 }); play('bell', { gain: 0.12, rate: 0.5, send: 0.8, wait: 0.05 }); noise(2.2, 900, 0.09, 0.6, 0.1); },
+  /** The Keeper's own bell: the church's, two octaves down and under water. */
+  toll() { play('bell', { gain: 0.75, rate: 0.42, dull: 1100, send: 0.9, exact: 1, key: 1 }); play('groan', { wait: 0.5, gain: 0.5, rate: 0.5, send: 0.8 }); },
+  lob(at, a, range) { play('swish', { at, range, gain: 0.7, near: 6, rate: 0.55, send: 0.3 }); play('growl', { at, range, gain: 0.5, near: 5, rate: 0.7, send: 0.3 }); },
   click() { play('click', { gain: 0.26, send: 0, exact: 1 }); },
   // asked for by the effects
   strike(at, kind, range) { const s = STRUCK[kind] || 'soft'; play(`strike_${s}`, { at, range, gain: 0.5, near: 3, send: 0.2, late: 1 }); },

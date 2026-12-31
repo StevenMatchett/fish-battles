@@ -5,13 +5,12 @@ import { boxes, lamps, WATER_Y } from '@shared/map.js';
 import { R, rng, hex, mul, vary, solidAt, addMaterial, noise3 } from './town_kit.js';
 import { buildings, sides, STONE, T, inBuilding } from './town_walls.js';
 import { clutter, loaves } from './town_props.js';
+import { SITE } from './site.js';
 
 // ---------------------------------------------------------------- quay
 export function quays(k) {
   // every exposed bank edge over the canal: big worn copings, weed below, mooring rings
-  // [axis it runs along, where, from, to, side the water is on]: west bank, inlet, south bank, and two rims of the island
-  const E = [['z', -13.5, -12, 12, 1], ['x', -12, -13.5, -11.5, 1], ['z', -11.5, -33, -12, 1], ['x', 12, -13.5, 4.5, -1], ['z', 4.5, 12, 33, 1], ['z', -7, -7, 7, -1], ['x', 7, -7, 7, 1]];
-  for (const flip of [1, -1]) for (const [ax, at, a, b, side] of E) {
+  for (const flip of SITE.turns) for (const [ax, at, a, b, side] of SITE.quays) {
     for (let t = a; t < b - 0.05;) {
       const w = Math.min(R.r(0.7, 1.25), b - t), m = t + w / 2, y = -0.09 + R.r(-0.006, 0.01), o = { c: 0.045, jag: 0.012, tint: vary(mul(STONE, 0.72), 0.16) };
       t += w;
@@ -55,11 +54,11 @@ export function debris(k) {
     const per = 2 * (b.x1 - b.x0 + b.z1 - b.z0);
     for (let i = 0; i < per * 2.6; i++) { let q = R() * per, x, z; const w = b.x1 - b.x0, d = b.z1 - b.z0, o = 0.03 + Math.pow(R(), 2) * 0.35; if (q < w) { x = b.x0 + q; z = b.z0 - o; } else if ((q -= w) < d) { x = b.x1 + o; z = b.z0 + q; } else if ((q -= d) < w) { x = b.x0 + q; z = b.z1 + o; } else { x = b.x0 - o; z = b.z0 + q - w; } if (canal(x, z) || solidAt(x, 0.1, z)) continue; pebble(k, x, z, inBuilding(x, z) ? 0.02 : 0.02, R.r(0.02, 0.07)); }
   }
-  for (let i = 0; i < 900; i++) { const x = R.r(-31, 31), z = R.r(-31, 31), g = solidAt(x, 0.005, z); if (!g || g.m !== 'cobble' || solidAt(x, 0.2, z)) continue; pebble(k, x, z, 0.02, R.r(0.015, 0.06)); }
+  for (let i = 0; i < 900; i++) { const x = R.r(-SITE.grit[0], SITE.grit[0]), z = R.r(-SITE.grit[1], SITE.grit[1]), g = solidAt(x, 0.005, z); if (!g || g.m !== 'cobble' || solidAt(x, 0.2, z)) continue; pebble(k, x, z, 0.02, R.r(0.015, 0.06)); }
 }
 
 // ---------------------------------------------------------------- signs (all invented)
-const SIGNS = [
+const SIGNS = SITE.signs || [
   ['ÉPICERIE VAUBRILLE', '#2f4a3e', '#d9c58c'], ['AU CYGNE BOITEUX', '#5b2a22', '#dcc9a0'], ['QUINCAILLERIE ORBEC-DUVAL', '#29394a', '#d2c7a8'], ['CAFÉ DU MÉANDRE', '#3d2b1f', '#d8b979'],
   ['MOULIN DE SAINT-MERLE', '#cbbf9f', '#33291d'], ['BOULANGERIE TOURTEMINE', '#7a5a2c', '#efe2bd'], ['HALLE AU BEURRE', '#c9bd9c', '#40342a'], ['QUAI DES TANNEURS', '#26406b', '#e6e6da'],
   ['RUE DU PUITS SEC', '#26406b', '#e6e6da'], ['PLACE AUX OIES', '#26406b', '#e6e6da'], ['FOURRAGE  -  GRAINES', '#6b6047', '#e0d6b8'], ['CHAPELLE SAINT-MERLE', '#cbbf9f', '#33291d'],
@@ -86,7 +85,7 @@ function signAtlas() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   addMaterial('sign', new THREE.MeshStandardMaterial({ map: t, roughness: 0.7, vertexColors: true }));
 }
-function board(k, i, w, h, x, y, z, ry = 0) { // front to -z
+export function board(k, i, w, h, x, y, z, ry = 0) { // front to -z
   const u0 = (i % 2) / 2, v1 = 1 - Math.floor(i / 2) / 8, d = 0.004;
   k.at(x, y, z, ry, () => {
     k.box('timber', w + 0.06, h + 0.06, 0.035, 0, 0, 0.02, { c: 0.01, tint: 0.7 });
@@ -97,6 +96,7 @@ export function signs(k) {
   signAtlas();
   const find = (kind, east) => buildings.find((b) => b.kind === kind && b.east === east);
   const over = (b, i, pick, w = 2.7) => { for (const s of sides(b)) for (const o of s.ops) if (o.type === 'door' && o.y < 1 && pick(o)) k.at(o.x, 0, o.z, o.rot, () => board(k, i, w, w / 4.6, 0, 2.3 + 0.46 + w / 9.2, -0.075)); };
+  if (SITE.hang) { SITE.hang(buildings, (b, i, w, pick = () => true) => over(b, i, pick, w)); return; }
   const canalSide = (o) => Math.abs(o.x) < 17.1 && Math.abs(o.nx) === 1, square = (o) => (o.x > 0 ? o.nz === 1 : o.nz === -1);
   over(find('row', false), 0, canalSide); over(find('row', true), 2, canalSide); over(find('south', false), 3, square, 2.3); over(find('south', true), 1, square, 2.3);
   over(find('mill', false), 4, (o) => o.nz === 1, 2.2); over(find('mill', true), 5, (o) => o.nz === -1, 2.2); over(find('barn', false), 10, (o) => o.w > 2.2); over(find('barn', true), 10, (o) => o.w > 2.2);
@@ -112,6 +112,7 @@ export function cables(k) {
     k.tube('wire', pts, 0.012, 5);
     for (const p of [a, b]) { k.lathe('ware', [[0.02, 0], [0.045, 0.02], [0.03, 0.05], [0.045, 0.08], [0.02, 0.11]], 8, p[0], p[1] - 0.05, p[2], { tint: hex(0x8f9a90) }); }
   };
+  if (SITE.wires) { for (const [a, b, drop] of SITE.wires) line(a, b, drop); return; }
   for (const s of [1, -1]) {
     const f = (x, y, z) => [x * s, y, z * s];
     line(f(-16.9, 5.55, -2.4), f(-16.9, 5.6, 4.4), 0.5); line(f(-16.9, 5.35, -2.6), f(-16.9, 5.4, 4.7), 0.62); // over the street

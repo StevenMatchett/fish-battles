@@ -11,7 +11,7 @@ single service):
 | `/thirty-one/` | [🃏 Thirty-One](thirty-one/README.md) — the card game at a cartoon bar table |
 | `/reef-guardians/` | [🐚 Reef Guardians](reef-guardians/README.md) — co-op tower defense, one role per player |
 | `/reef-siege/` | [🔫 Reef Siege](reef-siege/README.md) — the same idea in first person: shoot *and* build |
-| `/hedgerow/` | [🌿 Hedgerow](hedgerow/README.md) — first-person shooter: Deathmatch, Team Deathmatch, co-op Night Tide |
+| `/hedgerow/` | [🌿 Hedgerow](hedgerow/README.md) — first-person shooter: Deathmatch, Team Deathmatch, co-op Night Tide, and Upstream, a co-op story |
 | `/<game>/ws` | that game's WebSocket server |
 | `/health` | health check |
 

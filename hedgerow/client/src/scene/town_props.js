@@ -334,4 +334,49 @@ export function grate(k, b) {
     for (let i = 0; i < 9; i++) k.box('limestone', (L + 2.4) / 9 - 0.01, 0.2, 1.3, ((i + 0.5) / 9 - 0.5) * (L + 2.4), 3.55, 1.05, { c: 0.05, jag: 0.008, tint: vary(0.85) });
   });
 }
+/** Great dressed blocks in courses: the dam, and the churchyard wall. */
+export function ashlar(k, b) {
+  const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], face = (ax, s) => {
+    const p = ax === 0 ? 2 : 0, plane = s > 0 ? hi[ax] : lo[ax], L = hi[p] - lo[p], y0 = Math.max(lo[1], -2.4), H = hi[1] - y0;
+    if (L < 0.4) return;
+    const rows = Math.max(1, Math.round(H / 0.52)), h = H / rows;
+    for (let r = 0; r < rows; r++) for (let u = r % 2 ? -0.55 : 0; u < L; u += 1.1) {
+      const a = Math.max(0, u), c = Math.min(L, u + 1.1), y = y0 + (r + 0.5) * h; if (c - a < 0.08) continue;
+      const m = lo[p] + (a + c) / 2, x = ax === 0 ? plane + s * 0.05 : m, z = ax === 0 ? m : plane + s * 0.05;
+      if (solidAt(x + (ax === 0 ? s * 0.06 : 0), y, z + (ax === 2 ? s * 0.06 : 0), b)) continue;
+      const damp = Math.min(1, Math.max(0, 1 - (y + 0.7) / 1.5)), t = vary(mul(STONE, 0.8), 0.22).map((v, i) => v * (1 - damp * [0.5, 0.34, 0.6][i]));
+      if (ax === 0) k.box('limestone', 0.16, h - 0.014, c - a - 0.014, plane - s * 0.05 + R.r(-0.012, 0.012), y, m, { c: 0.03, jag: 0.008, tint: t, hide: s > 0 ? '-x' : '+x' });
+      else k.box('limestone', c - a - 0.014, h - 0.014, 0.16, m, y, plane - s * 0.05 + R.r(-0.012, 0.012), { c: 0.03, jag: 0.008, tint: t, hide: s > 0 ? '-z' : '+z' });
+    }
+  };
+  k.span('stone', b.x0 + 0.04, b.y0, b.z0 + 0.04, b.x1 - 0.04, b.y1 - 0.05, b.z1 - 0.04, { c: 0, tint: 0.35 });
+  face(0, 1); face(0, -1); face(2, 1); face(2, -1);
+  // slabs along the top
+  const X = b.x1 - b.x0, Z = b.z1 - b.z0, nx = Math.max(1, Math.round(X / 1.2)), nz = Math.max(1, Math.round(Z / 1.2));
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const x = b.x0 + ((i + 0.5) / nx) * X, z = b.z0 + ((j + 0.5) / nz) * Z;
+    if (solidAt(x, b.y1 + 0.05, z)) continue;
+    k.box('limestone', X / nx + (nx === 1 ? 0.1 : -0.012), 0.12, Z / nz + (nz === 1 ? 0.1 : -0.012), x, b.y1 - 0.06, z, { c: 0.02, jag: 0.004, tint: vary(mul(STONE, 0.78), 0.16) });
+  }
+}
+/** A headstone, leaning a little, on its kerb. */
+export function grave(k, b) {
+  const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, H = b.y1 - b.y0, kind = Math.floor(R() * 3), tint = vary(mul(STONE, 0.68), 0.3);
+  k.at(x, b.y0 - 0.06, z, R.r(-0.06, 0.06), () => {
+    if (kind === 0) { k.box('limestone', 0.18, H, 0.14, 0, H / 2, 0, { c: 0.025, tint }); k.box('limestone', 0.6, 0.17, 0.13, 0, H * 0.68, 0, { c: 0.025, tint }); } else {
+      const w = 0.33, pts = [[-w, 0], [w, 0]], n = 10; for (let i = 0; i <= n; i++) { const a = (Math.PI * i) / n, r = kind === 1 ? 0.3 : 0.16; pts.push([Math.cos(a) * w, H - r + Math.sin(a) * r]); }
+      k.prism('limestone', pts, -0.07, 0.07, { tint, c: 0.02 });
+    }
+    k.box('stone', 0.78, 0.14, 0.26, 0, 0.09, 0, { c: 0.03, tint: 0.6 });
+    for (const s of [-1, 1]) k.box('stone', 0.07, 0.1, 1.5, s * 0.38, 0.08, 0.85, { c: 0.02, tint: vary(0.62) });
+    k.box('stone', 0.78, 0.1, 0.07, 0, 0.08, 1.6, { c: 0.02, tint: 0.6 });
+  }, R.r(-0.05, 0.09), R.r(-0.07, 0.07));
+}
+/** Iron bars right across the river, on two stone cheeks. */
+export function riverGrate(k, b) {
+  const x = (b.x0 + b.x1) / 2, D = b.z1 - b.z0, y0 = Math.max(b.y0, -2), n = Math.round(D / 0.16);
+  for (let i = 0; i <= n; i++) k.span('metalDark', x - 0.02, y0, b.z0 + (D * i) / n - 0.02, x + 0.02, b.y1 + (i % 2 ? 0.1 : 0.02), b.z0 + (D * i) / n + 0.02, { c: 0.008, tint: vary(0.9, 0.25) });
+  for (const y of [-0.9, -0.1, 0.55, 1.12]) k.box('metalDark', 0.07, 0.09, D, x, y, (b.z0 + b.z1) / 2, { c: 0.012, tint: hex(0x6a4a36, 1.4) });
+  for (const z of [b.z0 + 0.1, b.z1 - 0.1]) k.box('limestone', 0.5, 1.5 - y0, 0.34, x, (1.5 + y0) / 2, z, { c: 0.04, jag: 0.01, tint: vary(mul(STONE, 0.7)) });
+}
 void solidAt;

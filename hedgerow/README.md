@@ -10,6 +10,7 @@ bots fill the rest.
 | 🎯 **Deathmatch** | everyone for themselves, first to the kill limit |
 | ⚔️ **Team Deathmatch** | Kestrels against Foxes |
 | 🌊 **Night Tide** | co-op: the Drowned climb out of the canal every night, in growing waves. Earn scrap, buy guns, ammo, vests and forge upgrades around town, ring the chapel bell to stun them all, revive each other |
+| 🔔 **Upstream** | co-op story: walk up through the drowned village of Haut-Merle at night, take five holdouts one after another, hold each until its work is done, and shut the weir. New kinds of Drowned arrive on the way, and three lost holdouts end it |
 
 ## Running it
 
@@ -30,8 +31,8 @@ npm run bots:hedgerow -- ws://localhost:3000/hedgerow/ws tdm 3 5   # fake humans
 | `Q` / `E` | Lean left / right (peek round corners; your body stays put, your head is what can be hit) |
 | `C` · `Z` or `X` · `Space` | Crouch · prone · jump or stand up |
 | `R` · `1` `2` wheel · `V` · `G` | Reload · switch weapon · melee · grenade |
-| `F` | Buy; hold to revive |
-| Wheel click or `T` | Mark what you're looking at for your team (Team Deathmatch, Night Tide) |
+| `F` | Buy; work a winch, wheel or rope; read a paper; hold to revive |
+| Wheel click or `T` | Mark what you're looking at for your team (Team Deathmatch and both co-op modes) |
 | `Space` while dead | Skip the kill cam |
 | `Tab` · `Esc` | Scoreboard · menu, settings and class |
 
@@ -43,6 +44,10 @@ Aim and lean can be switched from hold to toggle in the menu.
 
 ## How it works
 
+- **Two maps.** `shared/map_town.js` and `shared/map_weir.js`, built with `shared/map_kit.js`. The server switches between them per room;
+  the browser builds one per page load, and reloads into the other when a match needs it (`client/src/travel.js`).
+  What makes a good one, and what that became here: [art/LEVEL_DESIGN.md](art/LEVEL_DESIGN.md).
+- **Upstream.** The rules are in `server/campaign.js`, the words in `shared/story.js`, what moves on the map in `client/src/scene/weir.js`.
 - **Shared code.** `shared/map.js` is one list of boxes. Collision, bullets, bot navigation and the
   renderer all read it. `shared/physics.js` moves bodies identically on the client and the server.
 - **Movement** is predicted by the client and checked by the server (speed, walls); bad moves are sent back.
