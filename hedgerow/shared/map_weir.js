@@ -52,10 +52,10 @@ export function weir() {
   // steps out of the water: [x0, x1, z at the foot, z at the top]
   for (const [x0, x1, a, b] of [
     [28.2, 30.8, 1.9, 4], [38.2, 40.8, 1.9, 4], [18.6, 21.2, 1.9, 4], // A
-    [14.2, 16.8, -0.9, -3], // B
+    [13.5, 16.8, -0.9, -3], // B
     [-6.8, -4.2, -0.9, -3], // C
-    [-16.8, -14.2, 1.9, 4], [9.2, 11.8, 1.9, 4], [-27.4, -24.8, 1.9, 4], // D
-    [-31.8, -29.2, 1.9, 4], [-31.8, -29.2, -0.9, -3], [-41.8, -39.2, 1.9, 4], [-41.8, -39.2, -0.9, -3], // E
+    [-16.8, -14.2, 1.9, 4], [8.5, 11.8, 1.9, 4], [-27.4, -24.8, 1.9, 4], // D
+    [-31.8, -28.5, 1.9, 4], [-31.8, -28.5, -0.9, -3], [-41.8, -39.2, 1.9, 4], [-41.8, -39.2, -0.9, -3], // E
     [21.2, 23.8, 25.1, 23], [44.2, 46.8, -23.1, -21], [-5.8, -3.2, 24.1, 22],
   ]) stairsZ(x0, x1, a, b, BED_Y, 0, 'stone', { step: true });
   for (const [z0, z1, a, b] of [[-26.8, -24.2, 40.1, 38], [-26.8, -24.2, 4.1, 2], [-28.8, -26.2, -21.1, -19]]) stairsX(z0, z1, a, b, BED_Y, 0, 'stone', { step: true });
@@ -91,6 +91,8 @@ export function weir() {
   const barn = (x0, z0, sides) => building({ x0, z0, x1: x0 + 9, z1: z0 + 9.4, floors: 1, h: 3.6, m: 'barn', floorM: 'dirt', ridge: 'x', sides });
 
   // ---------------------------------------------------------------- A: the landing
+  // Nothing may squeeze in where nothing can follow (sim-test looks for such places): behind the lorry, the butcher's and the priest's.
+  hedge(43.2, 29, 47.1, Z, 1.6); hedge(11, -Z, 20, -29, 2.4); hedge(6.6, -12.6, 7.6, -5, 1.6);
   // Start behind a hedge with a lorry; go through the lane, or through the boathouse and along the quay.
   box(43.2, 0, 27.2, 47.1, 1.5, 29, 'truck'); deco('truck', 45.15, 0, 28.1);
   hedge(38.4, 18.2, 39.2, 21.2, 2.3); hedge(38.4, 24.4, 39.2, Z, 2.3);
@@ -102,7 +104,7 @@ export function weir() {
   });
   crate(35.7, 9.7, 0.9); box(32.4, 0, 13.4, 34.2, 0.85, 14.4, 'planks');
   sandbags(25.6, 5.4, 26.3, 8); sandbags(20.2, 10.6, 23, 11.3); crate(26, 12.4, 1.2); crate(26, 13.7, 1);
-  lowWall(31.6, 4.1, 37.4, 4.5, 0.8); crate(37.4, 6.6, 1.2); crate(19.6, 15.6, 1.2);
+  lowWall(31.6, 3.3, 37.4, 3.7, 0.8); crate(37.4, 6.6, 1.2); crate(19.6, 15.6, 1.2);
   hedge(26, 20.4, 33.4, 21.2, 1.5); lowWall(24.9, 22.6, 25.3, 28.6, 1);
   tree(29.4, 25.4); tree(34.6, 23.8); tree(33, 28.2); tree(50.4, 20.4);
   paving(18.5, 4, 40.9, 8.4); paving(21, 8.4, 25, 22.8); paving(25, 21.4, 50, 24.2, 0.015);

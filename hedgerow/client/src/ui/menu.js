@@ -29,11 +29,11 @@ export function classCard(i, sel, onPick) {
 export const CONTROLS = [
   ['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'],
   ['Q / E', 'Lean left / right'], ['C', 'Crouch'], ['Z or X', 'Prone'], ['Space', 'Jump, or stand up'], ['R', 'Reload'],
-  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Buy, use, or hold to revive'], ['Wheel click or T', 'Mark for your team'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
+  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Use, hold to revive'], ['Wheel click or T', 'Mark for your team'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
 ];
 const TOUCH_CONTROLS = [
   ['Left thumb', 'Move'], ['Push further up', 'Sprint'], ['Right thumb', 'Look'], ['Hold Fire', 'Shoot, and drag to look'], ['Aim, lean', 'Tap on, tap off'],
-  ['Double arrow', 'Jump, or stand up'], ['Button by a stall', 'Buy, or hold to revive'], ['Diamond', 'Mark for your team'],
+  ['Double arrow', 'Jump, or stand up'], ['Button that appears', 'Use, or hold to revive'], ['Diamond', 'Mark for your team'],
 ];
 const controlsList = () => h('div.controls', {}, (touch.on ? TOUCH_CONTROLS : CONTROLS).map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v))));
 const modeButton = (k, sel, o) => h(`button.mode${sel ? '.sel' : ''}`, { 'aria-pressed': String(sel), ...o }, icon(k), h('span', {}, h('b', {}, MODES[k].name), h('small', {}, MODES[k].blurb)));

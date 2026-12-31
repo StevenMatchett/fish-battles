@@ -618,9 +618,10 @@ export class Game {
       const dx = near.body.x - z.x, dz = near.body.z - z.z, d = Math.hypot(dx, dz) || 1;
       const eyeZ = { x: z.x, y: z.y + 1.3, z: z.z };
       const level = Math.abs(near.body.y - z.y) < 1.3;
-      if (d < def.reach && level) {
+      // someone on the other side of a wall isn't within reach: keep walking round to them
+      if (d < def.reach && level && canSee(eyeZ, { x: near.body.x, y: near.body.y + near.body.eyeH * 0.8, z: near.body.z })) {
         z.yaw = Math.atan2(-dx, -dz);
-        if (z.atk <= 0 && canSee(eyeZ, { x: near.body.x, y: near.body.y + near.body.eyeH * 0.8, z: near.body.z })) {
+        if (z.atk <= 0) {
           z.atk = def.rate;
           this.out.all({ k: 'swipe', id: z.id });
           this.hurt(near, def.dmg * this.diff.zdmg, z, 'tide');
@@ -643,7 +644,7 @@ export class Game {
       }
     }
     // going nowhere for a long time: back into the canal and out somewhere else
-    if (Math.hypot(z.x - z.ix, z.z - z.iz) > 2 || nd < 3 || this.stun > 0) { z.idle = 0; z.ix = z.x; z.iz = z.z; } else if ((z.idle += dt) > 15) {
+    if (Math.hypot(z.x - z.ix, z.z - z.iz) > 2 || (nd < 3 && z.atk > 0) || this.stun > 0) { z.idle = 0; z.ix = z.x; z.iz = z.z; } else if ((z.idle += dt) > 15) {
       this.drowned.delete(z.id);
       this.queue.push(z.key);
       return;

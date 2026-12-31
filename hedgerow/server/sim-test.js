@@ -11,7 +11,7 @@ import { TICK_RATE, MODES, STANCES, PLAYER, CLASSES, WEAPONS } from '../shared/c
 import { SPAWNS, STATIONS, BED_Y } from '../shared/map.js';
 import { getNav } from '../shared/nav.js';
 import * as maps from '../shared/map.js';
-import { makeBody, stepBody, setStance, eyeOf, overlaps, setGates, floorUnder } from '../shared/physics.js';
+import { makeBody, stepBody, setStance, eyeOf, overlaps, setGates, floorUnder, canSee } from '../shared/physics.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -67,6 +67,27 @@ for (const s of STATIONS) check(`station ${s.key}`, s.x, s.y, s.z);
   setGates(0);
   maps.useMap('town');
 }
+// Places a body can squeeze into where the path grid has nothing in sight: whoever stands there can't be reached.
+for (const id of ['town', 'weir']) {
+  maps.useMap(id);
+  setGates(15);
+  const nav = getNav(), seen = new Set(), todo = [], lost = [];
+  const add = (x, y, z) => {
+    if (y > 1.2 || y < -2 || overlaps(x, y + 0.02, z, 1.75)) return;
+    const f = floorUnder(x, y + 0.1, z), k = `${Math.round(x * 4)},${Math.round(f * 3)},${Math.round(z * 4)}`;
+    if (f < -2 || f > 1.2 || seen.has(k)) return;
+    seen.add(k); todo.push([x, f, z]);
+  };
+  for (let n = 0; n < nav.n; n += 5) if (nav.reach[n] < 65535) add(Math.round(nav.X[n] * 4) / 4, nav.Y[n], Math.round(nav.Z[n] * 4) / 4);
+  while (todo.length) {
+    const [x, y, z] = todo.pop(), n = nav.nodeAt(x, y, z);
+    if (n < 0 || !canSee({ x, y: y + 1.1, z }, { x: nav.X[n], y: nav.Y[n] + 1.1, z: nav.Z[n] })) lost.push(`${x},${z}`);
+    for (const [dx, dz] of [[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) for (const up of [0.4, 0.9]) add(x + dx, y + up, z + dz);
+  }
+  assert(lost.length < 4, `${id}: ${lost.length} spots nobody can be followed to, such as ${lost.slice(0, 6).join(' ')}`);
+  setGates(0);
+}
+maps.useMap('town');
 // ---------------------------------------------------------------- movement: stances, lean, sprint
 {
   const b = makeBody(-34.6, 0, -2, 0);

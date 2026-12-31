@@ -109,6 +109,7 @@ export class Campaign extends Game {
     this.phase = 'hold';
     this.prep = 0;
     this.work_ = 0;
+    this.away = 0;
     this.surge = [true, SURGE[0]];
     this.spawnT = 1.5;
     this.cards = this.act.cards.slice();
@@ -180,6 +181,12 @@ export class Campaign extends Game {
   checkWipe() {
     if (this.phase === 'end' || this.done) return;
     if ([...this.players.values()].some(canUse)) return;
+    this.lose();
+  }
+
+  /** A holdout is gone: once more from the last gate, or that was the last try. */
+  lose() {
+    if (this.regroup > 0) return;
     if (!this.players.size || this.tries <= 0) { this.finish(); return; }
     this.tries--;
     this.regroup = 3.5; // time to see it
@@ -272,6 +279,8 @@ export class Campaign extends Game {
     if (this.held) this.work_ += dt / act.time * (this.crowded ? 0.5 : 1);
     if (was < 0.5 && this.work_ >= 0.5) this.say(`${this.stage.key}.half`);
     if (this.work_ >= 1) { this.won(); return; }
+    this.away = this.held ? 0 : this.away + dt;
+    if (this.away > STORY.away) { this.lose(); return; } // nobody came back to it
 
     // surges and breathers; each surge favours two of the ways in, so it can be read and answered
     if ((this.surge[1] -= dt) <= 0) this.surge = this.surge[0] ? [false, SURGE[1]] : [true, SURGE[0]];
@@ -357,6 +366,11 @@ export class Campaign extends Game {
       return;
     }
     super.tickDrowned(z, dt);
+    if (z.key === 'keeper' && this.keeper && !this.drowned.has(z.id)) { // she got nowhere: under, and up again nearer to somebody
+      this.queue = this.queue.filter((key) => key !== 'keeper');
+      Object.assign(this.keeper, { id: 0, t: 3, left: z.hp / z.maxHp });
+      this.out.all({ k: 'sink', id: z.id, x: r2(z.x), y: r2(z.y), z: r2(z.z), n: this.keeper.sinks });
+    }
   }
 
   throwMud(z, p) {

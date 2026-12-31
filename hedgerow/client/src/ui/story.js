@@ -71,14 +71,14 @@ export class Story {
     if (!c) return;
     const [at, phase, work, inside, , tries, wheel, keeper] = c, s = MAP.STAGES?.[at]; if (!s) return;
     const d = s.devices?.[wheel] || s.device, [thing, , hold] = WORK[d.kind], far = Math.hypot(d.x - b.x, d.z - b.z);
-    const what = phase === 3 ? 'It is done' : phase === 2 ? 'Bring down the Keeper' : phase === 1 ? (inside === 0 ? (at === 4 ? 'Get back to the crest' : `Get back inside ${s.name.toLowerCase()}`) : inside === 2 ? 'Too many of them inside: clear them out' : hold)
+    const what = phase === 3 ? 'It is done' : phase === 2 ? 'Bring down the Keeper' : phase === 1 ? (inside === 0 ? (at === 4 ? 'Get back to the crest or lose it' : `Get back inside ${s.name.toLowerCase()} or lose it`) : inside === 2 ? 'Too many of them inside: clear them out' : hold)
       : at === 4 && wheel ? `Get to the ${wheel === 1 ? 'second' : 'last'} wheel` : far > 22 ? `Make for ${s.name.toLowerCase()}` : `Find ${thing}`;
     const key = `${at}|${phase}|${what}|${tries}|${wheel}`;
     if (key !== this.key) {
       this.key = key;
       const steps = MAP.STAGES.map((q, i) => h(`i${i < at || phase === 3 ? '.done' : i === at ? '.now' : ''}`));
       this.fill = h('b'); this.pct = h('span.pct');
-      this.goal.replaceChildren(h('div.way', { 'aria-hidden': 'true' }, steps), h('div.where', {}, h('b', {}, s.name), s.devices ? h('span', {}, `wheel ${wheel + 1} of 3`) : null, h('span.tries', { 'aria-label': `${tries} tries left` }, Array.from({ length: tries }, () => icon('revive')))),
+      this.goal.replaceChildren(h('div.way', { 'aria-hidden': 'true' }, steps), h('div.where', {}, h('b', {}, s.name), s.devices ? h('span', {}, `${wheel + 1} of 3`) : null, h('span.tries', { 'aria-label': `${tries} tries left` }, Array.from({ length: tries }, () => icon('revive')))),
         h('p', {}, what), phase === 1 || phase === 2 ? h(`div.work${phase === 2 ? '.keeper' : ''}`, {}, this.fill) : '');
     }
     this.goal.classList.toggle('warn', phase === 1 && inside !== 1);
