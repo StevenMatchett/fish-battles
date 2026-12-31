@@ -17,6 +17,9 @@ function solidBox(k, b) {
   const [w, h, d] = size(b), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, east = cx > 0, hw = Math.min(w, d);
   const home = buildings.find((q) => q.kind !== 'hall' && b.x0 > q.x0 - 0.02 && b.x1 < q.x1 + 0.02 && b.z0 > q.z0 - 0.02 && b.z1 < q.z1 + 0.02);
   const inside = home && inBuilding(cx, cz);
+  if (b.draw === 'mass') return P.ashlar(k, b);
+  if (b.draw === 'grave') return P.grave(k, b);
+  if (b.draw === 'post') { k.span('metalDark', b.x0, b.y0, b.z0, b.x1, b.y1 + 0.1, b.z1, { c: 0.02, tint: 1.2 }); k.box('metalDark', 0.4, 0.05, 0.4, cx, b.y1 + 0.3, cz, { c: 0.02 }); return; }
   switch (b.m) {
     case 'none': case 'hedge': case 'bark': return; // nature.js grows these
     case 'grass': case 'cobble': case 'mud': case 'dirt': case 'flag': return groundBox(k, b);
@@ -25,7 +28,7 @@ function solidBox(k, b) {
     case 'hay': return P.hay(k, b);
     case 'truck': return P.lorry(k, b, east ? Math.PI : 0);
     case 'cart': return P.handcart(k, b);
-    case 'iron': if (hw > 0.3) return P.grate(k, b); k.put('lamppost', cx, 0, cz, { ry: east ? Math.PI : 0, up: -1 }); return;
+    case 'iron': if (hw > 0.3) return d > w ? P.riverGrate(k, b) : P.grate(k, b); k.put('lamppost', cx, 0, cz, { ry: east ? Math.PI : 0, up: -1 }); return;
     case 'planks':
       if (home && near(b.y1, 0.02)) return shell(k, b, home); // ground floor boards
       if (home && near(h, 0.2)) return shell(k, b, home); // upper floor
@@ -44,7 +47,7 @@ function solidBox(k, b) {
       if (home?.kind === 'mill' && inside && near(h, 1)) return P.oven(k, b, home.east);
       if (home?.kind === 'chapel' && inside && near(h, 1)) return P.altar(k, b);
       if (home) return shell(k, b, home);
-      if (b.y0 < -1 ) return P.steps(k, b, false);
+      if (b.y0 < -1 || b.step) return P.steps(k, b, false);
       if (near(w, 4.8)) return P.stoneBridge(k, b);
       if (near(b.y0, -0.5)) return P.parapet(k, b);
       if (near(w, 3.2) && near(d, 3.2)) return P.fountain(k, b, boxes.find((q) => near(q.x0, b.x0 + 1.2) && near(q.z0, b.z0 + 1.2) && near(q.y1, 2.4)));

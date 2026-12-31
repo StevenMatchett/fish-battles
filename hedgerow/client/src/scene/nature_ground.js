@@ -2,6 +2,7 @@
 // plants that depend on it: hedges, ivy, grass, flowers, weeds, fallen leaves, puddles.
 import * as THREE from 'three';
 import { boxes, decor, BOUNDS } from '@shared/map.js';
+import { SITE } from './site.js';
 import { TEX, LEAF, PLANT, U, WIND, Cards, leafMaterial, leafShader, random, noise2 } from './nature_foliage.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -30,17 +31,11 @@ const toSolid = new Float32Array(W * H);
   for (let j = 1; j < H; j++) for (let i = 1; i < W - 1; i++) { const k = j * W + i; toSolid[k] = Math.min(toSolid[k], toSolid[k - 1] + D, toSolid[k - W] + D, toSolid[k - W - 1] + E, toSolid[k - W + 1] + E); }
   for (let j = H - 2; j >= 0; j--) for (let i = W - 2; i > 0; i--) { const k = j * W + i; toSolid[k] = Math.min(toSolid[k], toSolid[k + 1] + D, toSolid[k + W] + D, toSolid[k + W + 1] + E, toSolid[k + W - 1] + E); }
 }
-// where feet have worn the grass away: [half width, points...], and the same turned half a circle
-const PATHS = [
-  [0.75, -35, 0.5, -32.6, -2, -29, 0.4, -27, 1], [0.6, -34, -8, -31, -11, -29.8, -15.4, -27, -15, -24, -13.6, -23.4, -12.2], [0.55, -24, -13.6, -19.6, -17, -19.4, -18.8], [0.5, -23, -20.6, -25, -21, -27.4, -17],
-  [0.6, -34, 8, -30.6, 11.6, -29.8, 16.4, -26.6, 16.6, -21.4, 17.4], [0.5, -23, 13.2, -21.4, 17.4], [0.45, -27.2, -11, -27.3, 0, -27.3, 13], [0.45, -26.2, 20, -27.6, 18], [0.55, -17, 23.4, -14, 23, -11.6, 23.6],
-  [0.45, -2.5, 21.4, -0.6, 19, 4.4, 16.8], [0.4, -0.6, 19, -1, 15.6], [0.4, 4.4, 21.5, 3.4, 19, 4, 17], [0.5, -34, -10, -34.4, -18, -31, -24], [0.45, -34, 11, -34.4, 19, -31, 24],
-];
 /** 0 on open grass, towards 1 in the middle of a trodden path. */
 export function wornAt(x, z) {
   let best = 0;
   const wx = x + (noise2(x * 0.7, z * 0.7) - 0.5) * 1.1, wz = z + (noise2(x * 0.7 + 50, z * 0.7) - 0.5) * 1.1;
-  for (const [w, ...p] of PATHS) for (const s of [1, -1]) for (let i = 0; i < p.length - 2; i += 2) {
+  for (const [w, ...p] of SITE.paths) for (const s of SITE.turns) for (let i = 0; i < p.length - 2; i += 2) {
     const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, qx = wx * s - ax, qz = wz * s - az;
     if (Math.abs(qx - dx / 2) > Math.abs(dx) / 2 + 2 || Math.abs(qz - dz / 2) > Math.abs(dz) / 2 + 2) continue;
     const t = Math.min(1, Math.max(0, (qx * dx + qz * dz) / (dx * dx + dz * dz))), d = Math.hypot(qx - dx * t, qz - dz * t);
@@ -78,7 +73,7 @@ export function buildHedges(group) {
   };
   for (const b of boxes) {
     if (b.m !== 'hedge') continue;
-    const rim = Math.abs(b.x0 + b.x1) / 2 > 43 || Math.abs(b.z0 + b.z1) / 2 > 31.5, h = b.y1 - b.y0;
+    const rim = Math.abs(b.x0 + b.x1) / 2 > SITE.rim[0] || Math.abs(b.z0 + b.z1) / 2 > SITE.rim[1], h = b.y1 - b.y0;
     const X = V(1, 0, 0), Z = V(0, 0, 1), dx = b.x1 - b.x0, dz = b.z1 - b.z0;
     // [origin, along, up, outward, length, height]
     const faces = [
@@ -150,14 +145,9 @@ class Patches {
     this.index.clearUpdateRanges(); if (n) this.index.addUpdateRange(0, n); this.index.needsUpdate = true;
   }
 }
-/** Ivy climbing outside walls: [x or z axis of the wall, its outer plane, from, to, height, outward sign]. */
-const IVY = [
-  ['z', -27, -11.9, -8.4, 5.3, -1], ['x', -1.5, -22.6, -20.4, 3.4, 1], ['z', -16, -1.9, -3.6, 4.2, 1],
-  ['z', -27, 7.4, 11, 4.8, -1], ['x', 17, -18, -16.1, 5.6, 1], ['x', -21, -13.9, -12.2, 5.7, 1], ['z', -22, -29, -26, 5.2, -1],
-  ['x', 21, -27.8, -24, 3.1, -1], ['z', -28, 21.2, 23, 3.2, -1],
-];
+/** Ivy climbing outside walls (SITE.ivy). */
 function buildIvy(chunk, R) {
-  for (const turn of [1, -1]) for (const [axis, plane, a, b, top, out] of IVY) {
+  for (const turn of SITE.turns) for (const [axis, plane, a, b, top, out] of SITE.ivy) {
     const n = axis === 'x' ? V(0, 0, out * turn) : V(out * turn, 0, 0), side = V().crossVectors(UP, n), lo = Math.min(a, b), hi = Math.max(a, b);
     const seed = R(0, 50), blocked = (p) => openings.some((d) => Math.abs((axis === 'x' ? p.z : p.x) - (axis === 'x' ? d.z : d.x)) < 0.6 && Math.abs((axis === 'x' ? p.x : p.z) - (axis === 'x' ? d.x : d.z)) < d.w / 2 + (d.type === 'window' ? 0.62 * d.w : 0.2) + 0.12 && p.y > d.y - 0.35 && p.y < d.y + d.h + 0.25);
     for (let c = 0, N = Math.round((hi - lo) * top * 20); c < N; c++) {

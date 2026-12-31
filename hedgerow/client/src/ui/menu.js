@@ -3,10 +3,12 @@ import { touch } from './touch.js';
 import { fileUrl } from '../url.js';
 import { MODES, DIFFICULTY, CLASSES, WEAPONS, TEAMS, MAX_PLAYERS, ROOM_CODE_LENGTH } from '@shared/constants.js';
 import { h, fmtTime } from './dom.js';
-import { state, prefs, settings, saveSettings, isHost, myInfo, canPause } from '../state.js';
+import { ENDING } from '@shared/story.js';
+import { state, prefs, settings, saveSettings, isHost, isCoop, myInfo, canPause } from '../state.js';
 import { sfx, setVolume } from '../audio.js';
 import { icon } from './icons.js';
 import { overlayMarks } from './survey.js';
+import { mapOf } from '@shared/map.js';
 import './loading.js';
 
 const NAMES = ['Sgt. Biscuit', 'Hedge Hopper', 'Muddy Boots', 'Tin Hat', 'Old Clogs', 'Lucky Seven', 'Night Owl', 'Quick Tea'];
@@ -27,7 +29,7 @@ export function classCard(i, sel, onPick) {
 export const CONTROLS = [
   ['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'],
   ['Q / E', 'Lean left / right'], ['C', 'Crouch'], ['Z or X', 'Prone'], ['Space', 'Jump, or stand up'], ['R', 'Reload'],
-  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Buy, or hold to revive'], ['Wheel click or T', 'Mark for your team'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
+  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Buy, use, or hold to revive'], ['Wheel click or T', 'Mark for your team'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
 ];
 const TOUCH_CONTROLS = [
   ['Left thumb', 'Move'], ['Push further up', 'Sprint'], ['Right thumb', 'Look'], ['Hold Fire', 'Shoot, and drag to look'], ['Aim, lean', 'Tap on, tap off'],
@@ -42,15 +44,21 @@ const ORDERS = {
   tdm: () => [`${TEAMS[0].name} against ${TEAMS[1].name}`, 'Both sides start behind the hedges and meet at the market, an island in the canal. Four bridges reach it, or you can wade.', [['Win', `${MODES.tdm.score} kills`], ['Time', `${MODES.tdm.minutes} minutes`]]],
   night: () => ['Hold until morning, every night', 'The Drowned climb out of the canal where the arrows point. Earn scrap, spend it at the stalls, and never leave anyone lying.', [['Win', 'There is no winning'], ['Time', 'As long as you last']]],
 };
+ORDERS.story = () => ['Walk up to the weir and shut it', 'Somebody has to turn the water off. Cross the drowned village by night, take five strongholds one after another, and hold each until its work is done. A voice on the telephone knows the way.', [['Win', 'Shut all three gates'], ['Time', 'About 15 minutes']]];
+const SHEET = { town: ['ui/saint-merle.webp', 'Survey map of Saint-Merle: a market island in the canal, with houses on both banks', 1152, 864], weir: ['ui/haut-merle.webp', 'Survey map of Haut-Merle: a village along a river, with the weir at its western end', 1664, 960] };
 function fillSheet(sheet, mode) {
+  const [src, alt, width, height] = SHEET[mapOf(mode)], img = sheet.querySelector('img'), url = fileUrl(src);
+  if (img.getAttribute('src') !== url) { Object.assign(img, { alt, width, height }); img.src = url; }
   const [title, text, facts] = ORDERS[mode]();
   sheet.querySelector('.marks').innerHTML = overlayMarks(mode);
   sheet.querySelector('.orders').replaceChildren(h('h2', {}, title), h('p', {}, text), h('dl', {}, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))));
 }
 const briefing = () => h('section.sheet.briefing', { 'aria-label': 'Briefing' },
-  h('div.sheet-map', {}, h('img', { src: fileUrl('ui/saint-merle.webp'), alt: 'Survey map of Saint-Merle: a market island in the canal, with houses on both banks', width: 1152, height: 864 }), h('div.marks')),
+  h('div.sheet-map', {}, h('img'), h('div.marks')),
   h('div.orders', { 'aria-live': 'polite' }));
 
+
+const HOLDS = ['the landing', 'the school', 'the church', 'the pump house', 'the weir'];
 
 export class Menus {
   constructor(el, net) {
@@ -157,7 +165,7 @@ export class Menus {
     const all = [...state.players.values()];
     const rosters = o.mode === 'tdm'
       ? TEAMS.map((t, i) => h('div.roster', { style: { '--c': t.color } }, h('h3', {}, t.name), all.filter((p) => p.team === i).map(row)))
-      : [h('div.roster.wide', { style: { '--c': '#26261f' } }, h('h3', {}, o.mode === 'night' ? 'The town watch' : 'Everyone for themselves'), all.map(row))];
+      : [h('div.roster.wide', { style: { '--c': '#26261f' } }, h('h3', {}, MODES[o.mode].coop ? 'The town watch' : 'Everyone for themselves'), all.map(row))];
     const copy = btn('', 'Copy invite link', () => navigator.clipboard?.writeText(link).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = link; }));
     const bots = (n) => this.net.send({ t: 'add_bots', count: n }), full = { disabled: all.length >= MAX_PLAYERS };
     this.show(h('div.screen.lobby', {},
@@ -168,11 +176,11 @@ export class Menus {
           h('h2', {}, 'Match'),
           h('div.modes', {}, Object.keys(MODES).map((k) => modeButton(k, k === o.mode, { disabled: !host, onclick: () => { sfx('click'); this.setMatch({ mode: k }); } }))),
           MODES[o.mode].scores[0] ? h('div.option', {}, h('span', {}, 'Kills to win'), pick(MODES[o.mode].scores.map((s) => [s, String(s)]), o.score, (score) => this.setMatch({ score }))) : null,
-          h('div.option', {}, h('span', {}, o.mode === 'night' ? 'Difficulty' : 'Bot skill'),
+          h('div.option', {}, h('span', {}, MODES[o.mode].coop ? 'Difficulty' : 'Bot skill'),
             pick(Object.entries(DIFFICULTY).map(([k, d]) => [k, d.name]), o.difficulty, (difficulty) => this.setMatch({ difficulty })))),
         h('section.sheet.roll', {}, h('h2', {}, 'Roll call', h('small', {}, `${all.length} of ${MAX_PLAYERS}`)),
           h('div.rosters', {}, rosters),
-          host ? h('div.row', {}, btn('', 'Add a bot', () => bots(1), full), btn('', 'Fill with bots', () => bots(Math.max(1, (o.mode === 'night' ? 4 : 8) - all.length)), full)) : null),
+          host ? h('div.row', {}, btn('', 'Add a bot', () => bots(1), full), btn('', 'Fill with bots', () => bots(Math.max(1, (MODES[o.mode].coop ? 4 : 8) - all.length)), full)) : null),
         h('section.panel.kit-panel', {}, h('h2', {}, 'Your class'), h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === me?.cls, (c) => this.pickClass(c)))),
           host ? btn('.primary.big', 'Start match', () => { this.rename(); this.net.send({ t: 'start' }); }) : h('p.wait', {}, 'Waiting for the host to start…')),
       )));
@@ -191,7 +199,7 @@ export class Menus {
       const seg = h('div.seg', { style: { gridColumn: 'span 2' } }, list.map(([v, name]) => h(`button${settings[key] === v ? '.sel' : ''}`, { onclick: (e) => { sfx('click'); settings[key] = v; saveSettings(); for (const b of seg.children) b.classList.toggle('sel', b === e.currentTarget); } }, name)));
       return h('div.set', {}, h('span', {}, label), seg);
     };
-    const night = state.options.mode === 'night';
+    const night = isCoop();
     this.show(h('div.screen.pause', {}, h('div.cols', {},
       h('section.panel', {}, h('h2', {}, canPause() ? 'Paused' : 'Menu'), btn('.primary.big', 'Back to the fight', () => this.net.resume()),
         touch.on ? slider('Touch sensitivity', 'touchSens', 0.3, 3, 0.05) : slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
@@ -208,7 +216,7 @@ export class Menus {
     this.open = 'over';
     const me = g.players.find((p) => p.slot === state.you);
     let title, sub;
-    if (g.mode === 'night') { title = `The town fell on night ${g.wave}`; sub = `You held Saint-Merle for ${fmtTime(g.time)}`; } else if (g.mode === 'tdm') {
+    if (g.mode === 'story') { const [t, s] = ENDING[g.won ? 'won' : 'lost']; title = t; sub = `${s} ${g.won ? 'Upstream' : `You reached ${HOLDS[g.wave - 1] || 'the weir'}`} in ${fmtTime(g.time)}.`.replace('Upstream in', 'It took you'); } else if (g.mode === 'night') { title = `The town fell on night ${g.wave}`; sub = `You held Saint-Merle for ${fmtTime(g.time)}`; } else if (g.mode === 'tdm') {
       title = g.winner < 0 ? 'A draw' : g.winner === me?.team ? 'Victory' : 'Defeat';
       sub = `${TEAMS[0].name} ${g.scores[0]} – ${g.scores[1]} ${TEAMS[1].name}`;
     } else { title = g.winner === state.you ? 'Victory' : `${g.players[0].name} wins`; sub = `You came ${g.players.indexOf(me) + 1} of ${g.players.length}`; }
@@ -219,7 +227,7 @@ export class Menus {
 }
 
 export function scoreTable(players, mode) {
-  const night = mode === 'night', saves = !night || players.some((p) => p.revives !== undefined); // live scores don't carry revives
+  const night = MODES[mode].coop, saves = !night || players.some((p) => p.revives !== undefined); // live scores don't carry revives
   const cols = [['Name', (p) => p.name], ['Kills', (p) => p.kills], saves && [night ? 'Revives' : 'Assists', (p) => (night ? p.revives : p.assists) ?? ''], ['Deaths', (p) => p.deaths],
     night ? ['Score', (p) => p.score] : ['K/D', (p) => (p.kills / Math.max(1, p.deaths)).toFixed(1)]].filter(Boolean);
   const table = (list, cap, c) => h('table.scores', { style: { '--c': c || 'inherit' } }, cap ? h('caption', {}, cap) : null,

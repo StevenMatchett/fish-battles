@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { BED_Y } from '@shared/map.js';
 import { material, scaleOf } from './materials.js';
+import { SITE } from './site.js';
 import { TEX, LEAF, Cards, leafMaterial, random, noise2 } from './nature_foliage.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -11,20 +12,17 @@ class Soup {
   quad(pts, n, uvs, cols) { const b = this.p.length / 3; pts.forEach((p, k) => { this.p.push(...p); this.n.push(...n); this.uv.push(...uvs[k]); this.c.push(...cols[k]); }); this.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   mesh(mat) { const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.uv, 2], ['color', this.c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(this.i); return new THREE.Mesh(g, mat); }
 }
-const rise = (x, z) => { const d = Math.max(0, Math.hypot(Math.max(0, Math.abs(x) - 50), Math.max(0, Math.abs(z) - 38)) - 22); return d * 0.045 * (0.4 + noise2(x * 0.012 + 7, z * 0.012 + 2)) * Math.min(1, Math.abs(Math.abs(x) - 8) / 26); };
+const rise = SITE.far.lift ?? ((x, z) => { const d = Math.max(0, Math.hypot(Math.max(0, Math.abs(x) - 50), Math.max(0, Math.abs(z) - 38)) - 22); return d * 0.045 * (0.4 + noise2(x * 0.012 + 7, z * 0.012 + 2)) * Math.min(1, Math.abs(Math.abs(x) - 8) / 26); });
 
 export function buildFar(group) {
   const R = random(31);
   // ---- fields: a coarse grid with the canal cut out of it
-  const S = new Soup(), E = 210, xs = [], zs = [];
-  for (const q of [-210, -170, -135, -108, -88, -74, -62, -50, -34, -20, -11.5, -4.5, 4.5, 11.5, 20, 34, 50, 62, 74, 88, 108, 135, 170, 210]) xs.push(q);
-  for (const q of [-210, -170, -135, -105, -82, -64, -50, -38, -20, 0, 20, 38, 50, 64, 82, 105, 135, 170, 210]) zs.push(q);
+  const S = new Soup(), E = 210, { xs, zs, cut, wet, inner: [IX, IZ], arms = [], river } = SITE.far;
   const FIELDS = [[0.105, 0.125, 0.036], [0.20, 0.175, 0.07], [0.085, 0.115, 0.034], [0.145, 0.145, 0.05], [0.13, 0.10, 0.055]];
   const field = (x, z) => FIELDS[Math.floor(noise2(Math.floor((x + z * 0.12) / 37) * 5.3, Math.floor((z - x * 0.1) / 31) * 7.1) * 4.99)];
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < xs.length - 1; i++) {
     const [x0, x1, z0, z1] = [xs[i], xs[i + 1], zs[j], zs[j + 1]];
-    if (x0 >= -50 && x1 <= 50 && z0 >= -38 && z1 <= 38) continue;
-    if ((x0 === -11.5 && x1 === -4.5 && z1 <= -38) || (x0 === 4.5 && x1 === 11.5 && z0 >= 38)) continue;
+    if ((!river && x0 >= -IX && x1 <= IX && z0 >= -IZ && z1 <= IZ) || cut(x0, x1, z0, z1)) continue;
     const c = field((x0 + x1) / 2, (z0 + z1) / 2), P = (x, z) => [x, rise(x, z) - 0.005, z];
     S.quad([P(x0, z1), P(x1, z1), P(x1, z0), P(x0, z0)], [0, 1, 0], [[x0, z1], [x1, z1], [x1, z0], [x0, z0]].map((q) => [q[0] / 9, q[1] / 9]), [c, c, c, c]);
   }
@@ -37,11 +35,16 @@ export function buildFar(group) {
   };
   // bed and banks of the canal past the last box
   const mud = [0.055, 0.048, 0.03], turf = [0.07, 0.08, 0.03];
-  for (const [s, a, b] of [[-1, -11.5, -4.5], [1, 4.5, 11.5]]) {
+  for (const [s, a, b] of arms) {
     const z0 = s * 38, z1 = s * E, uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
     S.quad(s < 0 ? [[a, BED_Y, z0], [b, BED_Y, z0], [b, BED_Y, z1], [a, BED_Y, z1]] : [[a, BED_Y, z1], [b, BED_Y, z1], [b, BED_Y, z0], [a, BED_Y, z0]], [0, 1, 0], uv, [mud, mud, mud, mud]);
     const wall = (x, nx) => { const lo = [x + nx * 0.25, BED_Y], hi = [x, 0], f = nx * s < 0 ? [z0, z1] : [z1, z0]; S.quad([[lo[0], lo[1], f[0]], [lo[0], lo[1], f[1]], [hi[0], hi[1], f[1]], [hi[0], hi[1], f[0]]], [nx, 0.3, 0], uv, [mud, mud, turf, turf]); };
     wall(a, 1); wall(b, -1);
+  }
+  if (river) { // running on to the east
+    const [x0, a, b] = river, uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    S.quad([[x0, BED_Y, b], [E, BED_Y, b], [E, BED_Y, a], [x0, BED_Y, a]], [0, 1, 0], uv, [mud, mud, mud, mud]);
+    for (const [z, n] of [[a, 1], [b, -1]]) S.quad([[x0, BED_Y, z + n * 0.25], [E, BED_Y, z + n * 0.25], [E, rise(E, z), z], [x0, 0, z]], [0, 0.3, n], uv, [mud, mud, turf, turf]);
   }
   const ground = S.mesh(land); land.side = THREE.DoubleSide; ground.receiveShadow = false; group.add(ground);
 
@@ -50,13 +53,14 @@ export function buildFar(group) {
   const bush = (x, z, s, k, cell = 'thorn', y = rise(x, z)) => {
     for (let q = 0; q < 2; q++) { const a = R(0, 3.14) + q * 1.57, r = V(Math.cos(a), 0, Math.sin(a)); cards.add({ base: V(x, y - s * 0.12, z), up: V(R(-0.15, 0.15), 1, R(-0.15, 0.15)).normalize(), right: r, w: s * R(1, 1.35), h: s, cell: LEAF[cell], normal: (p, n) => n.set(p.x - x, 0.5 * s + p.y - y, p.z - z), tint: tint(k * R(0.8, 1.1)), shade0: 0.32, shade1: 0.95, nu: 1, nv: 1, bend: 0, wind0: 0, wind1: 0.4, flip: R() < 0.5 }); }
   };
-  const row = (x0, z0, x1, z1, step, s) => { const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / step); for (let i = 0; i < n; i++) { const t = (i + R()) / n, x = x0 + (x1 - x0) * t + R(-0.7, 0.7), z = z0 + (z1 - z0) * t + R(-0.7, 0.7); if (!(Math.abs(Math.abs(x) - 8) < 5.5 && x * z > 0)) bush(x, z, s * R(0.75, 1.3), 0.9); } };
+  const row = (x0, z0, x1, z1, step, s) => { const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / step); for (let i = 0; i < n; i++) { const t = (i + R()) / n, x = x0 + (x1 - x0) * t + R(-0.7, 0.7), z = z0 + (z1 - z0) * t + R(-0.7, 0.7); if (!wet(x, z)) bush(x, z, s * R(0.75, 1.3), 0.9); } };
   for (const s of [-1, 1]) {
     row(-110, s * 52, 110, s * 56, 1.7, 3); row(-120, s * 78, 120, s * 72, 2.4, 3.6); row(-140, s * 106, 140, s * 112, 3.2, 4.6);
     row(s * 64, -60, s * 60, 60, 1.8, 3); row(s * 84, -90, s * 88, 90, 2.6, 3.8); row(s * 116, -110, s * 112, 110, 3.4, 5);
     for (const x of [-84, -46, -24, 30, 58, 92]) row(x * s, s * 53, (x + 4) * s, s * 108, 2.6, 3);
     for (const z of [-34, 6, 38]) row(s * 62, z, s * 114, z + 6, 2.6, 3);
-    for (let i = 0; i < 70; i++) { const z = s * (38.6 + i * 1.05 * (1 + i * 0.006)), e = i % 2 ? 1 : -1; bush(s * 8 + e * R(3.7, 5.2), z, R(0.7, 1.9), 0.95, i % 5 ? 'thorn' : 'beech', -0.35); }
+    if (river) for (let i = 0; i < 35; i++) bush(66 + i * 1.6 * (1 + i * 0.01), 0.5 + s * R(3.8, 5.4), R(0.7, 1.9), 0.95, i % 5 ? 'thorn' : 'beech', -0.3);
+    else for (let i = 0; i < 70; i++) { const z = s * (38.6 + i * 1.05 * (1 + i * 0.006)), e = i % 2 ? 1 : -1; bush(s * 8 + e * R(3.7, 5.2), z, R(0.7, 1.9), 0.95, i % 5 ? 'thorn' : 'beech', -0.35); }
   }
   const brush = new THREE.Mesh(cards.geometry(), leafMaterial({ map: TEX.leaves, normalMap: TEX.leavesN, thru: 0.4 }));
   group.add(brush);
@@ -64,7 +68,7 @@ export function buildFar(group) {
   const W = new Soup();
   for (const [r, h, k, seg] of [[128, 13, 0.62, 150], [176, 22, 0.55, 130]]) for (let i = 0; i < seg; i++) {
     const at = (j) => { const a = (j / seg) * Math.PI * 2, q = r * (1 + 0.1 * noise2(Math.cos(a) * 4 + 9, Math.sin(a) * 4 + 9)); return [Math.cos(a) * q, Math.sin(a) * q * 0.92, h * (0.55 + 0.35 * noise2((j % seg) * 0.21, r) + 0.45 * noise2((j % seg) * 0.83, r + 5))]; };
-    const A = at(i), B = at(i + 1), y0 = 0, n = [-A[0] / r, 0.45, -A[1] / r], lo = [k * 0.6, k * 0.62, k * 0.6], hi = [k, k * 1.02, k * 0.95], u = (i * 2 * Math.PI * r) / seg / 11, u1 = ((i + 1) * 2 * Math.PI * r) / seg / 11;
+    const A = at(i), B = at(i + 1), y0 = river ? Math.max(0, rise(A[0], A[1]) - 1.5) : 0, n = [-A[0] / r, 0.45, -A[1] / r], lo = [k * 0.6, k * 0.62, k * 0.6], hi = [k, k * 1.02, k * 0.95], u = (i * 2 * Math.PI * r) / seg / 11, u1 = ((i + 1) * 2 * Math.PI * r) / seg / 11;
     W.quad([[B[0], y0, B[1]], [A[0], y0, A[1]], [A[0], y0 + A[2], A[1]], [B[0], y0 + B[2], B[1]]], n, [[u1, 0], [u, 0], [u, A[2] / 11], [u1, B[2] / 11]], [lo, lo, hi, hi]);
   }
   const wood = W.mesh(new THREE.MeshStandardMaterial({ map: TEX.thicket, vertexColors: true, roughness: 1, side: THREE.DoubleSide })); group.add(wood);

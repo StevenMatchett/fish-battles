@@ -379,21 +379,25 @@ export class Campaign extends Game {
   speedOf(p, sprint) { return super.speedOf(p, sprint) * (this.slicks.length && this.inMud(p.body) ? STORY.slick.slow : 1); }
 
   // ---------------------------------------------------------------- bots
+  /** Whether this person has stayed on the spot for a while. */
+  idle(p) {
+    const a = (p.stood ||= { x: p.body.x, z: p.body.z, t: this.time });
+    if (flat(a, p.body) > 1.5) p.stood = { x: p.body.x, z: p.body.z, t: this.time };
+    return this.time - p.stood.t > STORY.idle;
+  }
   inReach(s) { return s.part === this.at || s.part === this.at - 1; }
   orders(p) {
     if (this.phase === 'end') return null;
-    const team = [...this.players.values()], lead = team.find((q) => !q.bot && canUse(q)), humans = team.some((q) => !q.bot);
+    const team = [...this.players.values()], lead = team.find((q) => !q.bot && canUse(q) && !this.idle(q));
     const [x0, z0, x1, z1] = this.zone, d = this.device, i = team.indexOf(p);
     if (this.phase === 'hold') { // spread out over the holdout
       if (this.stage.devices) return { key: `h${this.wheel}${i}`, x: -44.4, y: d.y, z: d.z + ((i % 4) - 1.5) * 2.2, r: 1.2 };
       const a = [[0.2, 0.2], [0.8, 0.8], [0.8, 0.2], [0.2, 0.8]][i % 4], n = this.nav.nodeAt(x0 + (x1 - x0) * a[0], 0, z0 + (z1 - z0) * a[1]);
       return n < 0 ? { key: `h${this.at}`, x: d.x, y: d.y, z: d.z, r: 4 } : { key: `h${this.at}${i % 4}`, x: this.nav.X[n], y: this.nav.Y[n], z: this.nav.Z[n], r: 1.6 };
     }
-    if (humans || this.phase === 'boss') {
-      if (lead && !lead.bot) return null; // stay with them
-      return { key: `b${i}`, x: -44.4, y: 3, z: (i % 4) * 3 - 5, r: 1.5 };
-    }
-    // no human left to follow: go and do it
+    if (lead) return null; // stay with them
+    if (this.phase === 'boss') return { key: `b${i}`, x: -44.4, y: 3, z: (i % 4) * 3 - 5, r: 1.5 };
+    // nobody to follow, or they have stood still for a while: go and do it, which also brings back the fallen
     const s = this.stage.devices ? { x: d.x + 1.2, z: d.z } : { x: d.x, z: d.z + (d.kind === 'pump' ? 1.4 : 1.1) };
     return { key: `d${this.at}${this.wheel}`, ...s, y: d.y, r: 1.4, work: this.quiet < 6 };
   }

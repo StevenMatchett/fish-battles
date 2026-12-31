@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { WATER_Y, lamps } from '@shared/map.js';
 import { floorUnder, rayWorld, rayHit } from '@shared/physics.js';
 import { model, preload } from './assets.js';
-import { state } from '../state.js';
+import { state, isCoop } from '../state.js';
 import { sfx, ambience, earHeight } from '../audio.js';
 import { Particles, T, SP, SM, M } from './fx_particles.js';
 import { Decals } from './fx_decals.js';
@@ -410,7 +410,7 @@ export class Fx {
   }
 
   /** The bell: a wall of mist driven outwards, rippling as it goes. */
-  ring(x, y, z) {
+  ring(x, y, z, inside = true) {
     const m = this.waves[y > 1 ? 1 : 0], lowRing = y <= 1;
     m.position.set(x, 0, z); m.userData.t = lowRing ? 0 : -0.35; m.userData.h = lowRing ? 2.6 : 1.8;
     if (!lowRing) return;
@@ -419,7 +419,7 @@ export class Fx {
       this.parts.add({ x: x + Math.cos(a) * 0.6, y: R(0.3, 0.9), z: z + Math.sin(a) * 0.6, vx: Math.cos(a) * d * 1.5, vz: Math.sin(a) * d * 1.5, drag: 1.5, life: R(2.2, 4), s0: 0.8, s1: R(2.6, 4), grow: 1.4, asp: 0.7, rot: R(-0.3, 0.3), a: 0.34, f: SM.wisp(), col: [0.75, 0.86, 0.88], fin: 0.04, fout: 0.2, plane: [0, 1, 0, 0], soft: 0.5, lamp: 0.15 });
     }
     // the bell hangs inside: a second front picks up beyond the walls
-    for (let i = 0; i < 64; i++) {
+    if (inside) for (let i = 0; i < 64; i++) {
       const a = (i / 64) * TAU + R(-0.04, 0.04), r0 = 8.5, d = R(9, 22), px = x + Math.cos(a) * r0, pz = z + Math.sin(a) * r0, f = floorUnder(px, 1.2, pz, 0.02), base = f < WATER_Y ? WATER_Y : 0;
       this.parts.add({ x: px, y: base + R(0.3, 0.9), z: pz, vx: Math.cos(a) * d * 1.3, vz: Math.sin(a) * d * 1.3, drag: 1.3, wait: 0.22, life: R(2, 3.8), s0: 1.2, s1: R(2.8, 4.6), grow: 1.4, asp: 0.7, rot: R(-0.3, 0.3), a: 0.42, f: i % 3 ? SM.wisp() : SM.billow(), col: [0.75, 0.86, 0.88], fin: 0.06, fout: 0.2, plane: [0, 1, 0, base], soft: 0.5, lamp: 0.12 });
     }
@@ -428,7 +428,7 @@ export class Fx {
   }
 
   update(dt) {
-    const night = (state.screen === 'game' || state.screen === 'over') && state.options.mode === 'night';
+    const night = (state.screen === 'game' || state.screen === 'over') && isCoop();
     this.setNight(night);
     ambience(night ? 'night' : 'day');
     earHeight(this.parts.cam.y);

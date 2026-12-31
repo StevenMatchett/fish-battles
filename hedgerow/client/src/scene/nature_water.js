@@ -1,9 +1,10 @@
 // The canal: murky, slow water with reflections, scum along the walls, and a bend it flows round.
 import * as THREE from 'three';
 import { boxes, WATER_Y, BED_Y } from '@shared/map.js';
+import { SITE } from './site.js';
 import { TEX, U } from './nature_foliage.js';
 
-const X = 14, Z = 40, STEP = 0.125, W = (X * 2) / STEP, H = (Z * 2) / STEP;
+const [X, Z] = SITE.water.half, STEP = 0.125, W = (X * 2) / STEP, H = (Z * 2) / STEP;
 /** Distance to the nearest thing standing in the water, in metres / 2. */
 function shoreMap() {
   const d = new Float32Array(W * H).fill(9);
@@ -12,7 +13,7 @@ function shoreMap() {
     for (let j = Math.max(0, Math.round((b.z0 + Z) / STEP)); j < Math.min(H, Math.round((b.z1 + Z) / STEP)); j++) for (let i = Math.max(0, Math.round((b.x0 + X) / STEP)); i < Math.min(W, Math.round((b.x1 + X) / STEP)); i++) d[j * W + i] = 0;
   }
   // the banks carry on past the end of the map
-  for (let j = 0; j < H; j++) { const z = (j + 0.5) * STEP - Z; if (Math.abs(z) > 38) for (let i = 0; i < W; i++) { const x = (i + 0.5) * STEP - X, c = z < 0 ? -8 : 8; if (Math.abs(x - c) > 3.5) d[j * W + i] = 0; } }
+  for (let j = 0; j < H; j++) { const z = (j + 0.5) * STEP - Z; for (let i = 0; i < W; i++) if (SITE.water.dry((i + 0.5) * STEP - X, z)) d[j * W + i] = 0; }
   const a = STEP, e = STEP * 1.414;
   for (let j = 1; j < H; j++) for (let i = 1; i < W - 1; i++) { const k = j * W + i; d[k] = Math.min(d[k], d[k - 1] + a, d[k - W] + a, d[k - W - 1] + e, d[k - W + 1] + e); }
   for (let j = H - 2; j >= 0; j--) for (let i = W - 2; i > 0; i--) { const k = j * W + i; d[k] = Math.min(d[k], d[k + 1] + a, d[k + W] + a, d[k + W + 1] + e, d[k + W - 1] + e); }
@@ -27,7 +28,7 @@ const LOOK = {
   night: { body: 0x070a09, rough: 0.07, glint: 0.55, mirror: 0.85, edge: 0.8, ripple: 0.17 },
 };
 // stretches of open water: x0, z0, x1, z1
-const WET = [[-11.5, -90, -4.5, -12], [-13.5, -12, 13.5, -7], [-13.5, -7, -7, 7], [7, -7, 13.5, 7], [-13.5, 7, 13.5, 12], [4.5, 12, 11.5, 90]];
+const { wet: WET } = SITE.water;
 const REACHES = WET.map(([a, b, c, d]) => new THREE.Box3(new THREE.Vector3(a, WATER_Y - 0.1, b), new THREE.Vector3(c, WATER_Y, d)));
 export class Water {
   /** hide: objects left out of the mirror image (grass, loose leaves). */
@@ -44,8 +45,7 @@ export class Water {
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vP;\nvoid main() { vP = position;');
       s.fragmentShader = s.fragmentShader.replace('void main() {', /* glsl */`varying vec3 vP;
         uniform sampler2D uShore, uScum, uWaveN, uMirror; uniform mat4 uMirrorM; uniform float uTime, uMirrorOn, uGlint, uGain, uEdge, uRipple;
-        // water runs down the north arm, across the middle and out of the south arm
-        vec2 flowAt(vec2 p) { float mid = (1.0 - smoothstep(2.2, 5.0, abs(p.y))) * (1.0 - smoothstep(7.5, 11.0, abs(p.x))); return normalize(mix(vec2(0.0, 1.0), vec2(1.0, 0.25), mid)); }
+        vec2 flowAt(vec2 p) { ${SITE.water.flow} }
         vec3 wave(vec2 p, vec2 f) {
           vec2 q = vec2(dot(p, vec2(-f.y, f.x)), dot(p, f)); // along the stream
           vec3 a = texture2D(uWaveN, q * 0.23 - vec2(uTime * 0.004, uTime * 0.022)).xyz * 2.0 - 1.0, b = texture2D(uWaveN, p.yx * 0.61 + vec2(uTime * 0.019, -uTime * 0.013)).xyz * 2.0 - 1.0, c = texture2D(uWaveN, p * 1.9 + uTime * vec2(0.03, 0.041)).xyz * 2.0 - 1.0;
@@ -53,7 +53,7 @@ export class Water {
         }
         void main() {`)
         .replace('#include <map_fragment>', /* glsl */`
-          float shore = texture2D(uShore, (vP.xz + vec2(${X.toFixed(1)}, ${Z.toFixed(1)})) / ${(X * 2).toFixed(1)} * vec2(1.0, ${(X / Z).toFixed(5)})).r * 2.0;
+          float shore = texture2D(uShore, (vP.xz + vec2(${X.toFixed(1)}, ${Z.toFixed(1)})) / vec2(${(X * 2).toFixed(1)}, ${(Z * 2).toFixed(1)})).r * 2.0;
           vec2 flow = flowAt(vP.xz); vec3 view = normalize(cameraPosition - vP); float far = length(cameraPosition - vP);
           vec2 drift = vP.xz - flow * uTime * 0.05;
           vec3 wv = wave(vP.xz, flow);
@@ -93,12 +93,14 @@ export class Water {
             radiance = mix(radiance, min(seen, vec3(6.0)), uMirrorOn * (1.0 - cover * 0.8));
           }`);
     };
-    // the arms run on out of the map
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(X * 2, 300, 1, 1).rotateX(-Math.PI / 2).translate(0, WATER_Y, 0), mat);
+    // it runs on out of the map
+    const [pw, pd, px, pz] = SITE.water.plane;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd, 1, 1).rotateX(-Math.PI / 2).translate(px, WATER_Y, pz), mat);
     this.mesh.receiveShadow = true;
     this.mesh.onBeforeRender = (r, s, c) => this.mirror(r, s, c);
     this.mesh.frustumCulled = false; // it also reports which camera is drawing
     group.add(this.mesh);
+    if (SITE.water.lake) { const [w, d, x, z, y] = SITE.water.lake; group.add(this.lake = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z), mat)); }
     this.cam = new THREE.PerspectiveCamera(); this.cam.isReflection = true;
     this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4();
     this.pos = new THREE.Vector3(); this.plane = new THREE.Plane(); this.q = new THREE.Vector4(); this.clip = new THREE.Vector4(); this.size = new THREE.Vector2();

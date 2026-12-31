@@ -2,12 +2,13 @@
 // body and shots, interpolation of everyone else, and the render loop.
 import * as THREE from 'three';
 import {
-  STAND, CROUCH, PRONE, STANCES, PLAYER, WEAPONS, WEAPON_KEYS, CLASSES, SWAP_TIME, INTERP_MS, NIGHT, SHOP, TEAMS, MODES, GRENADE, MELEE,
+  STAND, CROUCH, PRONE, STANCES, PLAYER, WEAPONS, WEAPON_KEYS, CLASSES, SWAP_TIME, INTERP_MS, NIGHT, SHOP, TEAMS, MODES, GRENADE, MELEE, STORY,
   shotDirs, spreadOf, angDiff,
 } from '@shared/constants.js';
-import { STATIONS } from '@shared/map.js';
-import { makeBody, stepBody, setStance, eyeOf, rayWorld, rayHit, rayBody, canSee, inWater, tooDeep } from '@shared/physics.js';
-import { state, on, prefs, settings, nameOf, isMate, myInfo, canPause } from './state.js';
+import { STATIONS, MAP, WATER_Y } from '@shared/map.js';
+import { makeBody, stepBody, setStance, eyeOf, rayWorld, rayHit, rayBody, canSee, inWater, tooDeep, setGates } from '@shared/physics.js';
+import { state, on, prefs, settings, nameOf, isMate, isCoop, isStory, myInfo, canPause } from './state.js';
+import { elsewhere, travel, errand } from './travel.js';
 import { createConnection, send } from './net.js';
 import { Menus } from './ui/menu.js';
 import { Hud } from './ui/hud.js';
@@ -80,6 +81,7 @@ const net = {
   send,
   join(o) {
     unlock();
+    if (o.solo && elsewhere(o.solo) && travel(o.solo, o)) return;
     pending = { solo: o.solo, created: !o.room };
     prefs.del('session');
     connect({ t: 'join', name: o.name, cls: o.cls, room: o.room });
@@ -122,7 +124,7 @@ on('net:msg', (m) => {
       history.replaceState(null, '', `${import.meta.env.BASE_URL}?room=${m.room}`);
       if (pending?.created) send({ t: 'set_options', ...menus.lastMatch(pending.solo) });
       if (pending?.solo) {
-        send({ t: 'add_bots', count: pending.solo === 'night' ? 3 : 7 });
+        send({ t: 'add_bots', count: MODES[pending.solo].coop ? 3 : 7 });
         send({ t: 'start' });
         grab();
       }
@@ -162,12 +164,14 @@ function onLobby(m) {
 }
 
 function enterMatch() {
+  if (elsewhere(state.options.mode) && travel(state.options.mode)) return; // the other map: back in a moment
   state.screen = 'game';
   state.gameover = null;
   snaps = [];
   clock = null;
   film.clear(); people.clear(); fx.clear(); hud.reset();
-  const night = state.options.mode === 'night';
+  const night = isCoop();
+  setGates(0); world.weir?.reset(); lastMask = 0;
   world.setNight(night);
   vm.setNight(night);
   vm.setEnvironment?.(scene.environment, scene.environmentIntensity);
@@ -176,7 +180,7 @@ function enterMatch() {
   sleeve(state.you);
   $('hud').classList.remove('hidden');
   menus.hide();
-  hud.say(MODES[state.options.mode].name, night ? 'Stay together. Revive the fallen. Spend your scrap.' : state.options.mode === 'tdm' ? `You fight for the ${TEAMS[t].name}` : `First to ${state.options.score} kills`);
+  hud.say(MODES[state.options.mode].name, isStory() ? 'Go up to the weir. Shut it.' : night ? 'Stay together. Revive the fallen. Spend your scrap.' : state.options.mode === 'tdm' ? `You fight for the ${TEAMS[t].name}` : `First to ${state.options.score} kills`);
   grab();
 }
 const sleeve = (slot) => vm.setSleeve(state.options.mode === 'tdm' ? TEAMS[state.players.get(slot)?.team ?? 0].cloth : 0x5d6b52);
@@ -201,7 +205,8 @@ function leaveMatch() {
 
 // ---------------------------------------------------------------- snapshots
 const P = (a) => ({ slot: a[0], x: a[1], y: a[2], z: a[3], yaw: a[4], pitch: a[5], stance: a[6], lean: a[7], alive: !!(a[8] & 1), down: !!(a[8] & 2), ads: !!(a[8] & 4), sprint: !!(a[8] & 8), air: !!(a[8] & 16), reload: !!(a[8] & 32), shield: !!(a[8] & 64), gun: a[9], hp: a[14] });
-const Z = (a) => ({ id: a[0], kind: a[1], x: a[2], y: a[3], z: a[4], yaw: a[5], hp: a[6] });
+const Z = (a) => ({ id: a[0], kind: a[1], x: a[2], y: a[3], z: a[4], yaw: a[5], hp: a[6], still: !!(a[7] & 1), ward: !!(a[7] & 2) });
+let lastMask = 0; // which gates of the campaign stand open
 
 function onSnap(m) {
   if (state.screen !== 'game') return;
@@ -213,6 +218,7 @@ function onSnap(m) {
   state.me = m.me;
   film.record({ ...snaps.at(-1), g: m.g }, m.ev || []);
   if (!film.on) fx.setNades(m.g);
+  if (m.c && m.c[4] !== lastMask) { setGates(m.c[4]); if (m.c[4]) sfx('gate'); lastMask = m.c[4]; }
   if (m.me) syncSelf(m.me);
   for (const e of m.ev || []) onEvent(e);
 }
@@ -229,7 +235,7 @@ function syncSelf(s) {
 
 /** What others see and hear of a fight, live or in the kill cam. `eyes`: whose view this is. */
 function show(e, eyes) {
-  const mine = e.s === eyes, wet = state.options.mode === 'night';
+  const mine = e.s === eyes, wet = isCoop();
   if (e.k === 'boom') {
     fx.boom(e.x, e.y, e.z);
     sfx('boom', { x: e.x, z: e.z }, undefined, 110);
@@ -300,11 +306,24 @@ function onEvent(e) {
     case 'zdie': fx.puff(e.x, e.y + 1, e.z, 16, 0x5f8f6c, 3, 0.08, 0.7); sfx('splat', { x: e.x, z: e.z }, undefined, 40); break;
     case 'wave': hud.say(`Night ${e.n}`, `${e.count} Drowned are climbing out of the canal`); sfx('wave'); break;
     case 'clear': hud.say('The tide goes out', `Night ${e.n} survived. +${NIGHT.wavePay} scrap`); sfx('clear'); break;
-    case 'bell': { const b = STATIONS.find((s) => s.key === 'bell'); fx.ring(b.x, 0.6, b.z); fx.ring(b.x, 1.6, b.z); sfx('bell'); hud.note(h('div', {}, `${nameOf(e.s)} rang the bell`)); break; }
+    case 'bell': { const b = STATIONS.find((s) => s.key === 'bell'); fx.ring(b.x, 0.6, b.z, !isStory()); fx.ring(b.x, 1.6, b.z); sfx('bell'); hud.note(h('div', {}, `${nameOf(e.s)} rang the bell`)); break; }
     case 'mark': sfx('mark', null, hud.mark(e)); break;
     case 'down': hud.note(h('div', {}, h('b', {}, nameOf(e.s)), ' is down')); if (mine) sfx('hurt'); break;
     case 'up': hud.note(h('div', {}, h('b', {}, nameOf(e.s)), ' is back up')); if (mine) { sfx('clear'); setStance(me.body, CROUCH); } break;
     case 'bought': sfx('buy'); toast(SHOP[e.key].name); break;
+    // ---- the campaign (server/campaign.js)
+    case 'say': hud.story.say(e.id); break;
+    case 'work': sfx(['winch', 'line', 'bell', 'pump', 'winch'][e.i]); if (e.i === 2) fx.ring(-8.5, 0.6, -18); break;
+    case 'won': hud.say(e.i === 4 ? 'The weir is shut' : `${MAP.STAGES[e.i].name} is yours`, e.i === 4 ? '' : 'The way on is open. Catch your breath and spend your scrap.'); sfx('clear'); break;
+    case 'shut': sfx('shut'); break;
+    case 'surge': sfx('wave'); hud.say('', 'More of them are coming'); break;
+    case 'keeper': hud.say('The Keeper', 'She does not want it shut'); sfx('wave'); me.shake = 1; break;
+    case 'sink': fx.splash(e.x, e.z, 5); sfx('toll'); hud.say('', 'She has gone under. Put out the lamps.'); break;
+    case 'toll': fx.ring(e.x, 0.6, e.z, false); sfx('toll'); me.shake = Math.min(1.5, me.shake + 0.5); break;
+    case 'fallen': sfx('clear'); hud.say('The Keeper has fallen', 'One wheel left'); break;
+    case 'lob': world.weir?.lob(e.a, e.b); sfx('lob', { x: e.a[0], z: e.a[2] }, undefined, 40); setTimeout(() => { if (e.b[1] < WATER_Y) fx.splash(e.b[0], e.b[2], 1.6); else fx.puff(e.b[0], e.b[1] + 0.15, e.b[2], 18, 0x2a2218, 3.4, 0.09, 0.6); sfx('splat', { x: e.b[0], z: e.b[2] }, undefined, 34); }, STORY.slick.flight * 1000); break;
+    case 'retry': hud.say('They have it back', `${e.left} ${e.left === 1 ? 'try' : 'tries'} left`); sfx('wave'); break;
+    case 'ebb': sfx('clear'); break;
     default: break;
   }
 }
@@ -437,17 +456,22 @@ function reload() {
 let near = null;
 function findUse(players) {
   near = null;
-  if (state.options.mode !== 'night' || !me.alive) return;
+  if (!isCoop() || !me.alive) return;
   const b = me.body;
   for (const p of players) if (p.down && p.slot !== state.you && Math.hypot(p.x - b.x, p.z - b.z) < NIGHT.reviveRange && Math.abs(p.y - b.y) < 1.5) { near = { revive: p.slot }; return; }
+  if (isStory()) { const u = hud.story.use(b); if (u) { near = u; return; } }
   let bd = NIGHT.useRange;
   STATIONS.forEach((s, i) => { const d = Math.hypot(s.x - b.x, s.z - b.z); if (d < bd && Math.abs(s.y - b.y) < 1.5) { bd = d; near = { buy: i }; } });
 }
 function use() {
-  if (near?.revive !== undefined) { me.reviving = true; send({ t: 'revive', on: true }); } else if (near) send({ t: 'buy', i: near.buy });
+  if (near?.work) send({ t: 'work' });
+  else if (near?.note !== undefined) hud.story.read(hud.story.open === near.note ? null : near.note);
+  else if (near?.revive !== undefined) { me.reviving = true; send({ t: 'revive', on: true }); } else if (near?.buy !== undefined) send({ t: 'buy', i: near.buy });
 }
 
 // ---------------------------------------------------------------- simulation of my own body
+/** Standing in what a dredger threw? The server slows you by the same amount. */
+const muddy = (b) => !!state.snap?.m?.some(([, x, y, z]) => Math.hypot(x - b.x, z - b.z) < STORY.slick.r && Math.abs(b.y - y) < 0.8);
 function control(dt) {
   const b = me.body;
   const w = WEAPONS[gun()?.key || 'pip'];
@@ -476,7 +500,7 @@ function control(dt) {
   const l = Math.max(1, Math.hypot(f, s)); // half a push on the stick is half the speed
   const wish = { x: (-Math.sin(b.yaw) * f + Math.cos(b.yaw) * s) / l, z: (-Math.cos(b.yaw) * f - Math.sin(b.yaw) * s) / l };
   const c = CLASSES[myInfo()?.cls ?? 0];
-  const speed = (me.sprint ? PLAYER.sprint : STANCES[b.stance].speed) * (c.speed || 1) * w.move * (1 - 0.35 * me.ads);
+  const speed = (me.sprint ? PLAYER.sprint : STANCES[b.stance].speed) * (c.speed || 1) * w.move * (1 - 0.35 * me.ads) * (muddy(b) ? STORY.slick.slow : 1);
   const jump = keys.has('Space') && b.stance === STAND;
   const y0 = b.y, air = b.air;
   for (let left = dt; left > 1e-5; left -= 1 / 60) stepBody(b, wish, speed, jump, lean, Math.min(left, 1 / 60));
@@ -577,6 +601,10 @@ let groanT = 3;
 
 function placeCamera(dt, t) {
   if (state.screen !== 'game' || !state.me) {
+    if (MAP.id === 'weir') { // up the river, towards the weir
+      camera.position.set(-24.6 + Math.sin(t * 0.05) * 1.5, 4.6, 6.6 + Math.cos(t * 0.05)); camera.rotation.set(-0.1, 1.32 + Math.sin(t * 0.07) * 0.2, 0);
+      return 62;
+    }
     // menus: drift over the quay, looking across the water to the market
     camera.position.set(Math.sin(t * 0.05) * 2 - 12.5, 5.2, 13 + Math.cos(t * 0.05) * 1.5);
     camera.rotation.set(-0.12, -0.75 + Math.sin(t * 0.07) * 0.25, 0);
@@ -593,7 +621,7 @@ function placeCamera(dt, t) {
   }
   if (!me.alive && !me.down) {
     // dead: watch a teammate at night, or the spot where you fell
-    const mate = state.options.mode === 'night' && drawn.p.find((p) => p.alive && p.slot !== state.you);
+    const mate = isCoop() && drawn.p.find((p) => p.alive && p.slot !== state.you);
     const at = mate || b, yaw = mate ? mate.yaw : b.yaw, back = 3.4;
     const y = at.y + 2.1, d = Math.max(0.4, rayWorld(at.x, y, at.z, Math.sin(yaw), 0, Math.cos(yaw), back) - 0.25);
     camera.position.set(at.x + Math.sin(yaw) * d, y, at.z + Math.cos(yaw) * d);
@@ -648,9 +676,10 @@ function frame(now) {
   listen(camera.position.x, camera.position.z, camera.rotation.y);
 
   if (live || !inGame) {
-    people.update(dt, drawn.p, drawn.z, film.on ? film.by : me.alive || me.down ? state.you : -1, (s) => (state.options.mode === 'tdm' ? state.players.get(s)?.team ?? 0 : state.options.mode === 'night' ? 0 : -1));
+    people.update(dt, drawn.p, drawn.z, film.on ? film.by : me.alive || me.down ? state.you : -1, (s) => (state.options.mode === 'tdm' ? state.players.get(s)?.team ?? 0 : isCoop() ? 0 : -1));
     if (film.on && live) { fx.setNades(film.nades); for (const e of played.acts) show(e, film.by); }
     fx.update(dt);
+    world.weir?.update(dt, inGame && isStory() ? state.snap?.c : null, state.snap?.m);
   }
   if (live) footsteps(dt);
   // ---- render: scene, hands and post effects (scene/post.js) ----
@@ -669,17 +698,18 @@ function frame(now) {
   }
   post.render({ ...world.frameInfo(), dt, time: t, vm: hands ? vm : null, ads: hands && !WEAPONS[g.key].scope && settings.aimBlur ? (k ? k.aim : me.ads) : 0 });
   // ---- end render ----
-  if (inGame) overlay(g, k);
+  if (inGame) overlay(g, k, dt);
   perf(now, raw * 1000, performance.now() - began, quality, post);
 }
 
-function overlay(g, k) {
+function overlay(g, k, tick) {
   const H = canvas.clientHeight, W = canvas.clientWidth, w = g && WEAPONS[g.key];
   const spread = w ? spreadOf(w, k ? { stance: k.stance, air: k.air, moving: k.speed > 0.6 } : me.body, k ? k.aim : me.ads) : 0.03;
   hud.frame({ film: !!k, alive: me.alive, ads: k ? k.aim : me.ads, sprint: k ? k.sprint : me.sprint, stance: me.body.stance, key: g?.key, ammo: g?.ammo ?? 0, reserve: g?.reserve ?? 0, reloading: k ? !!k.reload : me.reloadT > 0, spreadPx: (Math.tan(spread) / Math.tan((camera.fov * Math.PI) / 360)) * (H / 2) });
   hud.minimap({ x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y }, drawn.p, drawn.z);
   findUse(drawn.p);
-  if (near?.revive !== undefined) hud.prompts(`Hold F to revive ${nameOf(near.revive)}`, state.me.rv);
+  if (near?.text) hud.prompts(`F ${near.text}`);
+  else if (near?.revive !== undefined) hud.prompts(`Hold F to revive ${nameOf(near.revive)}`, state.me.rv);
   else if (near) {
     const s = STATIONS[near.buy].key, cost = s === 'forge' ? SHOP.forge.cost * (state.me.fg + 1) : SHOP[s].cost, bell = state.snap.n[4];
     hud.prompts(s === 'forge' && state.me.fg >= NIGHT.forgeMax ? 'Your weapons are as good as they get' : s === 'bell' && bell > 0 ? `The bell is still swinging (${bell}s)` : `F  ${SHOP[s].icon} ${SHOP[s].name}  ·  ⚙ ${cost}`);
@@ -698,11 +728,13 @@ function overlay(g, k) {
     tags.push({ slot: p.slot, text: p.down ? `✚ ${nameOf(p.slot)}` : p.slot === state.you ? 'You' : nameOf(p.slot), color: p.down ? '#ff8a6b' : null, x: (proj.x * 0.5 + 0.5) * W, y: (-proj.y * 0.5 + 0.5) * H });
   }
   hud.labels(tags);
-  hud.placeMarks((x, y, z) => {
+  const place = (x, y, z) => {
     const d = proj.set(x, y, z).distanceTo(camera.position), behind = proj.applyMatrix4(camera.matrixWorldInverse).z > -0.05;
     proj.set(x, y, z).project(camera);
     return { x: proj.x, y: proj.y, behind, d };
-  }, drawn.z, W, H);
+  };
+  hud.placeMarks(place, drawn.z, W, H);
+  if (isStory()) hud.story.frame(tick, me.body, place, W, H);
 }
 
 const gait = new Map();
@@ -729,5 +761,6 @@ function resize() {
 const session = prefs.get('session', null), wanted = new URLSearchParams(location.search).get('room');
 menus.join();
 if (session && wanted && session.room === wanted.toUpperCase()) connect({ t: 'join', name: prefs.get('name', ''), room: session.room, token: session.token });
+else { const e = errand(); if (e) net.join(e); }
 requestAnimationFrame(frame);
 if (new URLSearchParams(location.search).has('debug')) window.__game = { renderer, post, quality, settings, me, state, keys, mouse, camera, world, people, vm, fx, net, send, film, hud, get drawn() { return drawn; }, setStance };

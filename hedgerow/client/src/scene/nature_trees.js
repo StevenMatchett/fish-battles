@@ -1,6 +1,7 @@
 // Trees: branching trunks grown from a seed, with sprays of leaves on the twigs.
 import * as THREE from 'three';
 import { decor, BOUNDS } from '@shared/map.js';
+import { SITE } from './site.js';
 import { TEX, LEAF, Cards, leafMaterial, leafDepth, random } from './nature_foliage.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -111,16 +112,17 @@ export function buildTrees(group) {
     put(near[kind], d.x, 0, d.z, 1, R(0.93, 1.06));
   });
   // beyond the edge: trees standing in the far hedgerows, thick enough to close the view
-  const clear = (x, z) => !(z < 0 && x > -14 && x < -2) && !(z > 0 && x > 2 && x < 14);
+  const { trees: clear, lift = () => 0, river } = SITE.far;
   const ring = (dist, step, jitter, lo, hi) => {
     for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
       const X = BOUNDS.x + 3 + dist, Z = BOUNDS.z + 3 + dist, L = Math.hypot((bx - ax) * X, (bz - az) * Z), n = Math.round(L / step);
-      for (let i = 0; i < n; i++) { const t = (i + R(-0.35, 0.35)) / n, x = (ax + (bx - ax) * t) * X + R(-jitter, jitter), z = (az + (bz - az) * t) * Z + R(-jitter, jitter), s = R(lo, hi); if (clear(x, z)) put(far[Math.floor(R(0, 3))], x, -0.05, z, s, s * R(0.9, 1.15)); }
+      for (let i = 0; i < n; i++) { const t = (i + R(-0.35, 0.35)) / n, x = (ax + (bx - ax) * t) * X + R(-jitter, jitter), z = (az + (bz - az) * t) * Z + R(-jitter, jitter), s = R(lo, hi); if (clear(x, z)) put(far[Math.floor(R(0, 3))], x, lift(x, z) - 0.05, z, s, s * R(0.9, 1.15)); }
     }
   };
   ring(5, 9, 1.4, 0.75, 1.1); ring(17, 7.5, 3.5, 0.95, 1.4); ring(38, 10, 6, 1.1, 1.6);
   // poplars down both banks of the canal, where the view runs furthest
-  for (const [side, x0, x1] of [[-1, -13.6, -2.4], [1, 2.4, 13.6]]) for (let i = 0; i < 9; i++) for (const x of [x0, x1]) put(far[2], x + R(-0.4, 0.4), 0, side * (39 + i * 9 + R(-1, 1)), R(1.05, 1.25), R(1.15, 1.45));
+  if (river) for (let i = 0; i < 9; i++) for (const z of [river[1] - 2, river[2] + 2]) put(far[2], 58 + i * 9 + R(-1, 1), lift(58 + i * 9, z), z + R(-0.4, 0.4), R(1.05, 1.25), R(1.15, 1.45));
+  else for (const [side, x0, x1] of [[-1, -13.6, -2.4], [1, 2.4, 13.6]]) for (let i = 0; i < 9; i++) for (const x of [x0, x1]) put(far[2], x + R(-0.4, 0.4), 0, side * (39 + i * 9 + R(-1, 1)), R(1.05, 1.25), R(1.15, 1.45));
   const add = (geo, mat, n, shadow, depth) => {
     const m = new THREE.InstancedMesh(geo, mat, n);
     m.castShadow = shadow; m.receiveShadow = shadow; m.frustumCulled = false; m.count = 0;

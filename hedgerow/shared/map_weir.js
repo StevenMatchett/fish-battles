@@ -57,8 +57,8 @@ export function weir() {
     [-16.8, -14.2, 1.9, 4], [9.2, 11.8, 1.9, 4], [-27.4, -24.8, 1.9, 4], // D
     [-31.8, -29.2, 1.9, 4], [-31.8, -29.2, -0.9, -3], [-41.8, -39.2, 1.9, 4], [-41.8, -39.2, -0.9, -3], // E
     [21.2, 23.8, 25.1, 23], [44.2, 46.8, -23.1, -21], [-5.8, -3.2, 24.1, 22],
-  ]) stairsZ(x0, x1, a, b, BED_Y, 0, 'stone');
-  for (const [z0, z1, a, b] of [[-26.8, -24.2, 40.1, 38], [-26.8, -24.2, 4.1, 2], [-28.8, -26.2, -21.1, -19]]) stairsX(z0, z1, a, b, BED_Y, 0, 'stone');
+  ]) stairsZ(x0, x1, a, b, BED_Y, 0, 'stone', { step: true });
+  for (const [z0, z1, a, b] of [[-26.8, -24.2, 40.1, 38], [-26.8, -24.2, 4.1, 2], [-28.8, -26.2, -21.1, -19]]) stairsX(z0, z1, a, b, BED_Y, 0, 'stone', { step: true });
 
   // edge of the world
   hedge(-42, -Z - 1.5, X + 1.5, -Z, 3.4); hedge(-42, Z, X + 1.5, Z + 1.5, 3.4);
@@ -138,7 +138,7 @@ export function weir() {
   deco('belltower', 8.5, 5, 17.4);
   turn(false);
   box(-26, 0, -25, -16, 1, -14, 'grass'); // the graveyard, a metre up
-  stairsX(-20.8, -18.2, -14.6, -16, 0, 1, 'stone'); stairsZ(-22.8, -20.2, -12.6, -14, 0, 1, 'stone');
+  stairsX(-20.8, -18.2, -14.6, -16, 0, 1, 'stone', { step: true }); stairsZ(-22.8, -20.2, -12.6, -14, 0, 1, 'stone', { step: true });
   for (const [x, z] of [[-24.6, -23.4], [-22.4, -23.4], [-20.2, -23.4], [-18, -23.4], [-24.6, -20.4], [-22.4, -20.6], [-19.6, -20.8], [-24.8, -17.4], [-22.6, -17.2], [-19.4, -16.6], [-17.4, -17.4]]) box(x - 0.36, 1, z - 0.1, x + 0.36, 1.95, z + 0.1, 'stone', { draw: 'grave' });
   sandbags(-11.6, -10.6, -9.4, -9.9); lowWall(-14, -13.4, -13.6, -9.6, 1); crate(-3, -13.4, 1.2); crate(-2.2, -8.4, 1.2);
   hedge(-1.4, -21, -0.6, -15.4, 2.3); lowWall(-3.4, -21.6, -1.4, -21.2, 1); box(-25.4, 0, -8.6, -23.4, 1.2, -6.6, 'hay');
@@ -171,8 +171,8 @@ export function weir() {
   mass(W0, BED_Y - 1, -OZ, W1, 6, -LEN); mass(W0, BED_Y - 1, LEN, W1, 6, OZ); // its shoulders
   mass(W0, TOP, -LEN, W0 + 0.35, TOP + 0.9, LEN);
   for (const [a, b] of [[-LEN, -19], [-17, -6.8], [-5.2, 5.2], [6.8, 18], [20, LEN]]) mass(W1 - 0.3, TOP, a, W1, TOP + 1, b); // gaps: two stairs, two places to jump down
-  stairsZ(W1, W1 + 1.8, 13, 18, 0, TOP, 'stone'); mass(W1, 0, 18, W1 + 1.8, TOP, 20);
-  stairsZ(W1, W1 + 1.8, -12, -17, 0, TOP, 'stone'); mass(W1, 0, -19, W1 + 1.8, TOP, -17);
+  stairsZ(W1, W1 + 1.8, 13, 18, 0, TOP, 'stone', { step: true }); mass(W1, 0, 18, W1 + 1.8, TOP, 20);
+  stairsZ(W1, W1 + 1.8, -12, -17, 0, TOP, 'stone', { step: true }); mass(W1, 0, -19, W1 + 1.8, TOP, -17);
   for (const z of [-13.4, 4.9, 14.6]) crate(W0 + 1.5, z, 1.1, TOP); // on the crest
   bridge(-36.2);
   building({ x0: -39, z0: -28, x1: -32, z1: -21.6, floors: 1, m: 'stone', floorM: 'planks', ridge: 'x', sides: { s: [[door(-36.6), win(-33.6)]], w: [[win(-25)]], e: [[door(-25)]] } }); // the keeper's cabin

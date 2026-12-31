@@ -79,7 +79,7 @@ export class People {
         this.drowned.set(z.id, r);
         this.scene.add(r.root);
       }
-      r.pose({ ...z, stance: 0, pitch: 0, lean: 0, sprint: z.kind === 1 }, dt);
+      r.pose({ ...z, stance: 0, pitch: 0, lean: 0, sprint: z.kind === 1 || z.kind === 6 }, dt);
     }
     for (const [id, r] of this.drowned) if (!seen.has(id)) { this.drowned.delete(id); this.bury(r); }
     this.corpses = this.corpses.filter((r) => r.fall(dt) || (this.scene.remove(r.root), false));

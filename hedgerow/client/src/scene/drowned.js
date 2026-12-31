@@ -10,6 +10,8 @@ import { LITE } from './lite.js';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { preload, model } from './assets.js';
+import { DROWNED, DROWNED_KEYS } from '@shared/constants.js';
+import { LOOKS, dress } from './drowned_props.js';
 
 const NAMES = ['wader', 'eel', 'barge'];
 NAMES.forEach((n) => preload(`drowned_${n}`));
@@ -63,20 +65,20 @@ function frame(dir, hinge, out) {
 }
 
 const TINTS = { wader: [0xffffff, 0xd9d2bf, 0xc3cfc9, 0xe3cfb8, 0xaeb7a2], eel: [0xffffff, 0xc9d6d2, 0xd8ccb4], barge: [0xffffff, 0xe0d6c4] };
-function makeMaterial(k, name) {
+function makeMaterial(k, name, tints = TINTS[name]) {
   const m = k.mat.clone();
-  m.color.set(TINTS[name][Math.floor(Math.random() * TINTS[name].length)]);
+  m.color.set(tints[Math.floor(Math.random() * tints.length)]);
   if (LITE) { m.normalMap = m.aoMap = m.roughnessMap = m.metalnessMap = null; m.roughness = 0.6; m.metalness = 0; }
   m.emissiveIntensity = 2.6;
-  m.userData.sway = { value: new V3() };
+  m.userData.sway = { value: new V3() }; m.userData.ward = { value: 0 };
   // weed and hair live in the right-hand strip of the atlas; they lag behind the body
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.sway = m.userData.sway;
+    sh.uniforms.sway = m.userData.sway; sh.uniforms.ward = m.userData.ward;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 sway;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (uv.x > 0.8955) { float hang = uv.y * uv.y; transformed += sway * hang * (0.75 + 0.5 * fract(uv.x * 311.0 + position.x * 7.0)); }');
     // a film of water catches the sky at grazing angles, so the outline holds against the dark
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float rim = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += vec3(0.42, 0.58, 0.68) * rim * rim * rim * RIM; }')
-      .replace('#include <common>', '#include <common>\n#define RIM 0.006');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float rim = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += vec3(0.42, 0.58, 0.68) * rim * rim * rim * RIM + vec3(0.10, 0.62, 0.42) * rim * rim * ward; }')
+      .replace('#include <common>', '#include <common>\nuniform float ward;\n#define RIM 0.006');
   };
   m.customProgramCacheKey = () => 'drowned';
   return m;
@@ -123,12 +125,13 @@ const SPINE = ['hips', 'spine', 'chest', 'neck', 'head'];
 
 class DrownedRig {
   constructor(kind) {
-    this.name = NAMES[kind] || kind;
+    const key = DROWNED_KEYS[kind] || kind, look = LOOKS[key]; // the newer ones borrow a skeleton (drowned_props.js)
+    this.name = look?.base || key;
     this.c = KIND[this.name];
     const k = (this.k = kit(this.name));
     this.root = new THREE.Group();
     const body = SkeletonUtils.clone(k.src);
-    this.mat = makeMaterial(k, this.name);
+    this.mat = makeMaterial(k, this.name, look?.tints);
     this.b = {}; this.abs = {}; this.at = {};
     body.traverse((o) => { if (o.isBone) { this.b[o.name] = o; this.abs[o.name] = Q(); this.at[o.name] = k.rest[o.name].clone(); } });
     const lod = new THREE.LOD(), near = body.getObjectByName('lod0'), far = body.getObjectByName('lod1');
@@ -146,6 +149,8 @@ class DrownedRig {
     this.hands = { L: new V3(-0.3, 1, -0.3), R: new V3(0.3, 1, -0.3) }; this.handV = { L: new V3(), R: new V3() };
     this.feet = { L: { p: new V3(), pitch: 0, yaw: 0 }, R: { p: new V3(), pitch: 0, yaw: 0 } };
     this.pos = new V3(); this.first = true;
+    this.upright = look ? dress(this, key, DROWNED[key].aura) : null;
+    if (look?.light) { this.own.side = 1; this.own.arm = 1; } // the lamp is held out
   }
 
   /** Point a bone (absolute, in root space) and carry its children's joints along. */
@@ -201,6 +206,7 @@ class DrownedRig {
     this.speed = sp; this.go += (ease(0.12, 0.7, sp) - this.go) * Math.min(1, dt * 6);
     if (sp > 0.15) { this.dir.lerp(_v.set(lx / sp, 0, lz / sp), Math.min(1, dt * 7)); }
     const wading = s.y < -0.5 ? 1 : 0; this.water += (wading - this.water) * Math.min(1, dt * 3); this.climb += ((vy > 0.25 ? 1 : 0) - this.climb) * Math.min(1, dt * (vy > 0.25 ? 9 : 2.5));
+    this.mat.userData.ward.value += ((s.ward ? 1 : 0) - this.mat.userData.ward.value) * Math.min(1, dt * 5);
     this.wet = wading ? 1 : Math.max(0.25, this.wet - dt / 40);
     this.mat.roughness = mix(1.05, 0.85, this.wet);
 
@@ -285,6 +291,7 @@ class DrownedRig {
     const gape = c.jaw * (0.45 + 0.3 * wob(t * 1.1, 6)) + 0.34 * Math.max(blow, wind) + 0.25 * hurt;
     this.set('jaw', _q.setFromEuler(_e.set(-Math.max(0, gape), 0, 0.05 * wob(t, 3))).premultiply(this.abs.head));
     this.settle(dt, lx, lz);
+    if (this.upright) for (const [m, bone] of this.upright) m.quaternion.copy(this.abs[bone]).invert();
     this.first = false;
   }
 
@@ -342,6 +349,7 @@ class DrownedRig {
       this.settle(dt, 0, 0);
     }
     const out = 1 - ease(0.15, 1.1, this.dead); // the light goes out of them
+    if (this.lights) for (const l of this.lights) l.visible = this.dead < 0.12;
     this.mat.emissiveIntensity = this.glow * out; this.halo.material.uniforms.power.value = out; this.halo.visible = out > 0.01;
     if (this.dead > 3) this.root.position.y -= dt * 0.35;
     if (this.dead < 4.5) return true;
@@ -352,5 +360,5 @@ class DrownedRig {
   dispose() { this.mat.dispose(); this.halo.material.dispose(); this.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
 }
 
-/** kind: 0..2 or 'wader' | 'eel' | 'barge'. */
+/** kind: a key of DROWNED, or its number. */
 export const makeDrownedRig = (kind) => new DrownedRig(kind);

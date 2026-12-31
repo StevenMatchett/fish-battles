@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { boxes, decor } from '@shared/map.js';
 import { texture } from './assets.js';
 import { LITE, packOrm } from './lite.js';
+import { SITE } from './site.js';
 
 // key: [metres per tile, {
 //   tex    another key's normal and ORM (the paint differs, the relief doesn't)
@@ -42,7 +43,7 @@ for (const [key, [, o]] of Object.entries(MATS)) { map(key, 'c'); if (!LITE) { m
 // A plan of the town, 10 cm per pixel: r/g window sills on the ground/first floor (stains run down from
 // them), b indoors, a how close the nearest wall foot is (dirt and moss gather there). Beside it, a second
 // plan: r house corners, where render breaks first.
-const PW = 1024, PH = 768, CELL = 0.1;
+const [PW, PH] = SITE.plan, CELL = 0.1;
 function plan() {
   const a = new Uint8Array(PW * PH * 4), out = new Uint8Array(PW * PH * 8);
   const fill = (ch, x0, z0, x1, z1, v) => {

@@ -55,13 +55,13 @@ export function mapKit() {
     if (h.z1 < z1) box(h.x0, y0, h.z1, h.x1, y1, z1, m);
   }
   /** Solid steps climbing from (x0..x1) at z0 towards z1. */
-  function stairsZ(x0, x1, z0, z1, y0, y1, m) {
+  function stairsZ(x0, x1, z0, z1, y0, y1, m, more) {
     const n = Math.round((y1 - y0) / 0.25), d = (z1 - z0) / n;
-    for (let i = 0; i < n; i++) box(x0, y0, Math.min(z0 + d * i, z0 + d * (i + 1)), x1, y0 + 0.25 * (i + 1), Math.max(z0 + d * i, z0 + d * (i + 1)), m);
+    for (let i = 0; i < n; i++) box(x0, y0, Math.min(z0 + d * i, z0 + d * (i + 1)), x1, y0 + 0.25 * (i + 1), Math.max(z0 + d * i, z0 + d * (i + 1)), m, more);
   }
-  function stairsX(z0, z1, x0, x1, y0, y1, m) {
+  function stairsX(z0, z1, x0, x1, y0, y1, m, more) {
     const n = Math.round((y1 - y0) / 0.25), d = (x1 - x0) / n;
-    for (let i = 0; i < n; i++) box(Math.min(x0 + d * i, x0 + d * (i + 1)), y0, z0, Math.max(x0 + d * i, x0 + d * (i + 1)), y0 + 0.25 * (i + 1), z1, m);
+    for (let i = 0; i < n; i++) box(Math.min(x0 + d * i, x0 + d * (i + 1)), y0, z0, Math.max(x0 + d * i, x0 + d * (i + 1)), y0 + 0.25 * (i + 1), z1, m, more);
   }
 
   /** A building. sides: n (z0) s (z1) w (x0) e (x1), each an array of openings per storey. */

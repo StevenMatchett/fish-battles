@@ -1,12 +1,14 @@
-// Writes the map's solid boxes, roofs (as stepped boxes) and lamps as text for bake_volume.c.
+// Writes a map's solid boxes, roofs (as stepped boxes) and lamps as text for bake_volume.c.
+//   node export_boxes.mjs <out.txt> [map id]
 import { writeFileSync } from 'node:fs';
-import { boxes, decor, lamps } from '../../shared/map.js';
-import { SUN_DIR, MOON_DIR, GRID, LAMP_LIFT } from '../../client/src/scene/light_const.js';
+globalThis.HEDGEROW_MAP = process.argv[3] || 'town'; // read by shared/map.js as it loads
+const { boxes, decor, lamps } = await import('../../shared/map.js');
+const { SUN_DIR, MOON_DIR, GRID, LAMP_LIFT } = await import('../../client/src/scene/light_const.js');
 
 const ALB = { cream: 0.55, rose: 0.42, plaster: 0.6, brick: 0.25, stone: 0.35, flag: 0.3, cobble: 0.24, grass: 0.14, mud: 0.1, dirt: 0.18, planks: 0.2, barn: 0.14, hedge: 0.08, hay: 0.4, iron: 0.1, roof: 0.18, sandbag: 0.35, crate: 0.25 };
 const out = [];
 const list = boxes.filter((b) => b.m !== 'none').map((b) => {
-  const post = b.m === 'iron' && b.x1 - b.x0 < 0.2; // lamp posts: too thin for the grid
+  const post = b.m === 'iron' && (b.x1 - b.x0 < 0.2 || b.z1 - b.z0 > 5); // lamp posts and river grates: too thin for the grid
   return post ? null : [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, ALB[b.m] ?? 0.22];
 }).filter(Boolean);
 const STEPS = 6;

@@ -89,6 +89,7 @@ export const NIGHT = {
 };
 /** Upstream. Times in seconds; what comes at each holdout is in server/campaign.js. */
 export const STORY = {
+  idle: 40, // seconds a player can stand still before the bots go on without them
   tries: 3, wonPay: 400, quiet: 20, useRange: 2.4, crowd: 5, // this many Drowned inside a holdout halve the work
   slick: { r: 2.3, life: 8, slow: 0.5, dmg: 9, flight: 1.1 },
 };
