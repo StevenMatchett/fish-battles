@@ -4,15 +4,14 @@ import {
   MODES, DIFFICULTY, STANCES, CROUCH, PRONE, MARK, MARK_KINDS, STAND, PLAYER, MELEE, GRENADE, WEAPONS, WEAPON_KEYS, SWAP_TIME, CLASSES,
   DROWNED, NIGHT, SHOP, MAX_REWIND_MS, waveOf, dirOf, shotDirs, spreadOf, falloff,
 } from '../shared/constants.js';
-import { SPAWNS, STATIONS, BOUNDS, BED_Y, WATER_Y } from '../shared/map.js';
-import { makeBody, setStance, stepBody, settle, eyeOf, rayWorld, rayHit, rayBody, canSee, overlaps, floorUnder, inWater, tooDeep } from '../shared/physics.js';
+import { SPAWNS, STATIONS, BOUNDS, BED_Y, WATER_Y, useMap, mapOf } from '../shared/map.js';
+import { setGates, makeBody, setStance, stepBody, settle, eyeOf, rayWorld, rayHit, rayBody, canSee, overlaps, floorUnder, inWater, tooDeep } from '../shared/physics.js';
 import { getNav } from '../shared/nav.js';
 import { clamp, isNum, rand, pick, random, shuffled } from './util.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const HIST = 14; // ticks of pose history kept for lag compensation
-const SPAWN_OK = SPAWNS.dm;
 
 export const canUse = (p) => p.alive && !p.down;
 
@@ -21,7 +20,9 @@ export class Game {
   constructor(out, options) {
     this.out = out;
     this.mode = options.mode;
-    this.night = options.mode === 'night';
+    this.night = !!MODES[options.mode].coop; // everyone against the Drowned
+    this.gates = 0; // bit n: gate n of the map is open
+    this.bind();
     this.teams = options.mode === 'tdm';
     this.target = options.score;
     this.diff = DIFFICULTY[options.difficulty] || DIFFICULTY.normal;
@@ -44,6 +45,13 @@ export class Game {
     this.fieldT = 0;
     this.flow = null;
   }
+
+  /** Rooms on different maps share the process: put this match's map in play before touching it. */
+  bind() { useMap(mapOf(this.mode)); setGates(this.gates); }
+  /** Where a bot with nothing to shoot at should be: { key, x, y, z, r }, or null. */
+  orders() { return null; }
+  /** Can a bot walk to this shop, and is it worth it? */
+  inReach() { return true; }
 
   // ---------------------------------------------------------------- players
   addPlayer(slot, { name, team, cls, bot }) {
@@ -96,7 +104,7 @@ export class Game {
     const foes = [...this.players.values()].filter((q) => q.alive && !this.friendly(p, q));
     const mates = [...this.players.values()].filter((q) => q !== p && q.alive);
     const near = (s, list) => list.reduce((m, q) => Math.min(m, Math.hypot(q.body.x - s.x, q.body.z - s.z)), 99);
-    let list = this.night ? SPAWNS.night : this.teams ? SPAWNS.team[p.team] : SPAWN_OK;
+    let list = this.night ? SPAWNS.night : this.teams ? SPAWNS.team[p.team] : SPAWNS.dm;
     if (this.teams && list.every((s) => near(s, foes) < 14)) list = SPAWNS.team[1 - p.team]; // home yard overrun: swap ends
     let best = list[0], bs = -Infinity;
     for (const s of list) {
@@ -304,7 +312,7 @@ export class Game {
     for (const q of this.players.values()) if (q.alive && !this.friendly(p, q)) consider(q);
     for (const z of this.drowned.values()) consider(z, DROWNED[z.key].scale);
     if (!best) return;
-    if (best.key) this.hurtDrowned(best, MELEE.dmg * (1 + p.forge * 0.5), p, false, true);
+    if (best.key) this.hurtDrowned(best, MELEE.dmg * (1 + p.forge * 0.5), p, false, 'melee');
     else {
       // from behind is always lethal
       const back = Math.cos(best.body.yaw - p.body.yaw) > 0.5;
@@ -364,7 +372,7 @@ export class Game {
     }
     for (const z of [...this.drowned.values()]) {
       const dmg = power(z.x, z.y + 1, z.z) * 2;
-      if (dmg > 1) this.hurtDrowned(z, dmg, by, false);
+      if (dmg > 1) this.hurtDrowned(z, dmg, by, false, 'grenade');
     }
   }
 
@@ -430,12 +438,12 @@ export class Game {
     if ([...this.players.values()].every((p) => !p.alive || p.down)) this.finish();
   }
 
-  hurtDrowned(z, dmg, by, head, melee = false) {
+  hurtDrowned(z, dmg, by, head, how = '') {
     if (!this.drowned.has(z.id)) return;
     z.hp -= dmg;
     const dead = z.hp <= 0;
     if (by) {
-      const pay = dead ? DROWNED[z.key].pay * (head ? 1.4 : 1) + (melee ? 30 : 0) : NIGHT.hitPay;
+      const pay = dead ? DROWNED[z.key].pay * (head ? 1.4 : 1) + (how === 'melee' ? 30 : 0) : NIGHT.hitPay;
       by.scrap += Math.round(pay);
       by.score += Math.round(pay);
       if (dead) by.kills++;
@@ -458,15 +466,17 @@ export class Game {
     this.out.all({ k: 'wave', n: this.wave, count: list.length });
   }
 
-  spawnDrowned(key) {
+  /** @param {{x,y,z}} [at] exactly here, instead of out of the water somewhere */
+  spawnDrowned(key, at) {
     const def = DROWNED[key];
     const live = [...this.players.values()].filter(canUse);
     // prefer canal spots that are neither on top of anyone nor on the far side of town
     const spots = SPAWNS.tide.map((s) => ({ s, d: live.reduce((m, p) => Math.min(m, Math.hypot(p.body.x - s.x, p.body.z - s.z)), 99) })).filter((o) => o.d > 7).sort((a, b) => a.d - b.d).slice(0, 5);
-    const { s } = spots.length ? pick(spots) : { s: pick(SPAWNS.tide) };
-    const b = makeBody(s.x + rand(-1, 1), BED_Y, s.z + rand(-1, 1), rand(0, 6));
+    const { s } = at ? { s: at } : spots.length ? pick(spots) : { s: pick(SPAWNS.tide) };
+    const j = at ? 0.25 : 1, b = makeBody(s.x + rand(-j, j), s.y ?? BED_Y, s.z + rand(-j, j), rand(0, 6));
     Object.assign(b, { id: this.nextId++, key, hp: def.hp * this.waveInfo.hp, maxHp: def.hp * this.waveInfo.hp, atk: 0, hist: [], speedK: rand(0.88, 1.15) * Math.min(1.35, 1 + this.wave * 0.02), target: -1, stuck: 0, idle: 0, ix: 0, iz: 0 });
     this.drowned.set(b.id, b);
+    return b;
   }
 
   tickNight(dt) {
@@ -483,6 +493,11 @@ export class Game {
       }
       if (!this.queue.length && !this.drowned.size) this.endWave();
     }
+    this.tickTide(dt);
+  }
+
+  /** The fallen, and every Drowned. */
+  tickTide(dt) {
     for (const p of this.players.values()) this.tickRevive(p, dt);
     if (this.done) return;
 
@@ -500,9 +515,17 @@ export class Game {
     this.prep = NIGHT.prep;
     for (const p of this.players.values()) {
       p.scrap += NIGHT.wavePay;
-      if (!p.alive) { const keep = p.guns, f = p.forge; this.spawn(p); if (keep.length) { p.guns = keep; p.forge = f; for (const g of keep) g.reserve = Math.max(g.reserve, WEAPONS[g.key].mag * 2); } } else if (p.down) this.getUp(p);
+      this.bringBack(p);
     }
     this.out.all({ k: 'clear', n: this.wave });
+  }
+
+  /** Dead: respawn with the guns they had. Down: on their feet. */
+  bringBack(p) {
+    if (p.alive) { if (p.down) this.getUp(p); return; }
+    const keep = p.guns, f = p.forge;
+    this.spawn(p);
+    if (keep.length) { p.guns = keep; p.forge = f; for (const g of keep) g.reserve = Math.max(g.reserve, WEAPONS[g.key].mag * 2); }
   }
 
   getUp(p) {

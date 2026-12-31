@@ -10,7 +10,8 @@ import { seedRandom } from './util.js';
 import { TICK_RATE, MODES, STANCES, PLAYER, CLASSES, WEAPONS } from '../shared/constants.js';
 import { SPAWNS, STATIONS, BED_Y } from '../shared/map.js';
 import { getNav } from '../shared/nav.js';
-import { makeBody, stepBody, setStance, eyeOf, overlaps } from '../shared/physics.js';
+import * as maps from '../shared/map.js';
+import { makeBody, stepBody, setStance, eyeOf, overlaps, setGates, floorUnder } from '../shared/physics.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -34,6 +35,38 @@ for (const s of [...SPAWNS.team[0], ...SPAWNS.team[1], ...SPAWNS.dm, ...SPAWNS.n
 for (const s of SPAWNS.tide) check('tide spawn', s.x, BED_Y, s.z);
 for (const s of STATIONS) check(`station ${s.key}`, s.x, s.y, s.z);
 
+// ---------------------------------------------------------------- the campaign's map: every place that matters can be walked to and
+// from, no water without a way out, and nothing beyond a gate can be reached while it is shut, jumping included
+{
+  maps.useMap('weir');
+  const n2 = getNav(), { STAGES } = maps.MAP, first = STAGES[0].start[0], from = n2.nodeAt(first.x, 0, first.z);
+  const ok = (what, s) => {
+    assert(!overlaps(s.x, s.y + 0.03, s.z, 1.8), `${what} at ${s.x},${s.z} is inside something`);
+    const n = n2.nodeAt(s.x, s.y, s.z);
+    assert(n >= 0 && n2.reach[n] < 65535 && n2.field([n])[from] < 65535, `${what} at ${s.x},${s.z} is cut off`);
+  };
+  setGates(-1);
+  for (const s of STAGES) for (const k of ['start', 'guard', 'tide']) s[k].forEach((p) => ok(`${s.key} ${k}`, p));
+  for (const s of maps.STATIONS) ok(`station ${s.key}`, s);
+  for (let i = 0; i < n2.n; i++) assert(n2.Y[i] > -1 || n2.X[i] < -47 || n2.reach[i] < 65535, `nobody can climb out of the water at ${n2.X[i]},${n2.Z[i]}`);
+  for (let k = 0; k < 4; k++) {
+    setGates((1 << k) - 1);
+    const seen = new Set(), todo = [[first.x, 0, first.z]], far = STAGES[k + 1].device;
+    while (todo.length) {
+      const [x, y, z] = todo.pop();
+      assert(Math.hypot(x - far.x, z - far.z) > 2 || Math.abs(y - far.y) > 1, `${STAGES[k + 1].name} can be reached before ${STAGES[k].name} is won`);
+      for (const [dx, dz] of [[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) {
+        const u = x + dx, w = z + dz, up = [0, 0.42, 0.9].find((q) => !overlaps(u, y + q, w, 1.25) && !overlaps(x, y + q, z, 1.25));
+        if (up === undefined) continue;
+        const f = floorUnder(u, y + up, w), id = `${u * 4},${Math.round(f * 10)},${w * 4}`;
+        if (f < -2 || seen.has(id)) continue;
+        seen.add(id); todo.push([u, f, w]);
+      }
+    }
+  }
+  setGates(0);
+  maps.useMap('town');
+}
 // ---------------------------------------------------------------- movement: stances, lean, sprint
 {
   const b = makeBody(-34.6, 0, -2, 0);
@@ -103,8 +136,8 @@ for (const mode of opt('mode', '') ? [opt('mode', '')] : Object.keys(MODES)) {
     room.options.mode = mode;
     room.options.score = MODES[mode].score;
     room.options.difficulty = DIFF;
-    room.addBots(mode === 'night' ? Math.min(4, BOTS) : BOTS);
-    if (args.includes('--bots') && mode === 'night') room.addBots(Math.max(1, BOTS - 4));
+    room.addBots(MODES[mode].coop ? Math.min(4, BOTS) : BOTS);
+    if (args.includes('--bots') && MODES[mode].coop) room.addBots(Math.max(1, BOTS - 4));
     room.startGame();
     const n = {};
     room.onEvents = (evs) => { for (const [, e] of evs) n[e.k] = (n[e.k] || 0) + 1; };
@@ -124,7 +157,7 @@ for (const mode of opt('mode', '') ? [opt('mode', '')] : Object.keys(MODES)) {
     const ms = (performance.now() - t0) / ticks;
     const mins = ticks / TICK_RATE / 60;
     sums.push({ mins, wave: r?.wave ?? room.game.wave, kills: (r?.players || []).reduce((a, p) => a + p.kills, 0) });
-    if (!QUIET) out(`${mode} seed ${seed}: ${mode === 'night' ? `wave ${sums.at(-1).wave}` : mode === 'tdm' ? r.scores.join('-') : `${r.players[0].kills} kills to win`}, ${mins.toFixed(1)} min, ${ms.toFixed(2)} ms/tick (worst ${worst.toFixed(0)}), shots ${n.shot} booms ${n.boom || 0}  [${(r?.players || []).map((p) => `${CLASSES[p.slot % 5].key.slice(0, 4)} ${p.kills}/${p.deaths}`).join(' ')}]`);
+    if (!QUIET) out(`${mode} seed ${seed}: ${mode === 'story' ? `${r.won ? 'won' : 'lost'} at holdout ${r.wave}` : mode === 'night' ? `wave ${sums.at(-1).wave}` : mode === 'tdm' ? r.scores.join('-') : `${r.players[0].kills} kills to win`}, ${mins.toFixed(1)} min, ${ms.toFixed(2)} ms/tick (worst ${worst.toFixed(0)}), shots ${n.shot} booms ${n.boom || 0}  [${(r?.players || []).map((p) => `${CLASSES[p.slot % 5].key.slice(0, 4)} ${p.kills}/${p.deaths}`).join(' ')}]`);
   }
   const avg = (k) => (sums.reduce((a, s) => a + s[k], 0) / sums.length).toFixed(1);
   assert(Number(avg('kills')) > 10, `${mode}: hardly anyone got shot`);

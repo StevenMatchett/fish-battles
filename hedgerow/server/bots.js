@@ -10,8 +10,9 @@
 // Exits 1 if anything looked wrong.
 import WebSocket from 'ws';
 import { MODES, STANCES, PLAYER, WEAPONS, CLASSES, WEAPON_KEYS, angDiff } from '../shared/constants.js';
-import { makeBody, stepBody, setStance, eyeOf, canSee } from '../shared/physics.js';
+import { makeBody, stepBody, setStance, eyeOf, canSee, setGates } from '../shared/physics.js';
 import { getNav } from '../shared/nav.js';
+import { MAP, useMap, mapOf } from '../shared/map.js';
 
 const URL_ = process.argv[2] || 'ws://localhost:3000/hedgerow/ws';
 const MODE = process.argv[3] || 'tdm';
@@ -19,6 +20,8 @@ const HUMANS = Math.max(1, parseInt(process.argv[4], 10) || 2);
 const BOTS = parseInt(process.argv[5], 10) || 0;
 const SCALE = Number(process.env.TIME_SCALE) || 1;
 const MAX_RUNTIME_MS = Number(process.env.MAX_RUNTIME_MS) || 15 * 60_000;
+useMap(mapOf(MODE));
+const COOP = !!MODES[MODE].coop;
 const nav = getNav();
 const errors = [], seen = {}, stats = { shots: 0, hits: 0, kills: 0, corrections: 0, moves: 0, rejoined: 0, marks: 0 };
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -26,7 +29,7 @@ const CHECKS = {
   welcome: (m) => Number.isInteger(m.you) && typeof m.token === 'string' && /^[A-Z]{4}$/.test(m.room),
   error: () => true, toast: (m) => typeof m.message === 'string', pong: () => true,
   lobby: (m) => MODES[m.options.mode] && m.players.every((p) => typeof p.name === 'string' && CLASSES[p.cls] && (p.team === 0 || p.team === 1)),
-  s: (m) => num(m.ts) && m.p.every((p) => p.length === 15 && p.every(num)) && (MODE !== 'night' ? num(m.left) && m.sc.every(num) : m.z.every((z) => z.length === 7 && z.every(num)) && m.n.every(num))
+  s: (m) => num(m.ts) && m.p.every((p) => p.length === 15 && p.every(num)) && (!COOP ? num(m.left) && m.sc.every(num) : m.z.every((z) => z.length === (MODE === 'story' ? 8 : 7) && z.every(num)) && m.n.every(num) && (MODE !== 'story' || (m.c.length === 8 && m.c.every(num))))
     && (!m.me || (num(m.me.hp) && m.me.gu.every(([k, a, r]) => WEAPONS[k] && a >= 0 && r >= 0))),
   gameover: (m) => m.mode === MODE && m.players.length === HUMANS + BOTS,
 };
@@ -63,7 +66,7 @@ class Client {
     } else if (m.t === 's') this.snap(m);
     else if (m.t === 'gameover' && !this.over) {
       this.over = true;
-      if (this.i === 0) console.log(`${MODE} over: ${MODE === 'night' ? `night ${m.wave}` : m.scores.join('-')} after ${m.time}s; best: ${m.players.slice(0, 3).map((p) => `${p.name} ${p.kills}/${p.deaths}`).join(', ')}`);
+      if (this.i === 0) console.log(`${MODE} over: ${MODE === 'story' ? (m.won ? 'won' : `lost at holdout ${m.wave}`) : MODE === 'night' ? `night ${m.wave}` : m.scores.join('-')} after ${m.time}s; best: ${m.players.slice(0, 3).map((p) => `${p.name} ${p.kills}/${p.deaths}`).join(', ')}`);
       if (++over === HUMANS) finish();
     }
   }
@@ -94,13 +97,19 @@ class Client {
     // nearest enemy, alive and up
     let foe = null, fd = Infinity;
     const consider = (x, y, z, eye) => { const d = Math.hypot(x - b.x, z - b.z); if (d < fd) { fd = d; foe = { x, y, z, eye }; } };
-    for (const p of m.p) if (MODE !== 'night' && p[0] !== this.you && p[8] & 1 && !(p[8] & 64) && (MODE === 'dm' || this.teams.get(p[0]) !== this.teams.get(this.you))) consider(p[1], p[2], p[3], STANCES[p[6]].eye - 0.3);
-    for (const z of m.z || []) consider(z[2], z[3], z[4], 1.2);
+    for (const p of m.p) if (!COOP && p[0] !== this.you && p[8] & 1 && !(p[8] & 64) && (MODE === 'dm' || this.teams.get(p[0]) !== this.teams.get(this.you))) consider(p[1], p[2], p[3], STANCES[p[6]].eye - 0.3);
+    for (const z of m.z || []) if (!(z[7] & 1)) consider(z[2], z[3], z[4], 1.2);
+    if (m.c) { // the campaign: with nobody in sight, go and work the winch, and stay by it
+      setGates(m.c[4]);
+      const s = MAP.STAGES[m.c[0]], d = s.devices?.[m.c[6]] || s.device, by = Math.hypot(d.x - b.x, d.z - b.z);
+      if (by < 2.4 && m.c[1] === 0) this.send({ t: 'work' });
+      if (!foe || fd > 30 || !canSee(eyeOf(b), { x: foe.x, y: foe.y + 1.2, z: foe.z })) { foe = { x: d.x + (d.kind === 'wheel' ? 1.2 : 0), y: d.y, z: d.z + (d.kind === 'wheel' ? 0 : 1.2), eye: 1.2, place: true }; fd = 99; }
+    }
     let wish = { x: 0, z: 0 }, stance = 0, lean = 0, sprint = false;
     if (foe) {
       const e = eyeOf(b), to = { x: foe.x, y: foe.y + foe.eye, z: foe.z };
       const yaw = Math.atan2(-(to.x - e.x), -(to.z - e.z)), pitch = Math.atan2(to.y - e.y, Math.hypot(to.x - e.x, to.z - e.z));
-      if (fd < 35 && canSee(e, to)) {
+      if (foe.place && Math.hypot(foe.x - b.x, foe.z - b.z) < 1) { /* here */ } else if (fd < 35 && canSee(e, to)) {
         b.yaw = yaw; b.pitch = pitch;
         stance = fd > 15 ? 1 + (this.i % 2) : 0; lean = this.i % 2 ? 1 : -1;
         const [key, ammo, reserve] = me.gu[me.cur];

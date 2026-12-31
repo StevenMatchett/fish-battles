@@ -1,21 +1,22 @@
 // Walkable grid built from the map's boxes (all storeys), and shortest-path fields over it.
-// Built once per process, on the server only.
-import { BED_Y, BOUNDS, SPAWNS, boxes, decor } from './map.js';
-import { overlaps, floorUnder } from './physics.js';
+// Built once per map, on the server only, as if every gate stood open.
+import { BED_Y, MAP } from './map.js';
+import { overlaps, floorUnder, setGates } from './physics.js';
 import { PLAYER } from './constants.js';
 
 const C = 0.5;
-const GX = Math.round((BOUNDS.x * 2) / C), GZ = Math.round((BOUNDS.z * 2) / C);
 const H = 1.8;
 const NR = PLAYER.r + 0.09; // a little wider than a body, so nobody scrapes along stair sides and door posts
-const cx = (i) => -BOUNDS.x + (i + 0.5) * C, cz = (j) => -BOUNDS.z + (j + 0.5) * C;
 
-let nav = null;
+const navs = new Map();
 export function getNav() {
-  return (nav ||= build());
+  if (!navs.has(MAP)) { setGates(-1); navs.set(MAP, build(MAP)); setGates(0); }
+  return navs.get(MAP);
 }
 
-function build() {
+function build({ BOUNDS, SPAWNS, boxes, decor }) {
+  const GX = Math.round((BOUNDS.x * 2) / C), GZ = Math.round((BOUNDS.z * 2) / C);
+  const cx = (i) => -BOUNDS.x + (i + 0.5) * C, cz = (j) => -BOUNDS.z + (j + 0.5) * C;
   const cells = Array.from({ length: GX * GZ }, () => []); // cell -> node ids
   const X = [], Y = [], Z = [], CI = [];
   const r = NR;
@@ -136,10 +137,10 @@ function build() {
     return on;
   };
   // Landmarks bots wander between, spread evenly over everything both teams can walk to and back from.
-  const yard = nodeAt(SPAWNS.team[0][0].x, 0, SPAWNS.team[0][0].z), home = field([yard]), there = spread([yard]);
+  const first = SPAWNS.team[0][0] || SPAWNS.night[0], yard = nodeAt(first.x, 0, first.z), home = field([yard]), there = spread([yard]);
   const marks = [];
   for (let a = 0; a < n0; a += 7) {
-    if (home[a] === 65535 || !there[a] || Y[a] < -0.1 || Math.abs(X[a]) > 34 || (Y[a] > 0.1 && Y[a] < 2.9)) continue;
+    if (home[a] === 65535 || !there[a] || Y[a] < -0.1 || Math.abs(X[a]) > BOUNDS.x - 2 || (Y[a] > 0.1 && Y[a] < 2.9)) continue;
     if (marks.every((m) => (X[m] - X[a]) ** 2 + (Z[m] - Z[a]) ** 2 + (Y[m] - Y[a]) ** 2 * 9 > 64)) marks.push(a);
   }
   // Upstairs windows a rifle can be fired from: the node behind each, and the way it faces.
@@ -156,6 +157,6 @@ function build() {
     return f;
   };
   // Everywhere the Drowned can walk to from the canal. Somebody squeezed against a crate is nearest to the top of it.
-  const tide = spread(SPAWNS.tide.map((s) => nodeAt(s.x, BED_Y, s.z)).filter((n) => n >= 0));
+  const tide = spread(SPAWNS.tide.map((s) => nodeAt(s.x, s.y ?? BED_Y, s.z)).filter((n) => n >= 0));
   return { posts, tide, X, Y, Z, out, n: n0, nodeAt, field, ahead, marks, markField, reach: home };
 }

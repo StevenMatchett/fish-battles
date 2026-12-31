@@ -1,19 +1,37 @@
 // Movement, collision, eyes, hitboxes and ray casts. Runs on the server (bots, the Drowned,
 // checking humans and shots) and on the client (your own body, camera, effects).
-import { boxes, WATER_Y } from './map.js';
+import { onMap, WATER_Y } from './map.js';
 import { PLAYER, STANCES, PRONE, CROUCH, STAND } from './constants.js';
 
-const N = boxes.length;
-const B = new Float64Array(N * 6);
-boxes.forEach((b, i) => B.set([b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], i * 6));
-
-// ---------------------------------------------------------------- broad phase: 4 m columns
-const CELL = 4, OFF = 60, W = 30;
-const grid = Array.from({ length: W * W }, () => []);
+// broad phase: 4 m columns
+const CELL = 4, OFF = 72, W = 36;
 const cellOf = (v) => Math.max(0, Math.min(W - 1, Math.floor((v + OFF) / CELL)));
-boxes.forEach((b, i) => {
-  for (let cx = cellOf(b.x0); cx <= cellOf(b.x1); cx++) for (let cz = cellOf(b.z0); cz <= cellOf(b.z1); cz++) grid[cz * W + cx].push(i);
+let N, B, grid, gates, open; // of the map in play
+const known = new Map();
+onMap((map) => {
+  let k = known.get(map);
+  if (!k) {
+    const { boxes } = map, n = boxes.length, b6 = new Float64Array(n * 6), g = Array.from({ length: W * W }, () => []);
+    boxes.forEach((b, i) => {
+      b6.set([b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], i * 6);
+      for (let cx = cellOf(b.x0); cx <= cellOf(b.x1); cx++) for (let cz = cellOf(b.z0); cz <= cellOf(b.z1); cz++) g[cz * W + cx].push(i);
+    });
+    known.set(map, k = { n, b6, g, open: null, gates: boxes.map((b, i) => [i, b]).filter(([, b]) => b.gate !== undefined) });
+  }
+  ({ n: N, b6: B, g: grid, gates } = k); open = k;
 });
+/**
+ * Gates: boxes marked { gate: n } are there only while gate n is shut, or, with { lowered: true }, only once it is open
+ * (a drawbridge). mask: bit n set = gate n is open. A box that isn't there is moved far below the world.
+ */
+export function setGates(mask) {
+  if (open.open === mask) return;
+  open.open = mask;
+  for (const [i, b] of gates) {
+    const there = !!(mask >> b.gate & 1) === !!b.lowered;
+    B[i * 6 + 1] = there ? b.y0 : -999; B[i * 6 + 4] = there ? b.y1 : -999;
+  }
+}
 
 const EPS = 1e-4;
 /** Does a body (square of half-width r, feet at y, height h) overlap anything? `top` = highest top it overlaps. */

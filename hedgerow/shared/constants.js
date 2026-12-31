@@ -16,7 +16,8 @@ export const TEAMS = [
 export const MODES = {
   dm: { name: 'Deathmatch', icon: '🎯', blurb: 'Everyone for themselves. First to the kill limit wins.', scores: [15, 25, 40], score: 25, minutes: 10 },
   tdm: { name: 'Team Deathmatch', icon: '⚔️', blurb: 'Kestrels against Foxes. First team to the kill limit wins.', scores: [30, 50, 75], score: 50, minutes: 10 },
-  night: { name: 'Night Tide', icon: '🌊', blurb: 'Co-op. The Drowned climb out of the canal every night. Hold the town together for as long as you can.', scores: [0], score: 0, minutes: 0 },
+  night: { name: 'Night Tide', icon: '🌊', blurb: 'Co-op. The Drowned climb out of the canal every night. Hold the town together for as long as you can.', scores: [0], score: 0, minutes: 0, coop: true },
+  story: { name: 'Upstream', icon: '🔔', blurb: 'Co-op story. Fight up the drowned valley from holdout to holdout and shut the weir before the river takes the town.', scores: [0], score: 0, minutes: 0, coop: true },
 };
 export const DEFAULT_OPTIONS = { mode: 'tdm', score: 50, difficulty: 'normal' };
 export const DIFFICULTY = {
@@ -72,12 +73,24 @@ export const DROWNED = {
   wader: { id: 0, name: 'Wader', hp: 90, speed: 1.7, dmg: 24, rate: 1.1, reach: 1.35, scale: 1, pay: 60 },
   eel: { id: 1, name: 'Eel', hp: 55, speed: 4.9, dmg: 14, rate: 0.7, reach: 1.3, scale: 0.9, pay: 70 },
   barge: { id: 2, name: 'Barge', hp: 620, speed: 1.35, dmg: 55, rate: 1.7, reach: 1.7, scale: 1.3, pay: 250 },
+  // Upstream only (server/campaign.js). Each one is there to break a habit: standing in one place (dredger),
+  // shooting whatever is nearest (lamplighter), fighting too close (creel).
+  lamplighter: { id: 3, name: 'Lamplighter', hp: 190, speed: 1.75, dmg: 20, rate: 1.4, reach: 1.4, scale: 1.05, pay: 160, aura: 7, ward: 0.3, keep: 9 },
+  dredger: { id: 4, name: 'Dredger', hp: 230, speed: 1.55, dmg: 28, rate: 1.4, reach: 1.5, scale: 1.12, pay: 160, keep: 11, lob: 4.5 },
+  creel: { id: 5, name: 'Creel', hp: 260, speed: 1.5, dmg: 26, rate: 1.3, reach: 1.5, scale: 1.15, pay: 150, brood: 5 },
+  elver: { id: 6, name: 'Elver', hp: 16, speed: 5.2, dmg: 7, rate: 0.8, reach: 1.1, scale: 0.55, pay: 15 },
+  keeper: { id: 7, name: 'The Keeper', hp: 5200, speed: 2.1, dmg: 45, rate: 1.5, reach: 2.1, scale: 1.55, pay: 1500 },
 };
 export const DROWNED_KEYS = Object.keys(DROWNED);
 export const NIGHT = {
   maxAlive: 24, prep: 12, hitPay: 5, wavePay: 200, startScrap: 300,
   bleedOut: 35, reviveTime: 3, reviveRange: 2, useRange: 2.2, reviveHp: 60, vest: 75, forgeMax: 3, forgeBonus: 0.5,
   bellStun: 7, bellCooldown: 60,
+};
+/** Upstream. Times in seconds; what comes at each holdout is in server/campaign.js. */
+export const STORY = {
+  tries: 3, wonPay: 400, quiet: 20, useRange: 2.4, crowd: 5, // this many Drowned inside a holdout halve the work
+  slick: { r: 2.3, life: 8, slow: 0.5, dmg: 9, flight: 1.1 },
 };
 /** What a wave is made of. */
 export function waveOf(n, players, diff) {

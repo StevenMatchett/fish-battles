@@ -76,6 +76,7 @@ jobs:
           node hedgerow/server/bots.js ws://localhost:3210/hedgerow/ws tdm 3 5
           node hedgerow/server/bots.js ws://localhost:3210/hedgerow/ws dm 2 4
           node hedgerow/server/bots.js ws://localhost:3210/hedgerow/ws night 2
+          node hedgerow/server/bots.js ws://localhost:3210/hedgerow/ws story 2 2
 
       - name: Check the server log
         run: |
