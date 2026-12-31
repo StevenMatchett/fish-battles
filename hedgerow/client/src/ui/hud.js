@@ -1,6 +1,6 @@
 // In-match overlay: crosshair, ammo, health, scores, kill feed, compass, survey minimap, prompts,
 // scope and death screen. Quiet by default: panels dim when nothing about them has changed for a while.
-import { WEAPONS, CLASSES, TEAMS, MODES, SHOP, NIGHT, STANCES, GRENADE } from '@shared/constants.js';
+import { WEAPONS, MARK as MARKS, MARK_KINDS, DROWNED, DROWNED_KEYS, CLASSES, TEAMS, MODES, SHOP, NIGHT, STANCES, GRENADE } from '@shared/constants.js';
 import { BOUNDS, STATIONS } from '@shared/map.js';
 import { h, fmtTime } from './dom.js';
 import { state, settings, myInfo, nameOf, isMate } from '../state.js';
@@ -53,17 +53,18 @@ export class Hud {
     Object.assign(this, {
       cross, marker: h('div.marker', { html: MARK }), confirm: h('div.confirm'), chamber: h('div.chamber'),
       scope: h('div.scope.hidden', { html: `<div class="glass">${RETICLE}</div>` }), drain: h('div.drain'), hurt: h('div.hurt'), dirs: h('div.dirs'),
-      top: h('div.top'), compass: h('canvas.compass', { 'aria-hidden': 'true' }), feed: h('div.feed'), banner: h('div.banner', { role: 'status' }), prompt: h('div.prompt'), names: h('div.names'),
+      top: h('div.top'), compass: h('canvas.compass', { 'aria-hidden': 'true' }), feed: h('div.feed'), banner: h('div.banner', { role: 'status' }), prompt: h('div.prompt'), names: h('div.names'), reel: h('div.reel.hidden'), marksBox: h('div.marks'),
       gunPic: h('div.gun-pic'), gunName: h('span.gun-name'), rounds: h('b.rounds'), reserve: h('span.reserve'), mag: h('div.mag'), kit: h('div.nades'), scrap: h('div.scrap', {}, icon('scrap'), h('b')),
       hpFill: h('b'), arFill: h('b'), hpText: h('span.hp-text'), stance: h('div.stance', { role: 'img' }),
       curtain: h('div.curtain'), board: h('div.board.hidden'), dead: h('div.dead.hidden'), map: h('canvas.map', { 'aria-hidden': 'true' }), net: h('div.net'),
     });
     this.vitals = h('div.vitals', {}, this.stance, h('div.bars', {}, h('div.bar.ar', {}, this.arFill), h('div.bar.hp', {}, this.hpFill)), this.hpText);
     this.arms = h('div.arms', {}, h('div.gun-line', {}, this.gunName, this.gunPic), h('div.count', {}, this.kit, this.mag, this.rounds, this.reserve));
-    el.append(this.drain, this.scope, this.hurt, this.curtain, this.dirs, this.names, cross, this.marker, this.confirm, this.chamber,
+    el.append(this.drain, this.scope, this.hurt, this.curtain, this.dirs, this.names, this.marksBox, cross, this.marker, this.confirm, this.chamber,
       h('div.topbar', {}, this.top, this.compass), this.feed, this.banner, this.prompt,
-      h('div.bl', {}, this.map, this.vitals), h('div.br', {}, this.scrap, this.arms), this.board, this.dead, this.net);
+      h('div.bl', {}, this.map, this.vitals), h('div.br', {}, this.scrap, this.arms), this.board, this.dead, this.reel, this.net);
     this.tags = new Map();
+    this.marks = new Map(); // slot -> { x, y, z, ty, id, foe, until, node }: one per player
     this.pings = new Map(); // slot -> time an enemy last fired
     this.arcs = []; // { node, world } damage directions, fixed in the world so they turn with you
     this.cache = {};
@@ -87,6 +88,7 @@ export class Hud {
     this.feed.replaceChildren(); this.dirs.replaceChildren(); this.arcs = [];
     this.banner.className = 'banner'; this.confirm.className = 'confirm'; this.pings.clear(); this.board.classList.add('hidden');
     this.el.classList.remove('boarded');
+    this.marksBox.replaceChildren(); this.marks.clear(); this.film('');
     this.cache = {}; this.woke = {};
     this.el.classList.toggle('night', isNight());
     this.restart(this.curtain, 'curtain on'); // covers the cut from menu to match
@@ -158,6 +160,10 @@ export class Hud {
         g.beginPath(); g.arc(0, 0, 3.1 * s, -0.5, Math.PI + 0.5); g.lineTo(0, -6.4 * s); g.closePath(); seal(mateC); g.restore();
       }
     }
+    for (const k of this.marks.values()) {
+      const m = 6 * s, r = 4.6 * s, [mx, my] = to(k.x, k.z), px = Math.max(m, Math.min(W - m, mx)), py = Math.max(m, Math.min(H - m, my));
+      g.beginPath(); g.moveTo(px, py - r); g.lineTo(px + r, py); g.lineTo(px, py + r); g.lineTo(px - r, py); g.closePath(); seal(k.foe ? red : '#ffcf4a', 2);
+    }
     // you, and north
     const cx = W / 2, cy = H / 2;
     g.beginPath(); g.moveTo(cx, cy - 9 * s); g.lineTo(cx + 6 * s, cy + 6.5 * s); g.lineTo(cx, cy + 3 * s); g.lineTo(cx - 6 * s, cy + 6.5 * s); g.closePath(); seal(night ? '#fff6d6' : '#14150f', 2.6);
@@ -197,11 +203,11 @@ export class Hud {
     const { me, snap } = state, c = this.cache;
     if (!me || !snap) return;
     const night = isNight(), w = WEAPONS[v.key];
-    const scoped = !!(w?.scope && v.ads > 0.85 && v.alive);
+    const scoped = !!(w?.scope && v.ads > 0.85 && (v.alive || v.film));
     const gap = Math.round(v.spreadPx);
     if (c.gap !== gap) { c.gap = gap; this.cross.style.setProperty('--gap', `${gap}px`); }
     this.cross.classList.toggle('shot', !!w?.pellets);
-    this.cross.style.opacity = v.alive && !v.sprint && !v.reloading ? Math.max(0, 1 - v.ads * 1.6) : 0;
+    this.cross.style.opacity = (v.alive || v.film) && !v.sprint && !v.reloading ? Math.max(0, 1 - v.ads * 1.6) : 0;
     this.scope.classList.toggle('hidden', !scoped);
     this.el.classList.toggle('scoped', scoped);
     if (scoped && c.fov !== settings.fov) {
@@ -287,6 +293,48 @@ export class Hud {
         h('p.count-in', {}, me.rs < 0 ? 'You return when this night is over' : `Back in ${secs}`),
         h('div.deadclasses', {}, CLASSES.map((c, i) => h(`span${i === me.nc ? '.sel' : ''}`, { onclick: () => this.onClass?.(i) }, h('kbd', {}, String(i + 1)), icon(c.primary), h('b', {}, c.name))))];
     });
+  }
+
+  /** Title over the kill cam, or '' when it is over. */
+  film(name, color, onSkip) {
+    this.el.classList.toggle('film', !!name);
+    this.reel.classList.toggle('hidden', !name);
+    if (name) this.reel.replaceChildren(h('span', {}, 'Kill cam'), h('b', { style: { color } }, name), h('button', { type: 'button', tabIndex: -1, onclick: onSkip }, touch.on ? null : h('kbd', {}, 'Space'), 'Skip'));
+  }
+
+  // ---------------------------------------------------------------- marks
+  /** A teammate (or you) marked something. */
+  mark(e) {
+    this.marks.get(e.s)?.node.remove();
+    const foe = e.ty === MARK_KINDS.foe || e.ty === MARK_KINDS.drowned, who = e.s === state.you ? 'You' : nameOf(e.s);
+    const stall = e.ty === MARK_KINDS.shop ? STATIONS[e.id]?.key : null;
+    const what = e.ty === MARK_KINDS.foe ? 'Enemy' : e.ty === MARK_KINDS.drowned ? 'Drowned' : e.ty === MARK_KINDS.fallen ? `${nameOf(e.id)} is down` : stall ? WEAPONS[stall]?.name || stall[0].toUpperCase() + stall.slice(1) : '';
+    const far = h('i'), node = h(`div.mark${foe ? '.foe' : ''}`, {}, h('span.point'), icon(e.ty === MARK_KINDS.drowned ? 'tide' : e.ty === MARK_KINDS.fallen ? 'revive' : 'mark'), h('b', {}, what || who), h('small', {}, what ? `${who} · ` : '', far));
+    this.marksBox.append(node);
+    this.marks.set(e.s, { ...e, foe, node, far, until: performance.now() + MARKS.life * 1000 });
+    return foe;
+  }
+  /**
+   * Put the marks on screen; the ones out of view wait at the edge with an arrow. place(x, y, z) gives
+   * { x, y, behind } with x and y -1..1, and tide is where the Drowned are, since their marks follow them.
+   */
+  placeMarks(place, tide, W, H) {
+    const now = performance.now();
+    for (const [slot, k] of this.marks) {
+      const z = k.ty === MARK_KINDS.drowned && tide.find((q) => q.id === k.id);
+      if (z) { k.x = z.x; k.y = z.y + 2.1 * DROWNED[DROWNED_KEYS[z.kind]].scale; k.z = z.z; k.met = true; }
+      if (now > k.until || (k.met && !z) || !state.players.has(slot)) { k.node.remove(); this.marks.delete(slot); continue; }
+      let { x, y, behind, d } = place(k.x, k.y, k.z);
+      if (behind) { x = -x; y = -Math.abs(y); }
+      const l = Math.hypot(x / 0.86, y / 0.66), out = behind || l > 1;
+      if (out) { const f = 1 / (l || 1); x *= f; y *= f; }
+      k.node.classList.toggle('out', out); k.node.classList.toggle('low', out && y < 0 && Math.abs(y * H) > Math.abs(x * W) * 0.3);
+      if (out) k.node.style.setProperty('--turn', `${Math.atan2(x * W, y * H)}rad`);
+      const m = `${Math.round(d)} m`;
+      if (k.said !== m) { k.said = m; k.far.textContent = m; }
+      k.node.style.opacity = Math.min(1, (k.until - now) / 600);
+      k.node.style.transform = `translate(-50%,-50%) translate(${((x * 0.5 + 0.5) * W).toFixed(1)}px,${((-y * 0.5 + 0.5) * H).toFixed(1)}px)`;
+    }
   }
 
   // ---------------------------------------------------------------- prompts and labels

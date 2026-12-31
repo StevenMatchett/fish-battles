@@ -6,7 +6,7 @@ import {
   shotDirs, spreadOf, angDiff,
 } from '@shared/constants.js';
 import { STATIONS } from '@shared/map.js';
-import { makeBody, stepBody, setStance, eyeOf, rayWorld, rayHit, rayBody, canSee, inWater } from '@shared/physics.js';
+import { makeBody, stepBody, setStance, eyeOf, rayWorld, rayHit, rayBody, canSee, inWater, tooDeep } from '@shared/physics.js';
 import { state, on, prefs, settings, nameOf, isMate, myInfo, canPause } from './state.js';
 import { createConnection, send } from './net.js';
 import { Menus } from './ui/menu.js';
@@ -19,7 +19,8 @@ import { Quality } from './scene/post_quality.js';
 import { ready, startSize, textureSize } from './scene/assets.js';
 import { MOON_DIR, SUN_DIR } from './scene/light_const.js';
 import { watchShaders } from './scene/lite.js';
-import { People } from './scene/people.js';
+import { People, afloat } from './scene/people.js';
+import { KillCam } from './killcam.js';
 import { ViewModel } from './scene/viewmodel.js';
 import { Fx } from './scene/fx.js';
 import { warm } from './scene/warm.js';
@@ -62,6 +63,7 @@ const keys = new Set();
 const mouse = { dx: 0, dy: 0, fire: false, aim: false };
 let clock = null; // server ms = performance.now() - clock
 let snaps = [];
+const film = new KillCam();
 const locked = () => document.pointerLockElement === canvas;
 const playing = () => state.screen === 'game' && !state.paused && !menus.open;
 const serverNow = () => performance.now() - (clock ?? 0);
@@ -136,6 +138,7 @@ on('net:msg', (m) => {
     case 'lobby': onLobby(m); break;
     case 's': onSnap(m); break;
     case 'gameover':
+      cutBack();
       state.gameover = m;
       state.screen = 'over';
       if (locked()) document.exitPointerLock();
@@ -163,20 +166,31 @@ function enterMatch() {
   state.gameover = null;
   snaps = [];
   clock = null;
-  people.clear(); fx.clear(); hud.reset();
+  film.clear(); people.clear(); fx.clear(); hud.reset();
   const night = state.options.mode === 'night';
   world.setNight(night);
   vm.setNight(night);
   vm.setEnvironment?.(scene.environment, scene.environmentIntensity);
   vm.setSun(vm.sun.color, vm.sun.intensity, new THREE.Vector3(...(night ? MOON_DIR : SUN_DIR)));
   const t = myInfo()?.team ?? 0;
-  vm.setSleeve(state.options.mode === 'tdm' ? TEAMS[t].cloth : 0x5d6b52);
+  sleeve(state.you);
   $('hud').classList.remove('hidden');
   menus.hide();
   hud.say(MODES[state.options.mode].name, night ? 'Stay together. Revive the fallen. Spend your scrap.' : state.options.mode === 'tdm' ? `You fight for the ${TEAMS[t].name}` : `First to ${state.options.score} kills`);
   grab();
 }
+const sleeve = (slot) => vm.setSleeve(state.options.mode === 'tdm' ? TEAMS[state.players.get(slot)?.team ?? 0].cloth : 0x5d6b52);
+/** From the kill cam back to the present. */
+function cutBack() {
+  if (!film.stop()) return;
+  people.cut(false, state.you);
+  sleeve(state.you);
+  vm.melee = vm.toss = 0;
+  hud.film('');
+}
 function leaveMatch() {
+  film.clear();
+  hud.film('');
   if (locked()) document.exitPointerLock();
   $('hud').classList.add('hidden');
   people.clear(); fx.clear();
@@ -197,7 +211,8 @@ function onSnap(m) {
   while (snaps.length > 30) snaps.shift();
   state.snap = m;
   state.me = m.me;
-  fx.setNades(m.g);
+  film.record({ ...snaps.at(-1), g: m.g }, m.ev || []);
+  if (!film.on) fx.setNades(m.g);
   if (m.me) syncSelf(m.me);
   for (const e of m.ev || []) onEvent(e);
 }
@@ -212,10 +227,54 @@ function syncSelf(s) {
   if (quiet) me.reloadT = s.rl;
 }
 
+/** What others see and hear of a fight, live or in the kill cam. `eyes`: whose view this is. */
+function show(e, eyes) {
+  const mine = e.s === eyes, wet = state.options.mode === 'night';
+  if (e.k === 'boom') {
+    fx.boom(e.x, e.y, e.z);
+    sfx('boom', { x: e.x, z: e.z }, undefined, 110);
+    if (!film.on) me.shake = Math.min(1.5, me.shake + Math.max(0, 1.2 - Math.hypot(e.x - me.body.x, e.z - me.body.z) / 16));
+    return;
+  }
+  if (e.k !== 'shot') {
+    if (mine && !film.on) return; // your own hands moved when you pressed the key
+    const r = people.soldiers.get(e.s);
+    if (mine) { if (e.k === 'melee') vm.melee = 1; else if (e.k === 'throw') vm.toss = 1; } else if (!r) return; else if (e.k !== 'reload') r.swing = 1;
+    const gun = drawn.p.find((p) => p.slot === e.s)?.gun;
+    sfx(e.k, mine ? camera.position : r.root.position, e.k === 'reload' ? WEAPON_KEYS[gun] : undefined, e.k === 'reload' ? 14 : 20);
+    return;
+  }
+  if (mine && !film.on) { // predicted already, all but the blood
+    for (const p of e.e) if (p[3] === 2) fx.impact(p, 2, null, wet);
+    return;
+  }
+  const w = WEAPONS[WEAPON_KEYS[e.w]], from = new THREE.Vector3(...e.o);
+  if (mine) {
+    const a = film.clip.eye?.aim ?? 0;
+    from.set(0.12 * (1 - a), -0.1 * (1 - a) - 0.03, -0.7).applyQuaternion(camera.quaternion).add(camera.position);
+    vm.fire();
+    fx.glow(from, 9);
+  } else {
+    if (!people.muzzle(e.s, from)) from.y -= 0.12;
+    fx.flash(from);
+    const r = people.soldiers.get(e.s);
+    if (r) r.kick = 1;
+  }
+  for (const p of e.e) {
+    fx.tracer(from, p);
+    let n = null;
+    if (p[3] === 1) { const dx = p[0] - e.o[0], dy = p[1] - e.o[1], dz = p[2] - e.o[2], d = Math.hypot(dx, dy, dz) || 1; rayWorld(e.o[0], e.o[1], e.o[2], dx / d, dy / d, dz / d, d + 0.3); n = { x: rayHit.nx, y: rayHit.ny, z: rayHit.nz }; }
+    fx.impact(p, p[3], n, wet);
+  }
+  if (mine) sfx('shot', null, w.sound); else sfx('shot', { x: e.o[0], z: e.o[2] }, w.sound, 95);
+  if (!film.on && !isMate(e.s)) hud.pings.set(e.s, performance.now());
+}
+
 function onEvent(e) {
   const mine = e.s === state.you;
   switch (e.k) {
     case 'spawn':
+      cutBack(); film.stop();
       me.body = makeBody(e.x, e.y, e.z, e.yaw);
       Object.assign(me, { corr: e.corr, alive: true, down: false, ads: 0, adsOn: false, lean: 0, cur: 0, swapT: 0.2, reloadT: 0, camY: e.y, recoil: 0, recoilX: 0, push: 0, pushX: 0, burst: 0, jolt: 0, joltV: 0, fireAt: 0, lastShot: -1e9 });
       hud.killedBy = '';
@@ -224,27 +283,7 @@ function onEvent(e) {
       Object.assign(me.body, { x: e.x, y: e.y, z: e.z, vx: 0, vz: 0 });
       me.corr = e.corr;
       break;
-    case 'shot': {
-      if (mine) {
-        for (const p of e.e) if (p[3] === 2) fx.impact(p, 2, null, state.options.mode === 'night');
-        break;
-      }
-      const w = WEAPONS[WEAPON_KEYS[e.w]];
-      const from = new THREE.Vector3(...e.o);
-      if (!people.muzzle(e.s, from)) from.y -= 0.12;
-      fx.flash(from);
-      const r = people.soldiers.get(e.s);
-      if (r) r.kick = 1;
-      for (const p of e.e) {
-        fx.tracer(from, p);
-        let n = null;
-        if (p[3] === 1) { const dx = p[0] - e.o[0], dy = p[1] - e.o[1], dz = p[2] - e.o[2], d = Math.hypot(dx, dy, dz) || 1; rayWorld(e.o[0], e.o[1], e.o[2], dx / d, dy / d, dz / d, d + 0.3); n = { x: rayHit.nx, y: rayHit.ny, z: rayHit.nz }; }
-        fx.impact(p, p[3], n, state.options.mode === 'night');
-      }
-      sfx('shot', { x: e.o[0], z: e.o[2] }, w.sound, 95);
-      if (!isMate(e.s)) hud.pings.set(e.s, performance.now());
-      break;
-    }
+    case 'shot': case 'boom': case 'melee': case 'throw': case 'reload': if (!film.on) show(e, state.you); break;
     case 'hit': hud.hit(e.head, e.kill); sfx(e.kill ? 'kill' : e.head ? 'head' : 'hit'); break;
     case 'hurt': {
       sfx('hurt');
@@ -254,28 +293,15 @@ function onEvent(e) {
     }
     case 'kill':
       hud.kill(e);
+      if (e.v === state.you && e.s >= 0 && !mine && settings.killcam) film.start(e.s);
       if (mine && e.v !== state.you) hud.say('', `You got ${nameOf(e.v)}${e.head ? ' with a headshot' : ''}`);
       break;
-    case 'boom': {
-      fx.boom(e.x, e.y, e.z);
-      sfx('boom', { x: e.x, z: e.z }, undefined, 110);
-      me.shake = Math.min(1.5, me.shake + Math.max(0, 1.2 - Math.hypot(e.x - me.body.x, e.z - me.body.z) / 16));
-      break;
-    }
-    case 'melee': case 'throw': case 'reload': {
-      if (mine) break;
-      const r = people.soldiers.get(e.s);
-      if (!r) break;
-      if (e.k !== 'reload') r.swing = 1;
-      const gun = snaps.at(-1)?.p.get(e.s)?.gun;
-      sfx(e.k, r.root.position, e.k === 'reload' ? WEAPON_KEYS[gun] : undefined, e.k === 'reload' ? 14 : 20);
-      break;
-    }
     case 'swipe': { const r = people.drowned.get(e.id); if (r) { r.swing = 1; sfx('groan', r.root.position, undefined, 26); } break; }
     case 'zdie': fx.puff(e.x, e.y + 1, e.z, 16, 0x5f8f6c, 3, 0.08, 0.7); sfx('splat', { x: e.x, z: e.z }, undefined, 40); break;
     case 'wave': hud.say(`Night ${e.n}`, `${e.count} Drowned are climbing out of the canal`); sfx('wave'); break;
     case 'clear': hud.say('The tide goes out', `Night ${e.n} survived. +${NIGHT.wavePay} scrap`); sfx('clear'); break;
     case 'bell': { const b = STATIONS.find((s) => s.key === 'bell'); fx.ring(b.x, 0.6, b.z); fx.ring(b.x, 1.6, b.z); sfx('bell'); hud.note(h('div', {}, `${nameOf(e.s)} rang the bell`)); break; }
+    case 'mark': sfx('mark', null, hud.mark(e)); break;
     case 'down': hud.note(h('div', {}, h('b', {}, nameOf(e.s)), ' is down')); if (mine) sfx('hurt'); break;
     case 'up': hud.note(h('div', {}, h('b', {}, nameOf(e.s)), ' is back up')); if (mine) { sfx('clear'); setStance(me.body, CROUCH); } break;
     case 'bought': sfx('buy'); toast(SHOP[e.key].name); break;
@@ -284,7 +310,7 @@ function onEvent(e) {
 }
 
 /** Everyone else, INTERP_MS in the past. */
-function interpolate(t) {
+function interpolate(t, snaps) {
   if (!snaps.length) return { p: [], z: [] };
   let i = snaps.length - 1;
   while (i > 0 && snaps[i].ts > t) i--;
@@ -318,6 +344,7 @@ canvas.addEventListener('mousedown', (e) => {
   unlock();
   if (!locked()) { grab(); return; }
   if (e.button === 0) { mouse.fire = true; me.trigger = true; }
+  if (e.button === 1) { e.preventDefault(); mark(); }
   if (e.button === 2) { if (settings.toggleAds) me.adsOn = !me.adsOn; else mouse.aim = true; }
 });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
@@ -347,11 +374,16 @@ function press(code) {
   keys.add(code);
   if (code === 'Tab') hud.scoreboard(true);
   const n = Number(code.replace('Digit', ''));
+  if (code === 'KeyT') mark();
+  if (code === 'Space' && film.on) { keys.delete('Space'); cutBack(); return; }
   if (!me.alive) { if (n >= 1 && n <= CLASSES.length && !me.down) { sfx('click'); menus.pickClass(n - 1); } return; }
   const b = me.body;
   switch (code) {
     case 'KeyC': setStance(b, b.stance === CROUCH ? STAND : CROUCH); break;
-    case 'KeyZ': case 'KeyX': setStance(b, b.stance === PRONE ? STAND : PRONE) || setStance(b, CROUCH); break;
+    case 'KeyZ': case 'KeyX':
+      if (b.stance !== PRONE && tooDeep(b.y)) hud.say('', 'Too deep to lie down');
+      setStance(b, b.stance === PRONE ? STAND : PRONE) || setStance(b, CROUCH);
+      break;
     case 'Space': if (b.stance !== STAND) { setStance(b, STAND) || setStance(b, CROUCH); keys.delete('Space'); } break;
     case 'KeyQ': if (settings.toggleLean) me.lean = me.lean < 0 ? 0 : -1; break;
     case 'KeyE': if (settings.toggleLean) me.lean = me.lean > 0 ? 0 : 1; break;
@@ -379,6 +411,13 @@ const pads = new TouchPads($('hud'), {
   board(on) { hud.scoreboard(on); },
 });
 
+/** Point something out to your side. The server works out what you were looking at. */
+function mark() {
+  if (!playing() || (!me.alive && !me.down)) return;
+  if (state.options.mode === 'dm') { hud.say('', 'No teammates to mark for'); return; }
+  const e = camera.rotation;
+  send({ t: 'mark', yaw: me.down ? e.y : me.body.yaw, pitch: me.down ? e.x : me.body.pitch, rt: Math.round(serverNow() - INTERP_MS) });
+}
 const gun = () => me.guns[me.cur];
 function select(i) {
   if (!me.alive || i === me.cur || !me.guns[i]) return;
@@ -544,6 +583,14 @@ function placeCamera(dt, t) {
     return 62;
   }
   const b = me.body;
+  const k = film.on && film.look(drawn.p, dt);
+  if (k) { // through the killer's eyes
+    eyeOf(k, eye);
+    camera.position.set(eye.x, eye.y, eye.z);
+    camera.rotation.set(k.pitch, k.yaw, -(eye.side / PLAYER.lean) * PLAYER.leanRoll);
+    const w = WEAPONS[WEAPON_KEYS[k.gun]] || WEAPONS.pip;
+    return fovAt(w, k.aim) + (k.sprint ? 4 : 0);
+  }
   if (!me.alive && !me.down) {
     // dead: watch a teammate at night, or the spot where you fell
     const mate = state.options.mode === 'night' && drawn.p.find((p) => p.alive && p.slot !== state.you);
@@ -555,7 +602,7 @@ function placeCamera(dt, t) {
   }
   if (me.down) {
     const s = drawn.p.find((p) => p.slot === state.you);
-    if (s) { b.y = s.y; me.camY = s.y; }
+    if (s) { b.y = afloat(s.y); me.camY = b.y; }
     b.eyeH += (STANCES[PRONE].eye - b.eyeH) * Math.min(1, dt * 6);
     b.lean = 0;
   }
@@ -565,9 +612,11 @@ function placeCamera(dt, t) {
   camera.position.set(eye.x, eye.y + (me.camY - b.y), eye.z);
   me.roll += (-(eye.side / PLAYER.lean) * PLAYER.leanRoll + (me.down ? 0.5 : 0) - me.roll) * Math.min(1, dt * 14);
   camera.rotation.set(b.pitch + me.jolt + (Math.random() - 0.5) * j, b.yaw + (Math.random() - 0.5) * j, me.roll + me.jolt * me.joltX * 0.6);
-  const w = WEAPONS[gun()?.key || 'pip'], e = me.ads * me.ads * (3 - 2 * me.ads);
-  const zoom = w.scope ? (me.ads > 0.85 ? w.zoom : 1 + 0.3 * e) : 1 + (w.zoom - 1) * e;
-  return (2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) / zoom) * 180) / Math.PI + (me.sprint ? 4 : 0);
+  return fovAt(WEAPONS[gun()?.key || 'pip'], me.ads) + (me.sprint ? 4 : 0);
+}
+function fovAt(w, ads) {
+  const e = ads * ads * (3 - 2 * ads), zoom = w.scope ? (ads > 0.85 ? w.zoom : 1 + 0.3 * e) : 1 + (w.zoom - 1) * e;
+  return (2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) / zoom) * 180) / Math.PI;
 }
 
 const fwd = new THREE.Vector3();
@@ -581,42 +630,53 @@ function frame(now) {
   const inGame = state.screen === 'game' && !!state.me;
   const live = inGame && !state.paused;
   const { dx, dy } = mouse;
+  let played = null;
   if (inGame) {
-    if (live) drawn = interpolate(serverNow() - INTERP_MS);
+    if (live) {
+      played = film.step(Math.min(raw, 0.5));
+      if (played.began) { people.cut(true); sleeve(film.by); hud.film(nameOf(film.by), '#ff9d86', cutBack); }
+      drawn = film.on ? interpolate(film.clip.t, film.clip.snaps) : interpolate(serverNow() - INTERP_MS, snaps);
+    }
     if (me.alive && live && !menus.open) control(dt);
     else if (me.alive && live) { stepBody(me.body, { x: 0, z: 0 }, 0, false, 0, dt); me.camY = me.body.y; if (now - me.sentAt > 100) sendMove(); }
   } else drawn = { p: [], z: [] };
   mouse.dx = mouse.dy = 0;
 
   const fov = placeCamera(dt, t);
-  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 22); camera.updateProjectionMatrix(); }
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (played?.began ? 1 : Math.min(1, dt * 22)); camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
   listen(camera.position.x, camera.position.z, camera.rotation.y);
 
   if (live || !inGame) {
-    people.update(dt, drawn.p, drawn.z, me.alive || me.down ? state.you : -1, (s) => (state.options.mode === 'tdm' ? state.players.get(s)?.team ?? 0 : state.options.mode === 'night' ? 0 : -1));
+    people.update(dt, drawn.p, drawn.z, film.on ? film.by : me.alive || me.down ? state.you : -1, (s) => (state.options.mode === 'tdm' ? state.players.get(s)?.team ?? 0 : state.options.mode === 'night' ? 0 : -1));
+    if (film.on && live) { fx.setNades(film.nades); for (const e of played.acts) show(e, film.by); }
     fx.update(dt);
   }
   if (live) footsteps(dt);
   // ---- render: scene, hands and post effects (scene/post.js) ----
   world.setShadows(settings.shadows);
   world.update(dt, t, camera.position, camera.getWorldDirection(fwd));
-  const g = gun(), hands = inGame && me.alive && g;
-  if (hands) {
+  const k = inGame && film.on && film.clip.eye;
+  const g = k ? { key: WEAPON_KEYS[k.gun] || 'pip', ammo: 1, reserve: 1 } : gun(), hands = inGame && (k ? !k.down : me.alive && g);
+  if (k && hands) {
+    vm.select(g.key);
+    if (played?.began) vm.low = vm.lowWas = 0; // already in their hands
+    vm.update(dt, { ads: k.aim, sprint: k.sprint && k.speed > 1, moving: k.speed > 0.6 && !k.air, dx: k.turn.x / 0.0021, dy: k.turn.y / 0.0021, reload: k.reload ? Math.max(0.01, 1 - k.reload / WEAPONS[g.key].reload) : 0, lean: k.lean, yaw: k.yaw, pitch: k.pitch, hidden: false });
+  } else if (hands) {
     const w = WEAPONS[g.key];
     vm.select(g.key);
     vm.update(dt, { ads: me.ads, sprint: me.sprint && me.body.moving, moving: me.body.moving && me.body.ground, dx, dy, reload: me.reloadT > 0 ? me.reloadT / w.reload : 0, lean: me.body.lean, yaw: me.body.yaw, pitch: me.body.pitch, hidden: !!me.reviving });
   }
-  post.render({ ...world.frameInfo(), dt, time: t, vm: hands ? vm : null, ads: hands && !WEAPONS[g.key].scope && settings.aimBlur ? me.ads : 0 });
+  post.render({ ...world.frameInfo(), dt, time: t, vm: hands ? vm : null, ads: hands && !WEAPONS[g.key].scope && settings.aimBlur ? (k ? k.aim : me.ads) : 0 });
   // ---- end render ----
-  if (inGame) overlay(g);
+  if (inGame) overlay(g, k);
   perf(now, raw * 1000, performance.now() - began, quality, post);
 }
 
-function overlay(g) {
+function overlay(g, k) {
   const H = canvas.clientHeight, W = canvas.clientWidth, w = g && WEAPONS[g.key];
-  const spread = w ? spreadOf(w, me.body, me.ads) : 0.03;
-  hud.frame({ alive: me.alive, ads: me.ads, sprint: me.sprint, stance: me.body.stance, key: g?.key, ammo: g?.ammo ?? 0, reserve: g?.reserve ?? 0, reloading: me.reloadT > 0, spreadPx: (Math.tan(spread) / Math.tan((camera.fov * Math.PI) / 360)) * (H / 2) });
+  const spread = w ? spreadOf(w, k ? { stance: k.stance, air: k.air, moving: k.speed > 0.6 } : me.body, k ? k.aim : me.ads) : 0.03;
+  hud.frame({ film: !!k, alive: me.alive, ads: k ? k.aim : me.ads, sprint: k ? k.sprint : me.sprint, stance: me.body.stance, key: g?.key, ammo: g?.ammo ?? 0, reserve: g?.reserve ?? 0, reloading: k ? !!k.reload : me.reloadT > 0, spreadPx: (Math.tan(spread) / Math.tan((camera.fov * Math.PI) / 360)) * (H / 2) });
   hud.minimap({ x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y }, drawn.p, drawn.z);
   findUse(drawn.p);
   if (near?.revive !== undefined) hud.prompts(`Hold F to revive ${nameOf(near.revive)}`, state.me.rv);
@@ -624,19 +684,25 @@ function overlay(g) {
     const s = STATIONS[near.buy].key, cost = s === 'forge' ? SHOP.forge.cost * (state.me.fg + 1) : SHOP[s].cost, bell = state.snap.n[4];
     hud.prompts(s === 'forge' && state.me.fg >= NIGHT.forgeMax ? 'Your weapons are as good as they get' : s === 'bell' && bell > 0 ? `The bell is still swinging (${bell}s)` : `F  ${SHOP[s].icon} ${SHOP[s].name}  ·  ⚙ ${cost}`);
   } else hud.prompts(!locked() && !touch.on && !menus.open ? 'Click to take control' : '');
-  pads.frame({ alive: me.alive, aiming: me.adsOn, stance: me.body.stance, near: !!near, spare: me.guns[1 - me.cur]?.key });
+  pads.frame({ alive: me.alive, aiming: me.adsOn, stance: me.body.stance, near: !!near, team: state.options.mode !== 'dm', spare: me.guns[1 - me.cur]?.key });
 
   const tags = [];
   for (const p of drawn.p) {
-    if (p.slot === state.you || !p.alive) continue;
+    if (p.slot === (k ? k.slot : state.you) || !p.alive) continue;
     const head = { x: p.x, y: p.y + (p.down ? 0.8 : STANCES[p.stance].h + 0.25), z: p.z };
     proj.set(head.x, head.y, head.z).project(camera);
     if (proj.z > 1 || Math.abs(proj.x) > 1 || Math.abs(proj.y) > 1) continue;
     const mate = isMate(p.slot);
+    if (k && !mate) continue;
     if (!mate && (Math.hypot(proj.x, proj.y) > 0.06 || !canSee(camera.position, { x: p.x, y: p.y + STANCES[p.stance].eye, z: p.z }))) continue;
-    tags.push({ slot: p.slot, text: p.down ? `✚ ${nameOf(p.slot)}` : nameOf(p.slot), color: p.down ? '#ff8a6b' : null, x: (proj.x * 0.5 + 0.5) * W, y: (-proj.y * 0.5 + 0.5) * H });
+    tags.push({ slot: p.slot, text: p.down ? `✚ ${nameOf(p.slot)}` : p.slot === state.you ? 'You' : nameOf(p.slot), color: p.down ? '#ff8a6b' : null, x: (proj.x * 0.5 + 0.5) * W, y: (-proj.y * 0.5 + 0.5) * H });
   }
   hud.labels(tags);
+  hud.placeMarks((x, y, z) => {
+    const d = proj.set(x, y, z).distanceTo(camera.position), behind = proj.applyMatrix4(camera.matrixWorldInverse).z > -0.05;
+    proj.set(x, y, z).project(camera);
+    return { x: proj.x, y: proj.y, behind, d };
+  }, drawn.z, W, H);
 }
 
 const gait = new Map();
@@ -664,4 +730,4 @@ const session = prefs.get('session', null), wanted = new URLSearchParams(locatio
 menus.join();
 if (session && wanted && session.room === wanted.toUpperCase()) connect({ t: 'join', name: prefs.get('name', ''), room: session.room, token: session.token });
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.__game = { renderer, post, quality, settings, me, state, keys, mouse, camera, world, people, vm, fx, net, send, get drawn() { return drawn; }, setStance };
+if (new URLSearchParams(location.search).has('debug')) window.__game = { renderer, post, quality, settings, me, state, keys, mouse, camera, world, people, vm, fx, net, send, film, hud, get drawn() { return drawn; }, setStance };

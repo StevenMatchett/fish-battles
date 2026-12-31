@@ -185,6 +185,14 @@ const SOUNDS = {
   wave() { play('horn', { gain: 0.5, send: 0.6, exact: 1, key: 1 }); play('groan', { wait: 2.6, gain: 0.3, rate: 0.7, send: 1 }); },
   clear() { play('clear', { gain: 0.36, send: 0.3, exact: 1 }); },
   buy() { play('coins', { gain: 0.42, send: 0.08 }); },
+  mark(at, foe) { // two short notes: up for a place, down for an enemy
+    for (const [i, f] of (foe ? [988, 740] : [740, 988]).entries()) {
+      const t = ctx.currentTime + i * 0.085, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      o.connect(g).connect(master); o.start(t); o.stop(t + 0.18);
+    }
+  },
   click() { play('click', { gain: 0.26, send: 0, exact: 1 }); },
   // asked for by the effects
   strike(at, kind, range) { const s = STRUCK[kind] || 'soft'; play(`strike_${s}`, { at, range, gain: 0.5, near: 3, send: 0.2, late: 1 }); },

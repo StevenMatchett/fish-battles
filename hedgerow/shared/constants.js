@@ -38,6 +38,9 @@ export const PLAYER = {
   lean: 0.5, leanRoll: 0.26, leanDrop: 0.07, leanRate: 7,
   spawnShield: 1.5, respawn: 4,
 };
+/** Marks (pings) for teammates: seconds shown, how many at once, how many come back per second. */
+export const MARK = { life: 7, burst: 3, refill: 0.8, range: 140 };
+export const MARK_KINDS = { place: 0, foe: 1, drowned: 2, shop: 3, fallen: 4 };
 export const MELEE = { dmg: 75, range: 2.1, cooldown: 0.8 };
 export const GRENADE = { fuse: 3, throw: 15, up: 3.2, radius: 6.5, dmg: 170, max: 2, cooldown: 1 };
 

@@ -1,7 +1,7 @@
 // Movement, collision, eyes, hitboxes and ray casts. Runs on the server (bots, the Drowned,
 // checking humans and shots) and on the client (your own body, camera, effects).
 import { boxes, WATER_Y } from './map.js';
-import { PLAYER, STANCES, PRONE, STAND } from './constants.js';
+import { PLAYER, STANCES, PRONE, CROUCH, STAND } from './constants.js';
 
 const N = boxes.length;
 const B = new Float64Array(N * 6);
@@ -51,10 +51,13 @@ export function makeBody(x = 0, y = 0, z = 0, yaw = 0) {
   return { x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, stance: STAND, eyeH: STANCES[0].eye, lean: 0, ground: true, air: false, moving: false };
 }
 export const inWater = (b) => b.y < WATER_Y - 0.3;
+/** Water deep enough to hide someone lying down: nobody may go prone here. */
+export const tooDeep = (y) => y < WATER_Y - 0.15;
 
-/** Change stance if there's headroom. */
+/** Change stance if there's headroom, and if it wouldn't put you under water. */
 export function setStance(b, s) {
   if (s === b.stance) return true;
+  if (s === PRONE && tooDeep(b.y)) return false;
   if (STANCES[s].h > STANCES[b.stance].h && overlaps(b.x, b.y, b.z, STANCES[s].h)) return false;
   b.stance = s;
   return true;
@@ -72,6 +75,7 @@ function slide(b, dx, dz, h) {
  * Advance a body. wish: { x, z } world direction (length 0..1), speed: m/s, jump: bool, lean: -1..1 target.
  */
 export function stepBody(b, wish, speed, jump, lean, dt) {
+  if (b.stance === PRONE && tooDeep(b.y)) setStance(b, CROUCH); // crawled or fell in
   const h = STANCES[b.stance].h;
   if (inWater(b)) speed *= PLAYER.wade;
   const k = Math.min(1, (b.ground ? PLAYER.accel : PLAYER.airAccel) * dt);
