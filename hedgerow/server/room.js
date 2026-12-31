@@ -194,6 +194,7 @@ export class Room {
       case 'gun': if (act && (msg.i === 0 || msg.i === 1)) g.select(me, msg.i); break;
       case 'melee': if (act) g.melee(me); break;
       case 'nade': if (act) g.throwNade(me, msg.yaw, msg.pitch); break;
+      case 'mark': if (act) g.mark(me, msg); break;
       case 'revive': if (act) g.setRevive(me, !!msg.on); break;
       case 'buy': {
         const err = act && Number.isInteger(msg.i) ? g.buy(me, msg.i) : null;

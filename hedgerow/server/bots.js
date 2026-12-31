@@ -20,7 +20,7 @@ const BOTS = parseInt(process.argv[5], 10) || 0;
 const SCALE = Number(process.env.TIME_SCALE) || 1;
 const MAX_RUNTIME_MS = Number(process.env.MAX_RUNTIME_MS) || 15 * 60_000;
 const nav = getNav();
-const errors = [], seen = {}, stats = { shots: 0, hits: 0, kills: 0, corrections: 0, moves: 0, rejoined: 0 };
+const errors = [], seen = {}, stats = { shots: 0, hits: 0, kills: 0, corrections: 0, moves: 0, rejoined: 0, marks: 0 };
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const CHECKS = {
   welcome: (m) => Number.isInteger(m.you) && typeof m.token === 'string' && /^[A-Z]{4}$/.test(m.room),
@@ -71,11 +71,15 @@ class Client {
     for (const e of m.ev || []) {
       if (e.k === 'spawn') { this.body = makeBody(e.x, e.y, e.z, e.yaw); this.corr = e.corr; }
       if (e.k === 'corr') { stats.corrections++; if (this.body) Object.assign(this.body, { x: e.x, y: e.y, z: e.z }); this.corr = e.corr; }
+      if (e.k === 'mark') {
+        stats.marks++;
+        if (![e.x, e.y, e.z].every(num) || MODE === 'dm' || (MODE === 'tdm' && this.teams.get(e.s) !== this.teams.get(this.you))) errors.push(`bad mark: ${JSON.stringify(e)}`);
+      }
       if (e.k === 'hit') { stats.hits++; if (e.kill) stats.kills++; }
     }
     if (this.i === 1 && !this.chaos && m.ts > 8000 && m.me?.al && !m.me.dn && m.me.corr === this.corr) {
       this.chaos = true;
-      for (const j of ['nope', '[]', { t: 'mv', x: 'a' }, { t: 'fire', seq: 1.5, yaw: null }, { t: 'buy', i: -1 }, { t: 'set_options', mode: '__proto__' }, { t: 'mv', corr: this.corr, x: 40, y: 0, z: 30, yaw: 0, pitch: 0, lean: 0 }]) this.send(j);
+      for (const j of ['nope', '[]', { t: 'mv', x: 'a' }, { t: 'fire', seq: 1.5, yaw: null }, { t: 'buy', i: -1 }, { t: 'mark' }, { t: 'mark', yaw: 'x', pitch: null }, { t: 'set_options', mode: '__proto__' }, { t: 'mv', corr: this.corr, x: 40, y: 0, z: 30, yaw: 0, pitch: 0, lean: 0 }]) this.send(j);
       setTimeout(() => { // long enough for the refusals to come back
         this.dropping = true;
         this.ws.close();
@@ -106,6 +110,7 @@ class Client {
           stats.shots++;
           this.send({ t: 'fire', seq: this.seq++, yaw, pitch, sp: 0.03, rt: m.ts, o: [e.x, e.y, e.z] });
           if (Math.random() < 0.02) this.send({ t: 'nade', yaw, pitch: 0.3 });
+          if (Math.random() < 0.05) this.send({ t: 'mark', yaw, pitch, rt: m.ts });
         }
       } else if (dt > 0) {
         if (m.ts > (this.flowAt || 0)) { this.flowAt = m.ts + 1500; this.flow = nav.field([nav.nodeAt(foe.x, foe.y, foe.z)]); }
@@ -126,6 +131,7 @@ function finish() {
   if (HUMANS > 1 && !stats.corrections) errors.push('the server accepted a teleport');
   if (stats.corrections > 3 + stats.moves * 0.02) errors.push(`too many corrections: ${stats.corrections} of ${stats.moves} moves`);
   if (HUMANS > 1 && !stats.rejoined) errors.push('client 2 never got back in');
+  if (MODE !== 'dm' && stats.shots > 200 && !stats.marks) errors.push('no mark ever arrived');
   if (stats.shots > 50 && !stats.hits) errors.push('no shot ever hit');
   console.log(`${JSON.stringify(stats)} messages ${JSON.stringify(seen)} (${WEAPON_KEYS.length} weapons, x${SCALE})`);
   if (errors.length) console.log(`errors:\n  ${[...new Set(errors)].slice(0, 15).join('\n  ')}`);

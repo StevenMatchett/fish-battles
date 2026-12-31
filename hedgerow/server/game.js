@@ -1,11 +1,11 @@
 // One match: bodies, shooting (with lag compensation), grenades, scoring for the versus modes, and
 // the Night Tide co-op mode. No sockets in here: room.js passes messages in and events out.
 import {
-  MODES, DIFFICULTY, STANCES, CROUCH, PRONE, STAND, PLAYER, MELEE, GRENADE, WEAPONS, WEAPON_KEYS, SWAP_TIME, CLASSES,
+  MODES, DIFFICULTY, STANCES, CROUCH, PRONE, MARK, MARK_KINDS, STAND, PLAYER, MELEE, GRENADE, WEAPONS, WEAPON_KEYS, SWAP_TIME, CLASSES,
   DROWNED, NIGHT, SHOP, MAX_REWIND_MS, waveOf, dirOf, shotDirs, spreadOf, falloff,
 } from '../shared/constants.js';
-import { SPAWNS, STATIONS, BOUNDS, BED_Y } from '../shared/map.js';
-import { makeBody, setStance, stepBody, settle, eyeOf, rayWorld, rayHit, rayBody, canSee, overlaps, floorUnder, inWater } from '../shared/physics.js';
+import { SPAWNS, STATIONS, BOUNDS, BED_Y, WATER_Y } from '../shared/map.js';
+import { makeBody, setStance, stepBody, settle, eyeOf, rayWorld, rayHit, rayBody, canSee, overlaps, floorUnder, inWater, tooDeep } from '../shared/physics.js';
 import { getNav } from '../shared/nav.js';
 import { clamp, isNum, rand, pick, random, shuffled } from './util.js';
 
@@ -52,7 +52,7 @@ export class Game {
       body: makeBody(), hist: [], alive: false, down: false, respawnT: 0, hp: 0, maxHp: 100, armor: 0, hurtT: 99, shield: 0,
       guns: [], cur: 0, forge: 0, reloadT: 0, swapT: 0, credit: 0, meleeT: 0, nades: 0, nadeT: 0, seq: 0, ads: false, sprint: false,
       kills: 0, deaths: 0, assists: 0, score: 0, scrap: NIGHT.startScrap, revives: 0, hitBy: new Map(), bleed: 0, reviving: -1, reviveT: 0,
-      lastPos: 0, budget: 1, corr: 0,
+      lastPos: 0, budget: 1, corr: 0, marks: MARK.burst,
     };
     this.players.set(slot, p);
     this.spawn(p);
@@ -131,7 +131,7 @@ export class Game {
     const b = p.body;
     b.yaw = m.yaw % (Math.PI * 2);
     b.pitch = clamp(m.pitch, -1.5, 1.5);
-    const st = m.st === PRONE || m.st === CROUCH ? m.st : STAND;
+    const st = m.st === PRONE ? (tooDeep(m.y) ? CROUCH : PRONE) : m.st === CROUCH ? CROUCH : STAND;
     p.sprint = !!m.sp && st === STAND;
     p.ads = !!m.ads;
     p.leanTo = clamp(m.lean, -1, 1);
@@ -247,6 +247,45 @@ export class Game {
       else this.hurt(q, e.dmg, p, g.key, e.head);
     }
     return true;
+  }
+
+  /**
+   * Mark what a player is looking at for everyone on their side. Living things win over the wall behind them,
+   * with a little forgiveness; an enemy is marked where they were seen, not followed.
+   */
+  mark(p, m) {
+    if (!p.alive || this.mode === 'dm' || p.marks < 1 || ![m.yaw, m.pitch].every(isNum)) return;
+    p.marks--;
+    const eye = eyeOf(p.body), d = dirOf(m.yaw, clamp(m.pitch, -1.55, 1.55)), now = this.time * 1000;
+    const rt = isNum(m.rt) ? clamp(m.rt, now - MAX_REWIND_MS, now) : now;
+    let best = null, off = 1;
+    const look = (q, kind, up, extra) => {
+      const o = this.poseAt(q, rt), c = { x: o.x, y: o.y + up, z: o.z };
+      const dx = c.x - eye.x, dy = c.y - eye.y, dz = c.z - eye.z, l = Math.hypot(dx, dy, dz) || 1;
+      const a = Math.acos(clamp((dx * d.x + dy * d.y + dz * d.z) / l, -1, 1)) / (0.025 + 0.5 / l);
+      if (a < off && canSee(eye, c)) { off = a; best = { ...c, ty: MARK_KINDS[kind], ...extra }; }
+    };
+    for (const q of this.players.values()) {
+      if (!q.alive || q === p) continue;
+      if (!this.friendly(p, q)) look(q, 'foe', q.body.eyeH * 0.75);
+      else if (q.down) look(q, 'fallen', 0.4, { id: q.slot });
+    }
+    for (const z of this.drowned.values()) look(z, 'drowned', 1.1 * DROWNED[z.key].scale, { id: z.id });
+    if (!best) {
+      let t = rayWorld(eye.x, eye.y, eye.z, d.x, d.y, d.z, MARK.range);
+      if (d.y < 0 && eye.y > WATER_Y) { // the canal's surface, not its bed
+        const w = (WATER_Y - eye.y) / d.y;
+        if (w < t && floorUnder(eye.x + d.x * w, WATER_Y, eye.z + d.z * w) < WATER_Y - 0.1) t = w;
+      }
+      if (t >= MARK.range) return; // sky
+      best = { x: eye.x + d.x * t, y: eye.y + d.y * t, z: eye.z + d.z * t, ty: MARK_KINDS.place };
+      if (this.night) {
+        const i = STATIONS.findIndex((s) => Math.hypot(s.x - best.x, s.z - best.z) < 1.6 && Math.abs(s.y + 1 - best.y) < 2);
+        if (i >= 0) best = { x: STATIONS[i].x, y: STATIONS[i].y + 1.4, z: STATIONS[i].z, ty: MARK_KINDS.shop, id: i };
+      }
+    }
+    const ev = { k: 'mark', s: p.slot, ...best, x: r2(best.x), y: r2(best.y), z: r2(best.z) };
+    for (const q of this.players.values()) if (!q.bot && this.friendly(p, q)) this.out.to(q.slot, ev);
   }
 
   melee(p) {
@@ -607,6 +646,7 @@ export class Game {
       const g = this.gun(p), w = WEAPONS[g.key];
       p.credit = Math.min(p.bot ? 1 : 1.6, p.credit + w.rate * dt);
       p.shield = Math.max(0, p.shield - dt);
+      p.marks = Math.min(MARK.burst, p.marks + MARK.refill * dt);
       p.swapT = Math.max(0, p.swapT - dt);
       p.meleeT = Math.max(0, p.meleeT - dt);
       p.nadeT = Math.max(0, p.nadeT - dt);
@@ -641,7 +681,7 @@ export class Game {
     for (const q of this.players.values()) {
       const b = q.body;
       const flags = (q.alive ? 1 : 0) | (q.down ? 2 : 0) | (q.ads ? 4 : 0) | (q.sprint ? 8 : 0) | (b.air ? 16 : 0) | (q.reloadT > 0 ? 32 : 0) | (q.shield > 0 ? 64 : 0);
-      p.push([q.slot, r2(b.x), r2(b.y), r2(b.z), r2(b.yaw), r2(b.pitch), b.stance, r2(b.lean), flags, WEAPON_KEYS.indexOf(this.gun(q)?.key), q.kills, q.deaths, q.assists, q.score, q.down ? Math.ceil(q.bleed) : this.night ? Math.round(q.hp) : 0]);
+      p.push([q.slot, r2(b.x), r2(b.y), r2(b.z), r3(b.yaw), r3(b.pitch), b.stance, r2(b.lean), flags, WEAPON_KEYS.indexOf(this.gun(q)?.key), q.kills, q.deaths, q.assists, q.score, q.down ? Math.ceil(q.bleed) : this.night ? Math.round(q.hp) : 0]);
     }
     const s = { t: 's', ts: Math.round(this.time * 1000), p, g: this.nades.map((n) => [n.id, r2(n.x), r2(n.y), r2(n.z)]) };
     if (this.night) {

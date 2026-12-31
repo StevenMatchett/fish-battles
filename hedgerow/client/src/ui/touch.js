@@ -42,6 +42,7 @@ export class TouchPads {
       add('reload', 'Reload', glyph(G.reload), key('KeyR')), add('nade', 'Grenade', icon('grenade'), key('KeyG')),
       add('melee', 'Melee', icon('melee'), key('KeyV')), add('swap', 'Switch weapon', icon('swap'), { down: () => io.swap() }),
       add('left', 'Lean left', glyph(G.left), lean(-1)), add('right', 'Lean right', glyph(G.right), lean(1)),
+      add('mark', 'Mark for your team', icon('mark'), key('KeyT')),
       add('use', 'Buy or revive', glyph(G.use), key('KeyF')),
       add('board', 'Scoreboard', glyph(G.board), { down: () => io.board(true), up: () => io.board(false) }),
       add('pause', 'Menu', glyph(G.pause), { up: () => io.menu() }),
@@ -99,13 +100,13 @@ export class TouchPads {
   /** Every frame. s: { alive, aiming, stance, near } */
   frame(s) {
     if (!touch.on) return;
-    const key = `${s.alive}|${s.aiming}|${s.stance}|${s.near}|${touch.lean}|${s.spare}|${state.me?.nd}`;
+    const key = `${s.alive}|${s.aiming}|${s.stance}|${s.near}|${s.team}|${touch.lean}|${s.spare}|${state.me?.nd}`;
     if (key === this.key) return;
     this.key = key;
     this.el.classList.toggle('idle', !s.alive);
     const b = this.b;
     b.aim.classList.toggle('sel', s.aiming); b.crouch.classList.toggle('sel', s.stance === 1); b.prone.classList.toggle('sel', s.stance === 2);
     b.left.classList.toggle('sel', touch.lean < 0); b.right.classList.toggle('sel', touch.lean > 0);
-    b.use.hidden = !s.near; b.swap.hidden = !WEAPONS[s.spare]; b.nade.classList.toggle('none', !(state.me?.nd > 0));
+    b.mark.hidden = !s.team; b.use.hidden = !s.near; b.swap.hidden = !WEAPONS[s.spare]; b.nade.classList.toggle('none', !(state.me?.nd > 0));
   }
 }

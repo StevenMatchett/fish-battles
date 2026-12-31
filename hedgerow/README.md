@@ -31,6 +31,8 @@ npm run bots:hedgerow -- ws://localhost:3000/hedgerow/ws tdm 3 5   # fake humans
 | `C` · `Z` or `X` · `Space` | Crouch · prone · jump or stand up |
 | `R` · `1` `2` wheel · `V` · `G` | Reload · switch weapon · melee · grenade |
 | `F` | Buy; hold to revive |
+| Wheel click or `T` | Mark what you're looking at for your team (Team Deathmatch, Night Tide) |
+| `Space` while dead | Skip the kill cam |
 | `Tab` · `Esc` | Scoreboard · menu, settings and class |
 
 On a phone or tablet the same actions are on screen: the left thumb moves (push further up to sprint), the right thumb
@@ -46,6 +48,8 @@ Aim and lean can be switched from hold to toggle in the menu.
 - **Movement** is predicted by the client and checked by the server (speed, walls); bad moves are sent back.
 - **Shots** are decided by the server, which rewinds everyone to the moment the shooter was looking at
   (up to 450 ms). Spread is a deterministic function of the shot number, so both sides agree on it.
+- **Kill cam** is played by the client from the snapshots it already received; the server does nothing for it.
+- **Marks** are worked out by the server, so nobody can mark through a wall. Lying down in the canal isn't allowed.
 - **Bots** use the same weapons, movement and shop as people.
 
 Tuning is in `shared/constants.js`.

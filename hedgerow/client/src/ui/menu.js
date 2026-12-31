@@ -27,11 +27,11 @@ export function classCard(i, sel, onPick) {
 export const CONTROLS = [
   ['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'],
   ['Q / E', 'Lean left / right'], ['C', 'Crouch'], ['Z or X', 'Prone'], ['Space', 'Jump, or stand up'], ['R', 'Reload'],
-  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Buy, or hold to revive'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
+  ['1 / 2 / wheel', 'Switch weapon'], ['V', 'Melee'], ['G', 'Grenade'], ['F', 'Buy, or hold to revive'], ['Wheel click or T', 'Mark for your team'], ['Tab', 'Scoreboard'], ['Esc', 'Menu'],
 ];
 const TOUCH_CONTROLS = [
   ['Left thumb', 'Move'], ['Push further up', 'Sprint'], ['Right thumb', 'Look'], ['Hold Fire', 'Shoot, and drag to look'], ['Aim, lean', 'Tap on, tap off'],
-  ['Double arrow', 'Jump, or stand up'], ['Button by a stall', 'Buy, or hold to revive'],
+  ['Double arrow', 'Jump, or stand up'], ['Button by a stall', 'Buy, or hold to revive'], ['Diamond', 'Mark for your team'],
 ];
 const controlsList = () => h('div.controls', {}, (touch.on ? TOUCH_CONTROLS : CONTROLS).map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v))));
 const modeButton = (k, sel, o) => h(`button.mode${sel ? '.sel' : ''}`, { 'aria-pressed': String(sel), ...o }, icon(k), h('span', {}, h('b', {}, MODES[k].name), h('small', {}, MODES[k].blurb)));
@@ -195,7 +195,7 @@ export class Menus {
     this.show(h('div.screen.pause', {}, h('div.cols', {},
       h('section.panel', {}, h('h2', {}, canPause() ? 'Paused' : 'Menu'), btn('.primary.big', 'Back to the fight', () => this.net.resume()),
         touch.on ? slider('Touch sensitivity', 'touchSens', 0.3, 3, 0.05) : slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
-        check(touch.on ? 'Invert look' : 'Invert mouse', 'invert'), touch.on ? null : check('Toggle aim (instead of hold)', 'toggleAds'), touch.on ? null : check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'), check('Show performance (F3)', 'perf'),
+        check(touch.on ? 'Invert look' : 'Invert mouse', 'invert'), touch.on ? null : check('Toggle aim (instead of hold)', 'toggleAds'), touch.on ? null : check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'), night ? null : check('Kill cam', 'killcam'), check('Show performance (F3)', 'perf'),
         btn('.ghost', 'Leave match', () => this.net.leave())),
       h('section.panel', {}, h('h2', {}, 'Class', h('small', {}, night ? 'when you next return' : 'from your next spawn')),
         h('div.classes', {}, CLASSES.map((_, i) => classCard(i, i === myInfo()?.cls, (c) => { this.pickClass(c); setTimeout(() => this.open === 'pause' && this.pause(), 120); }))),
