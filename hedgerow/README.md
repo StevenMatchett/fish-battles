@@ -47,7 +47,7 @@ Aim and lean can be switched from hold to toggle in the menu.
 - **Two maps.** `shared/map_town.js` and `shared/map_weir.js`, built with `shared/map_kit.js`. The server switches between them per room;
   the browser builds one per page load, and reloads into the other when a match needs it (`client/src/travel.js`).
   What makes a good one, and what that became here: [art/LEVEL_DESIGN.md](art/LEVEL_DESIGN.md).
-- **Upstream.** The rules are in `server/campaign.js`, the words in `shared/story.js`, what moves on the map in `client/src/scene/weir.js`.
+- **Upstream.** Every line is spoken; the recordings are made by `art/voice/make_voice.py`. The rules are in `server/campaign.js`, the words in `shared/story.js`, what moves on the map in `client/src/scene/weir.js`.
 - **Shared code.** `shared/map.js` is one list of boxes. Collision, bullets, bot navigation and the
   renderer all read it. `shared/physics.js` moves bodies identically on the client and the server.
 - **Movement** is predicted by the client and checked by the server (speed, walls); bad moves are sent back.

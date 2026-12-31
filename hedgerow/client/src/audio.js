@@ -6,6 +6,7 @@ import { WEAPONS } from '@shared/constants.js';
 import { rayWorld } from '@shared/physics.js';
 import { groundAt } from './scene/fx_surface.js';
 import { BANK, MARK, ROOMS } from './audio_sprite.js';
+import { VOICE } from './voice_lines.js';
 
 let ctx = null, master = null, muffle = null, street = null, room = null, bank = null, bankAt = 0;
 const ear = { x: 0, y: 1.6, z: 0, yaw: 0, indoor: 0, look: 0 };
@@ -51,12 +52,43 @@ export function unlock() {
     master.connect(muffle).connect(comp).connect(limit).connect(trim).connect(ctx.destination);
     const space = (g) => { const send = ctx.createGain(), conv = ctx.createConvolver(), back = ctx.createGain(); conv.normalize = false; back.gain.value = g; send.connect(conv).connect(back).connect(master); return { send, conv, back }; };
     street = space(0.5); room = space(0);
+    speech.out = ctx.createGain(); speech.out.connect(limit); // past the muffling and the mix, so a firefight can't bury it
     setVolume();
     load();
   }
   if (ctx.state === 'suspended') ctx.resume();
 }
-export function setVolume() { if (master) master.gain.setTargetAtTime(settings.volume, ctx.currentTime, 0.02); }
+export function setVolume(slow = 0.02) {
+  if (!master) return;
+  master.gain.setTargetAtTime(settings.volume * (speech.now ? 1 - 0.5 * settings.voice : 1), ctx.currentTime, slow); // everything else steps back while someone talks
+  speech.out.gain.setTargetAtTime(settings.volume * settings.voice * 2, ctx.currentTime, 0.02);
+}
+
+// ---------------------------------------------------------------- the story, spoken (art/voice/make_voice.py)
+const speech = { out: null, now: null, turn: 0 };
+/** Fetch these lines ahead of time (they stay packed until they are spoken). */
+export const cueVoices = (ids) => ids.forEach((id) => { if (VOICE[id]) fetchFile(`voice/${id}.mp3`).catch(() => { delete files[`voice/${id}.mp3`]; }); });
+/** Speak a line, over any other. Returns its length in seconds, or 0 when it won't be heard. */
+export function speak(id) {
+  hush();
+  if (!ctx || ctx.state !== 'running' || !VOICE[id] || settings.volume <= 0 || settings.voice <= 0) return 0;
+  const turn = speech.turn;
+  decode(`voice/${id}.mp3`).then((b) => {
+    if (turn !== speech.turn) return;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = b; src.connect(g).connect(speech.out); src.start();
+    speech.now = { src, g }; setVolume(0.12);
+    src.onended = () => { g.disconnect(); if (speech.now?.src === src) { speech.now = null; setVolume(0.4); } };
+  }).catch(() => { delete files[`voice/${id}.mp3`]; });
+  return VOICE[id];
+}
+/** Whether a line spoken now would be heard; a page is silent until its first click or tap. */
+export const audible = () => ctx?.state === 'running' || settings.volume <= 0 || settings.voice <= 0;
+export function hush() {
+  speech.turn++;
+  const n = speech.now; if (!n) return;
+  speech.now = null; n.g.gain.setTargetAtTime(0, ctx.currentTime, 0.06); n.src.stop(ctx.currentTime + 0.4); setVolume(0.4);
+}
 /** Ear position. y is optional: the effects layer keeps it up to date from the camera. */
 export function listen(x, z, yaw, y) {
   ear.x = x; ear.z = z; ear.yaw = yaw;

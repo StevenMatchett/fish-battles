@@ -46,7 +46,7 @@ export const prefs = {
   del(key) { try { localStorage.removeItem(LS + key); } catch { /* ignore */ } },
 };
 export const settings = {
-  sens: 1, touchSens: 1, adsSens: 0.75, fov: 75, volume: 0.7, invert: false, toggleAds: false, toggleLean: false, shadows: true, quality: 'auto', aimBlur: true, perf: false, killcam: true,
+  sens: 1, touchSens: 1, adsSens: 0.75, fov: 75, volume: 0.7, voice: 1, invert: false, toggleAds: false, toggleLean: false, shadows: true, quality: 'auto', aimBlur: true, perf: false, killcam: true,
   ...prefs.get('settings', {}),
 };
 export const saveSettings = () => prefs.set('settings', settings);

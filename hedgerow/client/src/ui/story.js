@@ -1,11 +1,11 @@
 // Everything the campaign tells you: where to go and what to do there, voices on the field telephone, and papers to read.
 import { MAP } from '@shared/map.js';
 import { CAST, LINES, NOTES } from '@shared/story.js';
-import { STORY } from '@shared/constants.js';
+import { DROWNED, STORY } from '@shared/constants.js';
 import { h } from './dom.js';
 import { touch } from './touch.js';
 import { icon } from './icons.js';
-import { sfx } from '../audio.js';
+import { audible, cueVoices, hush, sfx, speak } from '../audio.js';
 import { state } from '../state.js';
 
 const WORK = { // what the thing is, what F says, and what the crew has to do meanwhile
@@ -16,7 +16,8 @@ const WORK = { // what the thing is, what F says, and what the crew has to do me
   wheel: ['the wheel', 'Turn the wheel', 'Hold the crest while the gate comes down'],
 };
 const READ = 1.9; // metres
-const secs = (text) => 1.7 + text.length * 0.052; // how long a line stays up
+const secs = (text) => 1.7 + text.length * 0.052; // how long a line stays up when nobody speaks it
+const idsOf = (id) => LINES[id].map((_, i) => `${id}.${i}`);
 
 export class Story {
   constructor(hud) {
@@ -29,20 +30,23 @@ export class Story {
     hud.marksBox.after(this.point);
     this.queue = []; this.left = 0; this.gap = 0; this.key = '';
   }
-  reset() { this.queue.length = 0; this.left = 0; this.gap = 0; this.key = ''; this.voice.className = 'voice'; this.read(null); this.goal.classList.add('hidden'); this.point.classList.add('hidden'); this.seen = new Set(); }
+  reset() { hush(); this.reading = false; this.cued = -1; this.wait = 25; this.queue.length = 0; this.left = 0; this.gap = 0; this.key = ''; this.voice.className = 'voice'; this.read(null); this.goal.classList.add('hidden'); this.point.classList.add('hidden'); this.seen = new Set(); }
 
   /** Play a line from shared/story.js. Newer news cuts off what is still waiting, never what is being said. */
   say(id) {
     const lines = LINES[id]; if (!lines) return;
     if (/\.(won|keeper|last)$|^retry$/.test(id)) this.queue.length = 0;
-    this.queue.push(...lines);
+    const said = lines.map((l, i) => ({ ...l, id: `${id}.${i}` }));
+    if (id in DROWNED) this.queue.unshift(...said); else this.queue.push(...said); // how to deal with the new one can't wait its turn
   }
-  read(i) {
+  read(i, away = false) {
+    if (i == null && this.reading && !away) { hush(); this.reading = false; } // put down: enough. Walked off with it still in mind: hear it out
     this.open = i;
     this.paper.classList.toggle('hidden', i == null);
     if (i == null) return;
     this.seen?.add(i); sfx('paper');
     const n = NOTES[i];
+    if (this.left <= 0 && !this.queue.length) this.reading = speak(`note.${i}`) > 0; // never over a voice on the line
     this.paper.replaceChildren(h('h3', {}, n.title), h('p', {}, n.text), h('small', {}, touch.on ? 'Tap the button to put it down' : 'F to put it down'));
   }
 
@@ -53,23 +57,31 @@ export class Story {
     if (d && phase === 0 && Math.hypot(d.x - b.x, d.z - b.z) < STORY.useRange && Math.abs(d.y - b.y) < 1.5) return { work: true, text: last ? 'Turn the last wheel' : WORK[d.kind][1] };
     let best = READ, got = null;
     NOTES.forEach(({ at: [x, y, z], title }, i) => { const q = Math.hypot(x - b.x, z - b.z); if (q < best && y - b.y > -0.5 && y - b.y < 2) { best = q; got = { note: i, text: this.open === i ? 'Put it down' : `Read: ${title[0].toLowerCase()}${title.slice(1)}` }; } });
-    if (this.open != null && got?.note !== this.open) this.read(null); // walked away
+    if (this.open != null && got?.note !== this.open) this.read(null, true); // walked away
     return got;
   }
 
   /** place: as in Hud.placeMarks. */
   frame(dt, b, place, W, H) {
-    // the telephone
-    if (this.left > 0) { if ((this.left -= dt) <= 0) { this.voice.classList.remove('on'); this.gap = 0.35; } } else if ((this.gap -= dt) <= 0 && this.queue.length) {
+    // the telephone. The very first words wait for the click that turns the sound on, within reason
+    const now = performance.now(), gone = Math.min(1, (now - (this.at ?? now)) / 1000); this.at = now; // by the clock, as the recordings are, however slow the frames
+    if (this.wait > 0) this.wait = audible() ? 0 : this.wait - gone;
+    else if (this.left > 0) { if ((this.left -= gone) <= 0) { this.voice.classList.remove('on'); this.gap = 0.35; } } else if ((this.gap -= gone) <= 0 && this.queue.length) {
       const l = this.queue.shift(), who = CAST[l.who];
-      this.left = secs(l.text);
-      this.voice.replaceChildren(h('b', {}, who.name), h('span', {}, l.text)); this.voice.className = `voice on ${l.who}`;
-      sfx(l.who === 'odile' ? 'line' : 'call');
+      this.reading = false;
+      this.left = Math.max(speak(l.id) || secs(l.text), 1.5);
+      this.voice.replaceChildren(who.name ? h('b', {}, who.name) : '', h('span', {}, l.text)); this.voice.className = `voice on ${l.who}`;
+      if (l.who !== 'tale') sfx(l.who === 'odile' ? 'line' : 'call');
     }
     const c = state.snap?.c;
     this.goal.classList.toggle('hidden', !c);
     if (!c) return;
     const [at, phase, work, inside, , tries, wheel, keeper] = c, s = MAP.STAGES?.[at]; if (!s) return;
+    if (this.cued !== at) { // have this holdout's words ready
+      this.cued = at;
+      for (const id in LINES) if (id.startsWith(`${s.key}.`) || (at === 0 && !id.includes('.'))) cueVoices(idsOf(id));
+      if (at === 4) cueVoices(['end.won', 'end.lost']);
+    }
     const d = s.devices?.[wheel] || s.device, [thing, , hold] = WORK[d.kind], far = Math.hypot(d.x - b.x, d.z - b.z);
     const what = phase === 3 ? 'It is done' : phase === 2 ? 'Bring down the Keeper' : phase === 1 ? (inside === 0 ? (at === 4 ? 'Get back to the crest or lose it' : `Get back inside ${s.name.toLowerCase()} or lose it`) : inside === 2 ? 'Too many of them inside: clear them out' : hold)
       : at === 4 && wheel ? `Get to the ${wheel === 1 ? 'second' : 'last'} wheel` : far > 22 ? `Make for ${s.name.toLowerCase()}` : `Find ${thing}`;
