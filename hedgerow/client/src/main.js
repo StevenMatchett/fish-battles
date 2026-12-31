@@ -13,7 +13,7 @@ import { createConnection, send } from './net.js';
 import { Menus } from './ui/menu.js';
 import { Hud } from './ui/hud.js';
 import { h } from './ui/dom.js';
-import { sfx, unlock, listen } from './audio.js';
+import { hush, listen, sfx, speak, unlock } from './audio.js';
 import { World } from './scene/world.js'; // before other scene modules: installs the shared lighting model
 import { Post } from './scene/post.js';
 import { Quality } from './scene/post_quality.js';
@@ -101,6 +101,7 @@ function connect(msg) {
   if (conn.isOpen()) send(msg); else { conn.send(msg); conn.connect(); }
 }
 function toJoin(error = '') {
+  hush();
   state.screen = 'join';
   state.gameover = null;
   state.you = -1;
@@ -146,6 +147,7 @@ on('net:msg', (m) => {
       if (locked()) document.exitPointerLock();
       $('hud').classList.add('hidden');
       menus.over(m);
+      if (m.mode === 'story') speak(`end.${m.won ? 'won' : 'lost'}`); else hush();
       break;
     default: break;
   }

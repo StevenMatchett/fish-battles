@@ -4,7 +4,7 @@ import { fileUrl } from '../url.js';
 import { MODES, DIFFICULTY, CLASSES, WEAPONS, TEAMS, MAX_PLAYERS, ROOM_CODE_LENGTH } from '@shared/constants.js';
 import { h, fmtTime } from './dom.js';
 import { ENDING } from '@shared/story.js';
-import { state, prefs, settings, saveSettings, isHost, isCoop, myInfo, canPause } from '../state.js';
+import { state, prefs, settings, saveSettings, isHost, isCoop, isStory, myInfo, canPause } from '../state.js';
 import { sfx, setVolume } from '../audio.js';
 import { icon } from './icons.js';
 import { overlayMarks } from './survey.js';
@@ -202,7 +202,7 @@ export class Menus {
     const night = isCoop();
     this.show(h('div.screen.pause', {}, h('div.cols', {},
       h('section.panel', {}, h('h2', {}, canPause() ? 'Paused' : 'Menu'), btn('.primary.big', 'Back to the fight', () => this.net.resume()),
-        touch.on ? slider('Touch sensitivity', 'touchSens', 0.3, 3, 0.05) : slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`),
+        touch.on ? slider('Touch sensitivity', 'touchSens', 0.3, 3, 0.05) : slider('Mouse sensitivity', 'sens', 0.1, 4, 0.05), slider('Aiming sensitivity', 'adsSens', 0.1, 2, 0.05), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`), slider('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`), isStory() ? slider('Voices', 'voice', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`) : null,
         check(touch.on ? 'Invert look' : 'Invert mouse', 'invert'), touch.on ? null : check('Toggle aim (instead of hold)', 'toggleAds'), touch.on ? null : check('Toggle lean (instead of hold)', 'toggleLean'), choice('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Med'], ['high', 'High']]), check('Shadows', 'shadows'), check('Blur the gun while aiming', 'aimBlur'), night ? null : check('Kill cam', 'killcam'), check('Show performance (F3)', 'perf'),
         btn('.ghost', 'Leave match', () => this.net.leave())),
       h('section.panel', {}, h('h2', {}, 'Class', h('small', {}, night ? 'when you next return' : 'from your next spawn')),

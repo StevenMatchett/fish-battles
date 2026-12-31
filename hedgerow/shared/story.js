@@ -8,12 +8,14 @@
 export const CAST = {
   odile: { name: 'Odile Carrel', role: 'lock keeper, on the field telephone' },
   roe: { name: 'Sergeant Roe', role: 'the watch' },
+  tale: { name: '', role: 'whoever is telling this' },
 };
-const O = (text) => ({ who: 'odile', text }), R = (text) => ({ who: 'roe', text });
+const O = (text) => ({ who: 'odile', text }), R = (text) => ({ who: 'roe', text }), T = (text) => ({ who: 'tale', text });
 
+// Every line here is also recorded (art/voice/make_voice.py): change the words and make the recordings again.
 /** Each entry is played line by line. `stage.when`, or the name of a Drowned the first time one turns up. */
 export const LINES = {
-  'landing.start': [R('Lamps low. We go up to the weir, we shut it, we walk home.'), O('Hello? Is someone on the landing? Oh, thank heaven. This is Odile, at the lock. The winch for the bridge is by the big house.')],
+  'landing.start': [T('That winter they opened the weir, to stop an army. By morning the valley was a lake.'), T('They had been told that the village was empty.'), R('Lamps low. We go up to the weir, we shut it, we walk home.'), O('Hello? Is someone on the landing? Oh, thank heaven. This is Odile, at the lock. The winch for the bridge is by the big house.')],
   'landing.hold': [O('That chain is loud. They will hear it. Let them come to you, and stay by the winch.')],
   'landing.half': [O('Some of them run now. They never used to run.')],
   'landing.won': [O('The bridge is down. Go over to the school. The children were to wait there for the lorry.')],
@@ -43,14 +45,14 @@ export const LINES = {
   barge: [O('The big one was the ferryman. He carried everybody.')],
 };
 
-/** Papers left lying about: [x, y, z], who wrote it, and what it says. */
+/** Papers left lying about: [x, y, z], who wrote it, and what it says. aloud: how that is read out, where it differs. */
 export const NOTES = [
-  { at: [39.6, 1.5, 22.9], title: 'Pinned to a post', text: 'NOTICE. By order, the upper valley will be put under water from 6 o\'clock on the 9th. All residents have been moved. Anyone found past this point is trespassing.' },
+  { at: [39.6, 1.5, 22.9], title: 'Pinned to a post', text: 'NOTICE. By order, the upper valley will be put under water from 6 o\'clock on the 9th. All residents have been moved. Anyone found past this point is trespassing.', aloud: 'Notice. By order, the upper valley will be put under water, from six o\'clock on the ninth. All residents have been moved. Anyone found past this point is trespassing.' },
   { at: [33.4, 0.88, 13.9], title: 'On the table at the landing', text: 'Father has gone to ask at the lock if it is true. Nobody has come to tell us anything. We have put the good chairs upstairs, to be on the safe side.' },
-  { at: [33, 0.88, -13.6], title: 'A school register, 9 February', text: 'Present: 23. Told them the lorry is late because of the snow. Told them to keep their coats on. Water in the yard at five. Moved up to the top floor and we are singing.' },
+  { at: [33, 0.88, -13.6], title: 'A school register, 9 February', text: 'Present: 23. Told them the lorry is late because of the snow. Told them to keep their coats on. Water in the yard at five. Moved up to the top floor and we are singing.', aloud: 'Present, twenty-three. Told them the lorry is late, because of the snow. Told them to keep their coats on. Water in the yard at five. Moved up to the top floor. And we are singing.' },
   { at: [-8.5, 1.03, -25.4], title: 'On the altar', text: 'The bell rope was locked away by the army so that nobody would ring it by mistake. I have asked for the key three times. They say there is nobody here for it to warn.' },
-  { at: [2.8, 0.05, 11.2], title: 'Engineer\'s log', text: '17.40, village confirmed empty by telephone. 18.00, gates opened. 18.25, the lock keeper rang to say she could see lights in the school. 18.26, line dead. Entry struck out: "Go back and check."' },
-  { at: [-37.4, 0.88, -27], title: 'The keeper\'s book', text: 'They will not answer now. I am going down with the lamp to try and shut one by hand. If anyone comes: it takes three turns, and somebody should ring the bell. O. Carrel' },
+  { at: [2.8, 0.05, 11.2], title: 'Engineer\'s log', text: '17.40, village confirmed empty by telephone. 18.00, gates opened. 18.25, the lock keeper rang to say she could see lights in the school. 18.26, line dead. Entry struck out: "Go back and check."', aloud: 'Twenty to six. Village confirmed empty, by telephone. Six o\'clock. Gates opened. Twenty-five past six. The lock keeper rang, to say she could see lights in the school. Twenty-six minutes past. Line dead. And one entry, struck out. Go back and check.' },
+  { at: [-37.4, 0.88, -27], title: 'The keeper\'s book', text: 'They will not answer now. I am going down with the lamp to try and shut one by hand. If anyone comes: it takes three turns, and somebody should ring the bell. O. Carrel', who: 'odile', aloud: 'They will not answer now. I am going down with the lamp, to try and shut one by hand. If anyone comes. It takes three turns. And somebody should ring the bell.' },
 ];
 export const ENDING = {
   won: ['The gates are shut', 'By morning the river was a river again. In the mud below the weir they found forty-one people and a lamp, still lit.'],

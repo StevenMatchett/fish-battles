@@ -171,7 +171,7 @@ export class Campaign extends Game {
 
   end() {
     this.phase = 'end';
-    this.endT = 16;
+    this.endT = 19; // long enough for the last words
     this.ebb();
     this.say('weir.won');
     this.out.all({ k: 'ebb' });

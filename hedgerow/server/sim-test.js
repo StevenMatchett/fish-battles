@@ -67,6 +67,13 @@ for (const s of STATIONS) check(`station ${s.key}`, s.x, s.y, s.z);
   setGates(0);
   maps.useMap('town');
 }
+// Every word of the story has a recording, and no recording is left over.
+{
+  const { LINES, NOTES, ENDING } = await import('../shared/story.js'), { VOICE } = await import('../client/src/voice_lines.js'), fs = await import('node:fs');
+  const ids = [...Object.keys(LINES).flatMap((k) => LINES[k].map((_, i) => `${k}.${i}`)), ...NOTES.map((_, i) => `note.${i}`), ...Object.keys(ENDING).map((k) => `end.${k}`)].sort();
+  assert.deepEqual(Object.keys(VOICE).sort(), ids);
+  assert.deepEqual(fs.readdirSync(new URL('../client/public/snd/voice', import.meta.url)).sort(), ids.map((k) => `${k}.mp3`).sort());
+}
 // Places a body can squeeze into where the path grid has nothing in sight: whoever stands there can't be reached.
 for (const id of ['town', 'weir']) {
   maps.useMap(id);
