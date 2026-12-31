@@ -3,8 +3,8 @@
 import { STANCES, PRONE } from '@shared/constants.js';
 
 const LENGTH = 3000; // ms before the kill
-const AFTER = 250; // ms past it, to see yourself drop
-const WAIT = 0.6; // s on the ground first; with the rest this fits inside the respawn time
+const AFTER = 750; // ms past it, to see yourself drop
+const WAIT = 0.6; // s on the ground first; LENGTH, AFTER and this must fit inside PLAYER.respawn
 const KEEP = LENGTH + 700;
 const SHOWN = new Set(['shot', 'boom', 'melee', 'throw', 'reload']);
 

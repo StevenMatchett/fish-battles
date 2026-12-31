@@ -36,7 +36,7 @@ export const PLAYER = {
   r: 0.33, sprint: 6.5, jump: 5.2, gravity: 15, step: 0.42, accel: 14, airAccel: 3,
   hp: 100, regenDelay: 5, regen: 28, wade: 0.55,
   lean: 0.5, leanRoll: 0.26, leanDrop: 0.07, leanRate: 7,
-  spawnShield: 1.5, respawn: 4,
+  spawnShield: 1.5, respawn: 4.5,
 };
 /** Marks (pings) for teammates: seconds shown, how many at once, how many come back per second. */
 export const MARK = { life: 7, burst: 3, refill: 0.8, range: 140 };
