@@ -1,5 +1,5 @@
 // Touch controls. The left thumb gets a stick wherever it lands; the right thumb drags to look, also while it holds
-// Fire. Buttons press the same key codes as a keyboard (main.js), so every rule about them lives in one place.
+// Fire. Buttons start the same actions as the keys do (main.js), so every rule about them lives in one place.
 import { WEAPONS } from '@shared/constants.js';
 import { h } from './dom.js';
 import { icon, stanceIcon } from './icons.js';
@@ -24,7 +24,7 @@ const G = {
 };
 
 export class TouchPads {
-  /** io: { press(code), release(code), fire(on), aim(), look(dx, dy), menu(), board(on) } */
+  /** io: { press(action), release(action), fire(on), aim(), look(dx, dy), menu(), board(on) } */
   constructor(hud, io) {
     pads = this;
     this.io = io;
@@ -32,18 +32,18 @@ export class TouchPads {
     this.nub = h('i'); this.stick = h('div.stick', { hidden: true }, this.nub);
     const b = (this.b = {});
     const add = (name, label, pic, o) => (b[name] = Object.assign(h(`button.pad.pad-${name}`, { type: 'button', tabIndex: -1, 'aria-label': label }, pic), { act: o }));
-    const key = (code) => ({ down: () => io.press(code), up: () => io.release(code) });
+    const key = (act) => ({ down: () => io.press(act), up: () => io.release(act) });
     const lean = (side) => ({ down: () => { touch.lean = touch.lean === side ? 0 : side; } });
     this.el = h('div.touchpads', {}, this.stick,
       add('fire', 'Fire', glyph(G.fire), { down: () => io.fire(true), up: () => io.fire(false), look: true }),
       add('aim', 'Aim', glyph(G.aim), { down: () => io.aim(), look: true }),
-      add('jump', 'Jump, or stand up', glyph(G.jump), key('Space')),
-      add('crouch', 'Crouch', stanceIcon(1), key('KeyC')), add('prone', 'Lie down', stanceIcon(2), key('KeyX')),
-      add('reload', 'Reload', glyph(G.reload), key('KeyR')), add('nade', 'Grenade', icon('grenade'), key('KeyG')),
-      add('melee', 'Melee', icon('melee'), key('KeyV')), add('swap', 'Switch weapon', icon('swap'), { down: () => io.swap() }),
+      add('jump', 'Jump, or stand up', glyph(G.jump), key('jump')),
+      add('crouch', 'Crouch', stanceIcon(1), key('crouch')), add('prone', 'Lie down', stanceIcon(2), key('prone')),
+      add('reload', 'Reload', glyph(G.reload), key('reload')), add('nade', 'Grenade', icon('grenade'), key('nade')),
+      add('melee', 'Melee', icon('melee'), key('melee')), add('swap', 'Switch weapon', icon('swap'), { down: () => io.swap() }),
       add('left', 'Lean left', glyph(G.left), lean(-1)), add('right', 'Lean right', glyph(G.right), lean(1)),
-      add('mark', 'Mark for your team', icon('mark'), key('KeyT')),
-      add('use', 'Buy or revive', glyph(G.use), key('KeyF')),
+      add('mark', 'Mark for your team', icon('mark'), key('mark')),
+      add('use', 'Buy or revive', glyph(G.use), key('use')),
       add('board', 'Scoreboard', glyph(G.board), { down: () => io.board(true), up: () => io.board(false) }),
       add('pause', 'Menu', glyph(G.pause), { up: () => io.menu() }),
       h('p.turn', {}, 'Turn your phone sideways to play'));

@@ -11,6 +11,7 @@ import { state, on, prefs, settings, nameOf, isMate, isCoop, isStory, myInfo, ca
 import { elsewhere, travel, errand } from './travel.js';
 import { createConnection, send } from './net.js';
 import { Menus } from './ui/menu.js';
+import { binds } from './ui/keys.js';
 import { Hud } from './ui/hud.js';
 import { h } from './ui/dom.js';
 import { hush, listen, sfx, speak, unlock } from './audio.js';
@@ -364,14 +365,20 @@ function openMenu() { releaseAll(); menus.pause(); if (canPause()) send({ t: 'pa
 canvas.addEventListener('mousedown', (e) => {
   unlock();
   if (!locked()) { grab(); return; }
-  if (e.button === 0) { mouse.fire = true; me.trigger = true; }
-  if (e.button === 1) { e.preventDefault(); mark(); }
-  if (e.button === 2) { if (settings.toggleAds) me.adsOn = !me.adsOn; else mouse.aim = true; }
+  e.preventDefault();
+  codeDown(`Mouse${e.button}`);
 });
-window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
+window.addEventListener('mouseup', (e) => { if (e.button > 2 && state.screen === 'game') e.preventDefault(); codeUp(`Mouse${e.button}`); }); // the side buttons would leave the page
 window.addEventListener('contextmenu', (e) => { if (state.screen === 'game') e.preventDefault(); });
 window.addEventListener('mousemove', (e) => { if (locked() && Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) { mouse.dx += e.movementX; mouse.dy += e.movementY; } });
-window.addEventListener('wheel', (e) => { if (playing() && locked() && e.deltaY) select(1 - me.cur); }, { passive: true });
+let wheelAt = 0;
+window.addEventListener('wheel', (e) => {
+  const d = e.deltaY || e.deltaX, now = performance.now(); // with Shift held some browsers turn it sideways
+  if (!playing() || !locked() || !d || now - wheelAt < 110) return; // one notch can come as a burst
+  wheelAt = now;
+  const a = binds.action(d < 0 ? 'WheelUp' : 'WheelDown');
+  if (a) { press(a); taps.add(a); }
+}, { passive: true });
 document.addEventListener('pointerlockchange', () => {
   if (locked()) return;
   releaseAll();
@@ -380,49 +387,68 @@ document.addEventListener('pointerlockchange', () => {
 // a phone put away or a call coming in
 document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on && state.screen === 'game' && !menus.open) openMenu(); });
 window.addEventListener('blur', releaseAll);
-function releaseAll() { pads.release(); keys.clear(); mouse.fire = mouse.aim = false; if (me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); } }
+function releaseAll() { pads.release(); keys.clear(); codes.clear(); taps.clear(); hud.scoreboard(false); mouse.fire = mouse.aim = false; if (me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); } }
 
 window.addEventListener('keydown', (e) => {
   if (state.screen !== 'game' || e.target instanceof HTMLInputElement) return;
   if (menus.open === 'pause') { if (e.code === 'Escape' && !e.repeat) grab(); return; }
-  if (['Tab', 'Space', 'KeyF', 'Quote', 'Slash', 'AltLeft'].includes(e.code)) e.preventDefault();
   if (e.code === 'Escape' && !locked()) { openMenu(); return; }
-  if (e.repeat || e.ctrlKey || e.metaKey) return;
-  press(e.code);
+  if (e.ctrlKey || e.metaKey) return;
+  if (binds.action(e.code) || ['Tab', 'Space', 'Quote', 'Slash', 'AltLeft'].includes(e.code)) e.preventDefault();
+  if (!e.repeat) codeDown(e.code);
 });
-/** A key went down, or the touch button that stands for it. */
-function press(code) {
-  keys.add(code);
-  if (code === 'Tab') hud.scoreboard(true);
+const codes = new Map(); // keys and buttons held down -> what each one is doing
+const taps = new Set(); // turned on the wheel: let go again after the next frame
+function codeDown(code) {
   const n = Number(code.replace('Digit', ''));
-  if (code === 'KeyT') mark();
-  if (code === 'Space' && film.on) { keys.delete('Space'); cutBack(); return; }
-  if (!me.alive) { if (n >= 1 && n <= CLASSES.length && !me.down) { sfx('click'); menus.pickClass(n - 1); } return; }
+  if (!me.alive && n >= 1 && n <= CLASSES.length) { if (!me.down) { sfx('click'); menus.pickClass(n - 1); } return; }
+  const a = binds.action(code);
+  if (!a) return;
+  codes.set(code, a);
+  press(a);
+}
+function codeUp(code) {
+  const a = codes.get(code);
+  codes.delete(code);
+  if (a && ![...codes.values()].includes(a)) release(a); // its other key may still be down
+}
+/** An action begins: from a key, the mouse, the wheel or a touch button. Names are in binds.js. */
+function press(act) {
+  keys.add(act);
+  if (act === 'board') hud.scoreboard(true);
+  if (act === 'mark') mark();
+  if (act === 'fire') { mouse.fire = true; me.trigger = true; }
+  if (act === 'aim') { if (settings.toggleAds) me.adsOn = !me.adsOn; else mouse.aim = true; }
+  if (act === 'jump' && film.on) { keys.delete('jump'); cutBack(); return; }
+  if (!me.alive) return;
   const b = me.body;
-  switch (code) {
-    case 'KeyC': setStance(b, b.stance === CROUCH ? STAND : CROUCH); break;
-    case 'KeyZ': case 'KeyX':
+  switch (act) {
+    case 'crouch': setStance(b, b.stance === CROUCH ? STAND : CROUCH); break;
+    case 'prone':
       if (b.stance !== PRONE && tooDeep(b.y)) hud.say('', 'Too deep to lie down');
       setStance(b, b.stance === PRONE ? STAND : PRONE) || setStance(b, CROUCH);
       break;
-    case 'Space': if (b.stance !== STAND) { setStance(b, STAND) || setStance(b, CROUCH); keys.delete('Space'); } break;
-    case 'KeyQ': if (settings.toggleLean) me.lean = me.lean < 0 ? 0 : -1; break;
-    case 'KeyE': if (settings.toggleLean) me.lean = me.lean > 0 ? 0 : 1; break;
-    case 'KeyR': reload(); break;
-    case 'KeyV': if (me.meleeT <= 0) { me.meleeT = MELEE.cooldown; me.reloadT = 0; vm.melee = 1; sfx('melee'); send({ t: 'melee' }); } break;
-    case 'KeyG': if (me.nadeT <= 0 && state.me?.nd > 0) { me.nadeT = GRENADE.cooldown; vm.toss = 1; sfx('throw'); sendMove(); send({ t: 'nade', yaw: b.yaw, pitch: b.pitch }); } break;
-    case 'KeyF': use(); break;
-    case 'Digit1': select(0); break;
-    case 'Digit2': select(1); break;
+    case 'jump': if (b.stance !== STAND) { setStance(b, STAND) || setStance(b, CROUCH); keys.delete('jump'); } break;
+    case 'leanL': if (settings.toggleLean) me.lean = me.lean < 0 ? 0 : -1; break;
+    case 'leanR': if (settings.toggleLean) me.lean = me.lean > 0 ? 0 : 1; break;
+    case 'reload': reload(); break;
+    case 'melee': if (me.meleeT <= 0) { me.meleeT = MELEE.cooldown; me.reloadT = 0; vm.melee = 1; sfx('melee'); send({ t: 'melee' }); } break;
+    case 'nade': if (me.nadeT <= 0 && state.me?.nd > 0) { me.nadeT = GRENADE.cooldown; vm.toss = 1; sfx('throw'); sendMove(); send({ t: 'nade', yaw: b.yaw, pitch: b.pitch }); } break;
+    case 'use': use(); break;
+    case 'gun1': select(0); break;
+    case 'gun2': select(1); break;
+    case 'swap': select(1 - me.cur); break;
     default: break;
   }
 }
-function release(code) {
-  keys.delete(code);
-  if (code === 'Tab') hud.scoreboard(false);
-  if (code === 'KeyF' && me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); }
+function release(act) {
+  keys.delete(act);
+  if (act === 'fire') mouse.fire = false;
+  if (act === 'aim') mouse.aim = false;
+  if (act === 'board') hud.scoreboard(false);
+  if (act === 'use' && me.reviving) { me.reviving = false; send({ t: 'revive', on: false }); }
 }
-window.addEventListener('keyup', (e) => release(e.code));
+window.addEventListener('keyup', (e) => { if (e.code.startsWith('Alt') && codes.has(e.code)) e.preventDefault(); codeUp(e.code); });
 const pads = new TouchPads($('hud'), {
   press, release, menu: openMenu,
   fire(on) { mouse.fire = on; if (on) me.trigger = true; },
@@ -484,18 +510,18 @@ function control(dt) {
   b.yaw = (b.yaw - mouse.dx * k) % (Math.PI * 2);
   b.pitch = Math.max(-1.5, Math.min(1.5, b.pitch - mouse.dy * k * (settings.invert ? -1 : 1)));
 
-  const held = (...c) => c.some((q) => keys.has(q));
-  let f = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0), s = (held('KeyD', 'ArrowRight') ? 1 : 0) - (held('KeyA', 'ArrowLeft') ? 1 : 0);
+  const held = (a) => (keys.has(a) ? 1 : 0);
+  let f = held('forward') - held('back'), s = held('right') - held('left');
   f += touch.f; s += touch.s;
   if (me.reviving) f = s = 0;
-  const shift = held('ShiftLeft', 'ShiftRight') || (touch.run && !mouse.fire && !me.trigger && !me.adsOn); // no third finger to let go of sprint with
+  const shift = held('sprint') || (touch.run && !mouse.fire && !me.trigger && !me.adsOn); // no third finger to let go of sprint with
   const firing = mouse.fire && performance.now() - me.lastShot < 250;
   if (shift && f > 0 && b.stance !== STAND) setStance(b, STAND);
   me.sprint = shift && f > 0 && b.stance === STAND && !firing;
   const aim = (me.adsOn || (!settings.toggleAds && mouse.aim)) && !me.sprint && me.reloadT <= 0 && me.swapT <= 0;
   me.ads = Math.max(0, Math.min(1, me.ads + (aim ? dt : -dt * 1.3) / w.adsTime));
   if (me.sprint) touch.lean = 0;
-  if (touch.on || !settings.toggleLean) me.lean = Math.max(-1, Math.min(1, (held('KeyE') ? 1 : 0) - (held('KeyQ') ? 1 : 0) + touch.lean));
+  if (touch.on || !settings.toggleLean) me.lean = Math.max(-1, Math.min(1, held('leanR') - held('leanL') + touch.lean));
   const lean = me.sprint ? 0 : me.lean;
   if (me.sprint) me.lean = 0;
 
@@ -503,7 +529,7 @@ function control(dt) {
   const wish = { x: (-Math.sin(b.yaw) * f + Math.cos(b.yaw) * s) / l, z: (-Math.cos(b.yaw) * f - Math.sin(b.yaw) * s) / l };
   const c = CLASSES[myInfo()?.cls ?? 0];
   const speed = (me.sprint ? PLAYER.sprint : STANCES[b.stance].speed) * (c.speed || 1) * w.move * (1 - 0.35 * me.ads) * (muddy(b) ? STORY.slick.slow : 1);
-  const jump = keys.has('Space') && b.stance === STAND;
+  const jump = keys.has('jump') && b.stance === STAND;
   const y0 = b.y, air = b.air;
   for (let left = dt; left > 1e-5; left -= 1 / 60) stepBody(b, wish, speed, jump, lean, Math.min(left, 1 / 60));
   me.camY += (b.y - me.camY) * Math.min(1, dt * (Math.abs(b.y - y0) > 0.6 ? 60 : 18)); // glide up stairs
@@ -671,6 +697,7 @@ function frame(now) {
     else if (me.alive && live) { stepBody(me.body, { x: 0, z: 0 }, 0, false, 0, dt); me.camY = me.body.y; if (now - me.sentAt > 100) sendMove(); }
   } else drawn = { p: [], z: [] };
   mouse.dx = mouse.dy = 0;
+  for (const a of taps) { taps.delete(a); if (![...codes.values()].includes(a)) release(a); }
 
   const fov = placeCamera(dt, t);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (played?.began ? 1 : Math.min(1, dt * 22)); camera.updateProjectionMatrix(); }
