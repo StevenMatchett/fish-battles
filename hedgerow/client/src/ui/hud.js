@@ -3,6 +3,7 @@
 import { WEAPONS, MARK as MARKS, MARK_KINDS, DROWNED, DROWNED_KEYS, CLASSES, TEAMS, MODES, SHOP, NIGHT, STANCES, GRENADE } from '@shared/constants.js';
 import { MAP, BOUNDS, STATIONS } from '@shared/map.js';
 import { h, fmtTime } from './dom.js';
+import { binds } from './keys.js';
 import { state, settings, myInfo, nameOf, isMate, isCoop, isStory } from '../state.js';
 import { Story } from './story.js';
 import { scoreTable } from './menu.js';
@@ -295,7 +296,7 @@ export class Hud {
     const secs = me.dn ? snap.p.find((p) => p[0] === state.you)?.[14] ?? 0 : Math.ceil(me.rs);
     this.build(this.dead, 'dead', `${me.dn}|${me.rs < 0}|${secs}|${me.nc}|${this.killedBy}`, () => {
       if (me.dn) {
-        return [h('h2', {}, "You're down"), h('p', {}, touch.on ? 'A teammate can reach you and get you up.' : 'A teammate can reach you and hold F to get you up.'),
+        return [h('h2', {}, "You're down"), h('p', {}, touch.on ? 'A teammate can reach you and get you up.' : 'A teammate can reach you and get you up.'),
           h('div.bleed', { style: { '--n': secs / NIGHT.bleedOut } }, h('i')), h('p.count-in', {}, `${secs} seconds left`)];
       }
       return [h('h2', {}, me.rs < 0 ? 'Lost to the tide' : 'You fell'), this.killedBy ? h('p', {}, this.killedBy) : null,
@@ -308,7 +309,7 @@ export class Hud {
   film(name, color, onSkip) {
     this.el.classList.toggle('film', !!name);
     this.reel.classList.toggle('hidden', !name);
-    if (name) this.reel.replaceChildren(h('span', {}, 'Kill cam'), h('b', { style: { color } }, name), h('button', { type: 'button', tabIndex: -1, onclick: onSkip }, touch.on ? null : h('kbd', {}, 'Space'), 'Skip'));
+    if (name) this.reel.replaceChildren(h('span', {}, 'Kill cam'), h('b', { style: { color } }, name), h('button', { type: 'button', tabIndex: -1, onclick: onSkip }, touch.on ? null : h('kbd', {}, binds.label('jump')), 'Skip'));
   }
 
   // ---------------------------------------------------------------- marks
@@ -347,17 +348,17 @@ export class Hud {
   }
 
   // ---------------------------------------------------------------- prompts and labels
-  /** main.js hands over plain sentences; shop offers read "F  … name · … cost" and get a drawn card. */
+  /** main.js hands over plain sentences, with F standing for whatever key is Use; shop offers read "F  … name · … cost" and get a drawn card. */
   prompts(text, progress = 0) {
     const offer = /^F\s/.test(text) && Object.keys(SHOP).find((k) => text.includes(SHOP[k].name)), purse = offer ? state.me?.sc ?? 0 : 0;
-    if (text) this.build(this.prompt, 'pr', `${text}|${purse}`, () => { // with no text the old words stay while the card fades
+    if (text) this.build(this.prompt, 'pr', `${text}|${purse}|${binds.label('use')}`, () => { // with no text the old words stay while the card fades
       if (offer) {
         const cost = Number(text.match(/(\d+)\s*$/)?.[1] ?? SHOP[offer].cost), short = cost - purse;
-        return [touch.on ? null : h('kbd', {}, 'F'), icon(offer), h('span', {}, SHOP[offer].name), h(`b.cost${short > 0 ? '.short' : ''}`, {}, icon('scrap'), String(cost)), short > 0 ? h('small', {}, `${short} more needed`) : null];
+        return [touch.on ? null : h('kbd', {}, binds.label('use')), icon(offer), h('span', {}, SHOP[offer].name), h(`b.cost${short > 0 ? '.short' : ''}`, {}, icon('scrap'), String(cost)), short > 0 ? h('small', {}, `${short} more needed`) : null];
       }
-      const act = text.match(/^F (\S.*)$/); if (act) return [touch.on ? null : h('kbd', {}, 'F'), h('span', {}, act[1])];
+      const act = text.match(/^F (\S.*)$/); if (act) return [touch.on ? null : h('kbd', {}, binds.label('use')), h('span', {}, act[1])];
       const hold = text.match(/^Hold F (.*)$/);
-      return hold ? [h('span', {}, 'Hold'), h('kbd', {}, touch.on ? 'the button' : 'F'), icon('revive'), h('span', {}, hold[1])] : [h('span', {}, text)];
+      return hold ? [h('span', {}, 'Hold'), h('kbd', {}, touch.on ? 'the button' : binds.label('use')), icon('revive'), h('span', {}, hold[1])] : [h('span', {}, text)];
     });
     this.prompt.style.setProperty('--p', `${progress * 100}%`);
     this.prompt.classList.toggle('on', !!text);

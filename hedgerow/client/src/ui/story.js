@@ -3,6 +3,7 @@ import { MAP } from '@shared/map.js';
 import { CAST, LINES, NOTES } from '@shared/story.js';
 import { DROWNED, STORY } from '@shared/constants.js';
 import { h } from './dom.js';
+import { binds } from './keys.js';
 import { touch } from './touch.js';
 import { icon } from './icons.js';
 import { audible, cueVoices, hush, sfx, speak } from '../audio.js';
@@ -47,7 +48,7 @@ export class Story {
     this.seen?.add(i); sfx('paper');
     const n = NOTES[i];
     if (this.left <= 0 && !this.queue.length) this.reading = speak(`note.${i}`) > 0; // never over a voice on the line
-    this.paper.replaceChildren(h('h3', {}, n.title), h('p', {}, n.text), h('small', {}, touch.on ? 'Tap the button to put it down' : 'F to put it down'));
+    this.paper.replaceChildren(h('h3', {}, n.title), h('p', {}, n.text), h('small', {}, touch.on ? 'Tap the button to put it down' : `${binds.label('use')} to put it down`));
   }
 
   /** What F would do here: { work } at the device, { note } by a paper. b: my body. */

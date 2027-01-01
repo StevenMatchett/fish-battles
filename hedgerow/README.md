@@ -23,6 +23,9 @@ npm run bots:hedgerow -- ws://localhost:3000/hedgerow/ws tdm 3 5   # fake humans
 
 ## Controls
 
+These are the defaults. Every key and button can be changed under Controls, on the title screen or in the menu, and the
+browser remembers it (`client/src/binds.js`).
+
 | Input | Action |
 |---|---|
 | `W A S D` · mouse | Move · look |
@@ -39,7 +42,7 @@ npm run bots:hedgerow -- ws://localhost:3000/hedgerow/ws tdm 3 5   # fake humans
 On a phone or tablet the same actions are on screen: the left thumb moves (push further up to sprint), the right thumb
 looks and shoots, and aim and lean are tapped on and off. Play with the phone on its side.
 
-Crouch isn't on `Ctrl` because `Ctrl+W` closes the browser tab and pages can't prevent that.
+`Ctrl` can't be used because `Ctrl+W` closes the browser tab and pages can't prevent that.
 Aim and lean can be switched from hold to toggle in the menu.
 
 ## How it works

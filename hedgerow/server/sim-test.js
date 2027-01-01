@@ -74,6 +74,21 @@ for (const s of STATIONS) check(`station ${s.key}`, s.x, s.y, s.z);
   assert.deepEqual(Object.keys(VOICE).sort(), ids);
   assert.deepEqual(fs.readdirSync(new URL('../client/public/snd/voice', import.meta.url)).sort(), ids.map((k) => `${k}.mp3`).sort());
 }
+// Changing the controls: a key does one thing, trades places when it is taken, and comes back as it was saved.
+{
+  const { ACTIONS, Binds } = await import('../client/src/binds.js');
+  const b = new Binds(), every = () => Object.values(b.map).flat().filter(Boolean);
+  assert.equal(every().length, new Set(every()).size); assert.deepEqual(b.changes(), {});
+  assert.equal(b.set('crouch', 0, 'KeyZ'), 'prone'); assert.deepEqual(b.map.prone, ['KeyC', 'KeyX']); assert.equal(b.action('KeyZ'), 'crouch');
+  assert.equal(b.set('melee', 1, 'KeyR'), 'reload'); assert.deepEqual(b.map.reload, ['', '']); // nothing to trade
+  assert.equal(b.set('swap', 0, 'KeyF'), 'use'); assert.ok(!b.map.use.includes('WheelUp')); // a wheel can't be held to revive
+  assert.equal(b.set('prone', 0, 'KeyX'), undefined); assert.deepEqual(b.map.prone, ['KeyX', 'KeyC']); // its own other key
+  assert.equal(every().length, new Set(every()).size);
+  assert.deepEqual(new Binds(JSON.parse(JSON.stringify(b.changes()))).map, b.map);
+  assert.deepEqual(new Binds({ melee: ['KeyW', 7], nonsense: ['KeyP'], fire: ['WheelUp', 'Escape'], use: 'x' }).map.forward, ['', 'ArrowUp']);
+  for (const junk of [null, 3, 'x', [], { jump: null }]) assert.deepEqual(new Binds(junk).map, new Binds().map);
+  b.reset(); assert.deepEqual(b.changes(), {}); for (const k of Object.keys(ACTIONS)) assert.ok(b.map[k].some(Boolean));
+}
 // Places a body can squeeze into where the path grid has nothing in sight: whoever stands there can't be reached.
 for (const id of ['town', 'weir']) {
   maps.useMap(id);
