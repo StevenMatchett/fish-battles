@@ -29,6 +29,7 @@ function client(name, room) {
       else if (m.t === 'gameover') c.gameover = m;
       else if (m.t === 'table') {
         c.table = m;
+        watchTurns(c, m);
         const mine = m.seats.find((x) => x.slot === c.you);
         if (mine) c.seenSeated = true;
         if (mine && mine.inHand) c.dealtIn = true;
@@ -44,6 +45,24 @@ function client(name, room) {
     });
     ws.on('error', (e) => fail(`${name}: ${e.message}`));
   });
+}
+
+/**
+ * Everyone dealt into a hand gets a turn before anyone gets a second one, and before the hand ends. The one exception is
+ * a 31, which ends the hand on the spot: with one life each, that can be the whole game before the last player's turn.
+ */
+function watchTurns(c, m) {
+  const mine = m.seats.find((s) => s.slot === c.you);
+  if (c.watch?.hand !== m.hand) c.watch = { hand: m.hand, whole: m.phase === 'deal' && !!mine?.inHand, turns: new Map(), last: -1 };
+  const w = c.watch;
+  if (m.phase === 'turn' && m.turn !== w.last) {
+    w.last = m.turn;
+    w.turns.set(m.turn, (w.turns.get(m.turn) || 0) + 1);
+    if (m.turn === c.you) c.turns = (c.turns || 0) + 1;
+  }
+  if (!w.whole || w.turns.has(c.you)) return;
+  if (w.turns.get(m.turn) > 1) { w.whole = false; fail(`${c.name} was passed over in hand ${m.hand}`); }
+  if (m.phase === 'showdown' && m.result && m.result.reason !== '31') { w.whole = false; fail(`hand ${m.hand} ended (${m.result.reason}) before ${c.name} had a turn`); }
 }
 
 function act(c) {
@@ -89,6 +108,7 @@ if (others[0]) {
   setTimeout(async () => {
     const g = others[0];
     const token = g.token;
+    g.watch = null; // it will miss some of this hand
     g.ws.close();
     await new Promise((r) => setTimeout(r, 300));
     const ws = new WebSocket(URL);
@@ -98,6 +118,7 @@ if (others[0]) {
       if (m.t === 'welcome' && m.you !== g.you) fail('reconnect got a different seat');
       if (m.t === 'table') {
         g.table = m;
+        watchTurns(g, m);
         if (m.phase === 'turn' && m.turn === g.you && !g.pending) { g.pending = true; setTimeout(() => { g.pending = false; act(g); }, 50); }
       }
       if (m.t === 'gameover') g.gameover = m;
@@ -129,7 +150,7 @@ function finish() {
     if (!g.winners.length) fail('no winner');
     console.log(`game over after ${g.hands} hands: ${g.standings.map((s) => `${s.name} ${s.out ? 'out' : s.lives + '♥'}`).join(', ')}`);
   }
-  for (const c of all) if (c.acted === 0 && c !== late) fail(`${c.name} never got to act`);
+  for (const c of all) if (c.turns && c.acted === 0) fail(`${c.name} had a turn and never acted`);
   if (late) {
     const st = late.gameover?.standings.find((x) => x.slot === late.you);
     if (!late.seenSeated) fail('latecomer was never seated at the table');
